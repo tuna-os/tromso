@@ -31,4 +31,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kwindowsystem.git
   track: master
-  ref: v6.32.0-rc1-7-g87b19506957732d2bf7022b5960cce6e2f4db4d0
+  ref: v6.32.0-rc1-8-gabb0289023ce64c9a982643681a2233584a6bd89

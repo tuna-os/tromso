@@ -26,4 +26,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kiconthemes.git
   track: master
-  ref: v6.32.0-rc1-15-g1549f8ca01d25f7ba3390e8e3569b9e07abe14c5
+  ref: v6.32.0-rc1-16-gd2001a8769a990fa5282841008be739856e93925

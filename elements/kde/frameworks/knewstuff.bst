@@ -43,4 +43,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/knewstuff.git
   track: master
-  ref: v6.32.0-rc1-11-g9a699952c681af44e9bc1529d9e089bd4e20a12a
+  ref: v6.32.0-rc1-12-g84cc7dae5c5c8f71db24b7290023271a99c2594c
