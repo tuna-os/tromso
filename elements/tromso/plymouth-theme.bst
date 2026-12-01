@@ -12,7 +12,7 @@ sources:
 - kind: git_repo
   url: kde:kde-linux/kde-linux.git
   track: master
-  ref: 6f38add5b803ac6504e4a431d259a5656b98ca47
+  ref: 1a1baa2debb3c90991667b4a688d5400d63cd3cb
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
