@@ -81,3 +81,22 @@ def test_development_vm_checks_the_key_before_disk_work():
 def test_readme_documents_key_based_vm_login():
     assert "ssh -p 2222 -i ~/.ssh/id_ed25519 root@localhost" in README
     assert "password: tromso" not in README
+
+
+def test_sshd_reads_drop_ins_before_its_defaults():
+    """sshd keeps the first value of an option (tuna-os/tromso#600).
+
+    Without the Include, sshd ignored every drop-in, so the image-installer
+    e2e harness's key (written there by the tmpfiles.extra credential) was
+    refused. The Include must come before any option the drop-ins may set.
+    """
+    config = _heredoc(SYSTEM_CONFIG, '/etc/ssh/sshd_config"')
+    lines = [line for line in config.splitlines()
+             if line.strip() and not line.lstrip().startswith("#")]
+    assert lines[0] == "Include /etc/ssh/sshd_config.d/*.conf", lines[:3]
+
+
+def test_sshd_config_has_no_gssapi_options():
+    """freedesktop-sdk's OpenSSH is built without GSSAPI ("Unsupported option")."""
+    config = _heredoc(SYSTEM_CONFIG, '/etc/ssh/sshd_config"')
+    assert not re.search(r"^\s*GSSAPI", config, re.MULTILINE)

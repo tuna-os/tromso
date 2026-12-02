@@ -179,9 +179,20 @@ config:
   # A minimal default sshd_config.  Without this sshd refuses to start.
   # Root may log in with a key only. Ordinary users keep password auth
   # when an administrator enables sshd on an installed system.
+  #
+  # The Include comes first, as in Fedora's and Debian's sshd_config: sshd
+  # keeps the first value it reads for an option, so drop-ins must be read
+  # before the defaults below. Without it no drop-in applies, including
+  # systemd's 20-systemd-userdb.conf and the ones the image-installer e2e
+  # harness writes through the tmpfiles.extra credential; the harness then
+  # got "Permission denied (publickey,password)" (tuna-os/tromso#600, run
+  # 46883887467). No GSSAPIAuthentication: freedesktop-sdk's OpenSSH has no
+  # GSSAPI support, and sshd logs "Unsupported option" for it at every start.
   - |
     install -Dm644 /dev/stdin "%{install-root}/etc/ssh/sshd_config" <<'EOF'
     # Default sshd configuration
+    Include /etc/ssh/sshd_config.d/*.conf
+
     HostKey /etc/ssh/ssh_host_rsa_key
     HostKey /etc/ssh/ssh_host_ecdsa_key
     HostKey /etc/ssh/ssh_host_ed25519_key
@@ -191,7 +202,6 @@ config:
     PasswordAuthentication yes
     PermitRootLogin prohibit-password
     ChallengeResponseAuthentication no
-    GSSAPIAuthentication no
     UsePAM yes
     X11Forwarding no
     PrintMotd no
