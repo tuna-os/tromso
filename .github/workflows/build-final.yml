@@ -388,6 +388,19 @@ jobs:
           sudo .tunaos-secure-boot/installer-medium/secure-boot/image/verify-image.sh \
             "localhost/${IMAGE_REF}"
 
+      - name: Verify every layer ends with the tar end marker
+        env:
+          IMAGE_REF: ${{ steps.export.outputs.image_ref }}
+        run: |
+          # bootc's composefs importer stops on a layer with no tar
+          # end-of-archive marker ("Unexpected EOF in splitstream"), so
+          # `bootc switch`/`upgrade` from this image would fail
+          # (tuna-os/tromso#600). After the Secure Boot layer: these are the
+          # layers that ship. The archive streams through, nothing hits disk.
+          set -o pipefail
+          sudo podman save --format docker-archive "localhost/${IMAGE_REF}" \
+            | python3 -I scripts/check-layer-tar-eof.py
+
       - name: Login to GHCR (podman)
         if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable') && inputs.push_image }}
         run: |
