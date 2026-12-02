@@ -19,6 +19,14 @@ depends:
 - freedesktop-sdk.bst:components/xcb-util-renderutil.bst
 - freedesktop-sdk.bst:components/xcb-util-cursor.bst
 - freedesktop-sdk.bst:components/libxkbcommon.bst
+# The font stack (tuna-os/tromso#600). Without fontconfig in the sandbox,
+# Qt's configure silently turned the feature off. Qt then looked for fonts
+# only in QT_QPA_FONTDIR (default /usr/lib/fonts, which does not exist), so
+# Qt.fontFamilies() was empty and SDDM and Plasma drew every glyph as an
+# empty box. Upstream KDE's qt/qtbase.bst (kde-buildstream) has all three.
+- freedesktop-sdk.bst:components/fontconfig.bst
+- freedesktop-sdk.bst:components/freetype.bst
+- freedesktop-sdk.bst:components/harfbuzz.bst
 
 variables:
   cmake-local: >-
@@ -30,6 +38,9 @@ variables:
     -DQT_FEATURE_vulkan=ON
     -DQT_FEATURE_xcb=ON
     -DQT_FEATURE_xcb_xlib=ON
+    -DQT_FEATURE_fontconfig=ON
+    -DQT_FEATURE_system_freetype=ON
+    -DQT_FEATURE_system_harfbuzz=ON
 
 config:
   install-commands:
