@@ -328,6 +328,15 @@ jobs:
             *) echo "::error::/usr/bin/kwin_wayland lacks cap_sys_nice in the exported image"; exit 1 ;;
           esac
 
+      - name: Verify Qt finds fonts
+        if: inputs.architecture == 'x86_64'
+        env:
+          IMAGE_REF: ${{ steps.export.outputs.image_ref }}
+        run: |
+          # A Qt without fontconfig has an empty font database, and SDDM and
+          # Plasma draw every glyph as an empty box (tuna-os/tromso#600).
+          sudo scripts/check-image-qt-fonts.sh "localhost/${IMAGE_REF}"
+
       - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@v7.0.2
