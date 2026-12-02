@@ -20,4 +20,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kcompletion.git
   track: master
-  ref: v6.32.0-rc1-10-gb9b2f98e04900fa9b19d9df12468a4d95350a437
+  ref: v6.32.0-rc1-11-gdb66e9a875f5c9c47cd75f90b981e1f4a56be55e
