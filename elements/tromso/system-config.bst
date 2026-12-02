@@ -108,6 +108,24 @@ config:
     WantedBy=multi-user.target
     EOF
 
+  # ── dracut: opt in to bootc's module ────────────────────────────────
+  # bootc's 51bootc dracut module is opt-in: its check() returns 255, and a
+  # base image opts in with bootc's baseimage 10-bootc-base.conf, copied
+  # here. Tromso's own initramfs is not a dracut one (generate-initramfs
+  # adds bootc-root-setup.service in modules/50-bootc). Without this file a
+  # dracut run in the image, such as the tunaOS live medium, made an
+  # initramfs with no bootc-root-setup.service, and switch-root stopped
+  # with "/sysroot does not seem to be an OS tree" (tuna-os/tromso#600,
+  # tunaOS run 46837591854).
+  - |
+    install -Dm644 /dev/stdin "%{install-root}%{indep-libdir}/dracut/dracut.conf.d/10-bootc-base.conf" <<'EOF'
+    # From bootc (baseimage/dracut/usr/lib/dracut.conf.d/10-bootc-base.conf).
+    # A generic image: hostonly makes no sense in a server-side build.
+    hostonly=no
+    # The initramfs needs ostree and bootc's own module.
+    add_dracutmodules+=" ostree bootc "
+    EOF
+
   # ── ld.so.conf ───────────────────────────────────────────────────────
   # Without /etc/ld.so.conf, ldconfig ignores /etc/ld.so.conf.d/*.conf
   # and the Qt6 libs in /usr/lib/ are never registered in the linker
@@ -433,6 +451,7 @@ public:
         - '%{sysconfdir}/systemd/system/systemd-homed.service'
         - '%{sysconfdir}/systemd/system/debug-shell.service'
         - '%{sysconfdir}/ld.so.conf'
+        - '%{indep-libdir}/dracut/dracut.conf.d/10-bootc-base.conf'
         - '%{datadir}/flatpak/preinstall.d'
         - '%{indep-libdir}/systemd/system/sddm.service.d/debug.conf'
         - '%{sysconfdir}/sddm.conf.d/wayland.conf'
