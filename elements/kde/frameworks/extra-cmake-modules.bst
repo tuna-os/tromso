@@ -23,4 +23,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/extra-cmake-modules.git
   track: master
-  ref: v6.32.0-rc1-4-g8c86399d57d9b57c15316dcffb0fe166fa7dcd42
+  ref: v6.32.0-rc1-5-g170aa65d699ef9d0c11f97489cc2681008f62686
