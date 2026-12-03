@@ -97,8 +97,13 @@ rule.
 - The default stage is `core`. It contains the shared spine: the bootstrap,
   LLVM, Rust, Qt, and the KDE Frameworks that `kio` needs.
 - A chunk stage has a name from the planner, for example `chunk0-cmake`. The
-  log of the `planning` job of a nightly run shows the names. A chunk archive
-  is 12 GB to 24 GB, because each one is a full snapshot.
+  log of the `planning` job of a nightly run shows the names.
+- Since [#596](https://github.com/tuna-os/tromso/pull/596), CI writes each chunk archive as a delta
+  (`delta_chunk_archives` in `build-tromso-multirunner.yml`). A delta holds
+  only the objects that the chunk built, not the objects of `core`. Thus,
+  put `core` first when you add a chunk stage, for example
+  `just bootstrap-cache core chunk0-cmake`. A chunk archive from before that
+  change is a full snapshot, and it is much larger.
 - The archives do not contain sources. BuildStream fetches the sources of the
   elements that it must build.
 - The cache keys match only with the pinned `bst2` image and without a run of
