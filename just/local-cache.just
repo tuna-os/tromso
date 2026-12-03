@@ -8,9 +8,9 @@
 # brussels. It is fetched at a pinned commit and checked against SHA-256
 # before it runs; this repository keeps no copy. To bump: pick a reviewed
 # bst-ci commit and update the rev and both digests together.
-export bst_ci_rev := "3c1dc3140c415174b40509bc1edd96dd14851926"
+export bst_ci_rev := "733159224fa4918ebeffddf8812f711550115097"
 export cas_bootstrap_sha256 := "7763d2b803b8580c5e584ae5bb91af46943af9724adb40287e44ee1ef5e3c8e1"
-export cas_transport_sha256 := "425a173e0b65527ce8613ff9b15e1dc5071e9ab7ae17eff73f534edf851f5eaa"
+export cas_transport_sha256 := "385a45c2f78e8f8b1040b0f3f10ab42aa6e67239538c61ab29f2b693dbebf7e8"
 
 # GHCR repository and image name of the published cache.
 export cache_repository := "tuna-os/tromso"
