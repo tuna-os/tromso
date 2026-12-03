@@ -18,4 +18,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/ki18n.git
   track: master
-  ref: v6.32.0-rc1-7-g74af55bb3375a63de255d4d91a9d60ca6a873a0e
+  ref: v6.32.0-rc1-9-g145b121c3d4aeb149f9303f90e42626f2d96e489
