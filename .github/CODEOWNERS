@@ -16,3 +16,16 @@ sshd_config* @hanthor
 ssh/ @hanthor
 cosign* @hanthor
 /keys/ @hanthor
+# Login policy and trust material under names the lines above do not match
+# (issue #545). After the distribution-path lines, so these win for their files.
+pam.d/ @hanthor
+*.pam @hanthor
+*.policy @hanthor
+policy.json @hanthor
+registries.d/ @hanthor
+*.gpg @hanthor
+*.asc @hanthor
+*.pub @hanthor
+*.pem @hanthor
+*.crt @hanthor
+*.cer @hanthor
