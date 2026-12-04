@@ -5,7 +5,7 @@ sources:
 - kind: git_repo
   url: github:ublue-os/aurora.git
   track: main
-  ref: stable-20261117.1-61-ga663bd7e6829de2fc94777b5a2cb956908366b08
+  ref: stable-20261117.1-69-g332ff0c006ecac5842e0a6f9a4c33638d770eaba
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
