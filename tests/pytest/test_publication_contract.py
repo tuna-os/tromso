@@ -199,6 +199,8 @@ def test_signing_stays_in_existing_identity_workflow():
         for step in job.get("steps", []):
             if "cosign sign" not in step.get("run", ""):
                 continue
+            if "--key" in step["run"]:
+                continue  # key signature: checked by test_container_policy.py
             assert job["permissions"]["id-token"] == "write"
             # No checkout: the signing jobs run no repository code.
             assert not any(s.get("uses", "").startswith("actions/checkout@") for s in job["steps"])

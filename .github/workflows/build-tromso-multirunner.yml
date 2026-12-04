@@ -224,6 +224,7 @@ jobs:
     needs: build_final
     if: ${{ !cancelled() && needs.build_final.result == 'success' && needs.build_final.outputs.digest != '' }}
     runs-on: ubuntu-24.04
+    environment: release # branch-limited to main by the owner (#478)
     timeout-minutes: 30
     permissions:
       contents: read
@@ -246,6 +247,21 @@ jobs:
           IMAGE_DIGEST: ${{ needs.build_final.outputs.digest }}
         run: |
           cosign sign --yes \
+            "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
+
+      - name: Sign image (cosign key)
+        # Skipped while the key secrets are unset. The installed policy
+        # (tuna-os/tromso#478) will verify this signature, not the keyless one.
+        env:
+          IMAGE_DIGEST: ${{ needs.build_final.outputs.digest }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          if [ -z "$COSIGN_PRIVATE_KEY" ]; then
+            echo "::notice::COSIGN_PRIVATE_KEY is unset; key signature skipped"
+            exit 0
+          fi
+          cosign sign --yes --key env://COSIGN_PRIVATE_KEY \
             "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
 
       # promote-stable.yml promotes exactly this pushed and signed digest.
@@ -352,6 +368,7 @@ jobs:
     needs: build_final_aarch64
     if: ${{ !cancelled() && needs.build_final_aarch64.result == 'success' && needs.build_final_aarch64.outputs.digest != '' }}
     runs-on: ubuntu-24.04
+    environment: release # branch-limited to main by the owner (#478)
     timeout-minutes: 30
     permissions:
       contents: read
@@ -374,4 +391,19 @@ jobs:
           IMAGE_DIGEST: ${{ needs.build_final_aarch64.outputs.digest }}
         run: |
           cosign sign --yes \
+            "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
+
+      - name: Sign image (cosign key)
+        # Skipped while the key secrets are unset. The installed policy
+        # (tuna-os/tromso#478) will verify this signature, not the keyless one.
+        env:
+          IMAGE_DIGEST: ${{ needs.build_final_aarch64.outputs.digest }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          if [ -z "$COSIGN_PRIVATE_KEY" ]; then
+            echo "::notice::COSIGN_PRIVATE_KEY is unset; key signature skipped"
+            exit 0
+          fi
+          cosign sign --yes --key env://COSIGN_PRIVATE_KEY \
             "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"

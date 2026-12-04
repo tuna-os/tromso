@@ -39,3 +39,20 @@ def test_security_model_matches_the_policy():
     claims_tls_only = "GHCR over TLS is the only authentication" in section
     assert enforced != claims_unverified
     assert enforced != claims_tls_only
+
+
+def test_key_signature_is_made_only_from_the_release_environment():
+    """The cosign private key may be read only by sign_final jobs that name
+    the `release` environment (its branch rule keeps the key off branches)."""
+    import re
+
+    import yaml
+
+    for path in sorted((REPO / ".github" / "workflows").glob("*.y*ml")):
+        doc = yaml.safe_load(path.read_text())
+        for name, job in (doc.get("jobs") or {}).items():
+            if "COSIGN_PRIVATE_KEY" not in yaml.dump(job):
+                continue
+            assert name.startswith("sign_final"), f"{path.name}:{name}"
+            assert job.get("environment") == "release", f"{path.name}:{name}"
+            assert re.search(r"cosign sign --yes --key env://COSIGN_PRIVATE_KEY", yaml.dump(job))
