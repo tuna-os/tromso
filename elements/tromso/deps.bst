@@ -26,6 +26,9 @@ depends:
   # to make them visible to SDDM and other dynamically linked Qt binaries.
   - tromso/ldconfig-paths.bst
 
+  # kernel.kexec_load_disabled = 1 (mirrors dakota bluefin/kexec-disable.bst)
+  - tromso/kexec-disable.bst
+
   # Upstream layer parity:
   # Bluefin common shared payload -> common -> Brew -> image overlay.
   - tromso/bluefin-common.bst
