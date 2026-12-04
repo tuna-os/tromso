@@ -1,5 +1,11 @@
 # Humans review risky paths only. Everything else is reviewed and merged by the hive
 # (reviewer agent + auto-merge). Narrowed from a blanket `* @hanthor`.
+# Distribution paths: @SohamG (issue #541). Listed first because the last matching
+# pattern wins, so the risky-path lines below keep their files with @hanthor.
+/elements/ @SohamG
+/files/ @SohamG
+/patches/ @SohamG
+/include/ @SohamG
 /.github/ @hanthor
 Containerfile* @hanthor
 Dockerfile* @hanthor
@@ -9,3 +15,4 @@ polkit*/ @hanthor
 sshd_config* @hanthor
 ssh/ @hanthor
 cosign* @hanthor
+/keys/ @hanthor
