@@ -159,16 +159,22 @@ open from the `auto/track-elements` branch. The title is
 ## Who owns what
 
 `.github/CODEOWNERS` gives @hanthor the paths with security risk: `.github/`,
-container files, sudoers, polkit rules, `sshd_config`, and cosign files. Pull
-request #514 made this list small on purpose. All other paths have no code
-owner, so a maintainer or the hive can review them.
+`keys/`, container files, sudoers, polkit rules, `sshd_config`, and cosign
+files. Pull request #514 made this list small on purpose. @SohamG owns the
+distribution paths `elements/`, `files/`, `patches/` and `include/` (issue
+#541). The risky-path lines come after those in the file, so the last match
+keeps a risky file, such as a sudoers file under `files/`, with @hanthor. All
+other paths have no code owner, so a maintainer or the hive can review them.
+Branch protection on `main` does not need code-owner review, so these
+entries request a review but do not block a merge.
 
 | Area | Owner today |
 |---|---|
 | Signing keys, repository secrets, R2 bucket, branch protection | @hanthor |
 | Release decisions: promotion to stable, rollback | @hanthor |
 | Shared build workflow | `tuna-os/bst-ci`. Its pin in `build-tromso-multirunner.yml` moves by Renovate. |
-| Elements, live ISO, install tests, docs | open; tell us what you want to own |
+| Elements, `files/`, `patches/`, `include/` | @SohamG |
+| Live ISO, install tests, docs | open; tell us what you want to own |
 
 ## Where the hive agents fit
 
