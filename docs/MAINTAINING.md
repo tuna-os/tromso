@@ -165,7 +165,7 @@ distribution paths `elements/`, `files/`, `patches/` and `include/` (issue
 #541). The risky-path lines come after those in the file, so the last match
 keeps a risky file, such as a sudoers file under `files/`, with @hanthor. All
 other paths have no code owner, so a maintainer or the hive can review them.
-Branch protection on `main` does not require code-owner review, so these
+Branch protection on `main` does not need code-owner review, so these
 entries request a review but do not block a merge.
 
 | Area | Owner today |
