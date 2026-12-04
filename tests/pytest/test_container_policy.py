@@ -20,8 +20,17 @@ def test_exactly_one_element_writes_the_container_policy():
 
 
 def test_vendored_payloads_drop_the_duplicate_policy():
-    for name in ("common.bst", "bluefin-common.bst"):
-        text = (ELEMENTS / "tromso" / name).read_text()
+    # Every element that copies a payload's etc tree, so a new one cannot
+    # skip the rule. image-overlay.bst stages last and would win an overlap.
+    copiers = sorted(
+        element
+        for element in ELEMENTS.rglob("*.bst")
+        if "cp -r system_files/shared/etc/./" in element.read_text()
+    )
+    names = {element.name for element in copiers}
+    assert {"bluefin-common.bst", "common.bst", "image-overlay.bst"} <= names, names
+    for element in copiers:
+        name, text = element.name, element.read_text()
         assert f'rm -f "%{{install-root}}%{{sysconfdir}}/{POLICY}"' in text, name
         for line in text.splitlines():
             assert f"/etc/{POLICY}" not in line, f"{name}: {line.strip()}"

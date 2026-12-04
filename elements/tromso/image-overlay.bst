@@ -40,6 +40,10 @@ config:
     if [ -d system_files/shared/etc ]; then
       mkdir -p "%{install-root}%{sysconfdir}"
       cp -r system_files/shared/etc/./ "%{install-root}%{sysconfdir}/"
+      # containers-config.bst owns the container policy. This element stages
+      # after it (name order), and overlaps are not fatal (project.conf), so
+      # a policy.json in Aurora's tree would replace the reviewed one.
+      rm -f "%{install-root}%{sysconfdir}/containers/policy.json"
     fi
   # Aurora's bootc install config is not Tromso's: elements/oci/integration/
   # bootc-config.bst owns /usr/lib/bootc/install. Aurora's 20-aurora.toml sets
