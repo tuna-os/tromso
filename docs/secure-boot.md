@@ -29,7 +29,7 @@ BuildStream does not sign. BuildStream keeps each source in its cache, and
 CI publishes that cache to GHCR. A key in the build becomes public.
 
 So `build-final.yml` adds the signed files as one layer. The steps run after
-the build and before the push, only on `main` and `stable`, only for x86_64:
+the build and before the push, only on `main`, only for x86_64:
 
 1. Check out `installer-medium/secure-boot` of tuna-os/tunaOS at a pinned
    commit.
@@ -96,7 +96,7 @@ only, and GitHub rejects a job that names the environment on any
 other branch. A workflow on a branch thus cannot read the key.
 
 The `build_final` job in `build-final.yml` names the environment on `main`
-and `stable`. On any other ref the name is empty, so a branch dispatch still
+only. On any other ref the name is empty, so a branch dispatch still
 builds, with no environment and no key.
 `tests/pytest/test_secure_boot_environment.py` fails if a workflow reads the
 two secrets in any other job.
