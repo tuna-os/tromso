@@ -42,4 +42,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kcmutils.git
   track: master
-  ref: v6.32.0-rc1-14-g7f0e2f2c70f6db03743ea1f8c66bcb2fce055c12
+  ref: v6.33.0-rc1-1-g76c13a594f39c48057f05bef33c7f2b8ddd51824

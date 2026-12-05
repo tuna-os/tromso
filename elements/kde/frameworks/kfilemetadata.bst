@@ -22,4 +22,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kfilemetadata.git
   track: master
-  ref: v6.32.0-rc1-16-g5407a28af28645d6e01eeae9c67bd1570eb0e168
+  ref: v6.33.0-rc1-1-g92a00db5b3ca45768967ed385545ec19f03c04b5

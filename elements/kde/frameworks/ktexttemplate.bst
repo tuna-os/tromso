@@ -17,4 +17,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/ktexttemplate.git
   track: master
-  ref: v6.32.0-rc1-4-gd5cbc2040985e036330bab0dd5684152ec1bacb0
+  ref: v6.33.0-rc1-1-gc75dc9890dd122c21399a5745266b1f11f006837
