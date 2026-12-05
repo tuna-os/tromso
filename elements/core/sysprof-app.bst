@@ -1,16 +1,16 @@
 kind: filter
 
 build-depends:
-- sdk-deps/sysprof.bst
+- gnome-build-meta.bst:sdk-deps/sysprof.bst
 
 runtime-depends:
-- sdk-deps/libpanel.bst
-- sdk/adwaita-icon-theme.bst
-- sdk/glib.bst
-- sdk/gtk.bst
-- sdk/json-glib.bst
-- sdk/libadwaita.bst
-- sdk/libdex.bst
+- gnome-build-meta.bst:sdk-deps/libpanel.bst
+- gnome-build-meta.bst:sdk/adwaita-icon-theme.bst
+- gnome-build-meta.bst:sdk/glib.bst
+- gnome-build-meta.bst:sdk/gtk.bst
+- gnome-build-meta.bst:sdk/json-glib.bst
+- gnome-build-meta.bst:sdk/libadwaita.bst
+- gnome-build-meta.bst:sdk/libdex.bst
 - freedesktop-sdk.bst:components/libunwind.bst
 - freedesktop-sdk.bst:components/polkit.bst
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
