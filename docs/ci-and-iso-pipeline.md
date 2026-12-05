@@ -205,12 +205,17 @@ recover after they refresh the GHCR caches.
 3. `tromso/src/build-iso.sh` assembles a systemd-boot UEFI ISO.
 
 The live session automatically logs in to Plasma as `liveuser`. It starts
-`org.tunaos.InstallerKde`, built into the ISO from the Flatpak OCI bundle
-`ghcr.io/tuna-os/bootc-installer:kde-x86_64`, pinned by manifest digest
-(`INSTALLER_OCI_DIGEST`, Containerfile stage `installer-flatpak`): skopeo
-fetches it, `flatpak build-import-bundle --oci` imports it, and
-`install-flatpaks.sh` installs it from a temporary `file://` remote that it
-deletes. No Flatpak remote of TunaOS is used. A symbolic
+`org.tunaos.InstallerKde`.
+
+The ISO build installs this installer from the Flatpak OCI
+bundle `ghcr.io/tuna-os/bootc-installer:kde-x86_64`. The manifest digest
+(`INSTALLER_OCI_DIGEST`) pins the bundle. The Containerfile stage
+`installer-flatpak` gets the bundle with skopeo and imports it with
+`flatpak build-import-bundle --oci`. Then `install-flatpaks.sh` installs
+it from a temporary `file://` remote and deletes the remote. The build
+uses no TunaOS Flatpak remote.
+
+A symbolic
 link at `/usr/local/bin/fisherman` points to fisherman. It uses the shared
 `org.tunaos.Installer.install` polkit action. See INSTALLER-FRONTENDS.md in the
 organization workspace.
