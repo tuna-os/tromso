@@ -1,21 +1,23 @@
 name: Track Junctions
 
-# Propose new pins for the three upstream junctions. Each junction gets its
-# own pull request, because one junction update can rebuild the world and
-# must be reviewed on its own. No pull request here is merged automatically.
+# Propose a new pin for the kde-buildstream junction, on manual dispatch
+# only. No pull request here is merged automatically.
 #
 # Plan: docs/UPSTREAM-ALIGNMENT.md, step 14.
 #
-# A junction that has no element file yet (gnome-build-meta.bst before
-# step 5) is skipped.
+# freedesktop-sdk and gnome-build-meta are not tracked here. Their pins,
+# patch queues and options follow projectbluefin/dakota, so that junction
+# elements share Dakota's cache keys (tuna-os/bst-ci#142). A tracked pin of
+# its own would lose that cache. The follow-junctions.yml workflow of
+# tuna-os/bst-ci replaces this tracking for those two junctions.
+#
+# A junction that has no element file is skipped.
 #
 # Note: PRs created with the default GITHUB_TOKEN do not trigger CI workflows.
 # Set a BOT_TOKEN repo secret (PAT or GitHub App token) to get CI on the PRs.
 
 on:
-  schedule:
-    # Mondays at 02:00 UTC, one weekly proposal per junction
-    - cron: '0 2 * * 1'
+  # No schedule: see the header.
   workflow_dispatch:
 
 permissions:
@@ -37,8 +39,6 @@ jobs:
       fail-fast: false
       matrix:
         junction:
-          - freedesktop-sdk
-          - gnome-build-meta
           - kde-buildstream
     name: Track ${{ matrix.junction }}
     env:
