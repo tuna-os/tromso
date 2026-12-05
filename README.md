@@ -159,8 +159,13 @@ See `AGENTS.md` for full conventions and workflows.
 ## Verifying Signatures
 
 GitHub Actions OIDC uses [cosign](https://github.com/sigstore/cosign) to sign OCI
-images and live ISOs without a key. Thus, no long-lived signer key can leak or
-need rotation.
+images and live ISOs without a key. The commands below check these keyless
+signatures.
+
+The `sign_final` jobs also sign each OCI image with the private key that
+matches `cosign.pub`, when the `COSIGN_PRIVATE_KEY` secret is set. The jobs get
+that secret from the `release` environment. Installed machines do not check
+this signature yet; #478 tracks a container policy that checks it.
 
 Each identity pattern ends with `@refs/heads/main$`. The certificate records
 the branch that ran the workflow, and `main` is the only protected branch. A

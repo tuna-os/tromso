@@ -49,9 +49,15 @@ targets, and chunk counts. Step 4 uses the `build-final.yml` workflow of this
 repository. Both architectures use this one copy of the steps (#314).
 
 The `sign_final` jobs of `build-tromso-multirunner.yml` sign the pushed
-digest. They use cosign without a key. The Fulcio certificate thus keeps the
-identity of `build-tromso-multirunner.yml`. The verification instructions in
-README.md use that identity. `build-final.yml` has no `id-token` permission.
+digest. The first signature uses cosign without a key. The Fulcio certificate
+thus keeps the identity of `build-tromso-multirunner.yml`. The verification
+instructions in README.md use that identity. `build-final.yml` has no
+`id-token` permission.
+
+The second signature uses the private key that matches `cosign.pub`. The jobs
+get it from the `COSIGN_PRIVATE_KEY` secret of the `release` environment
+(#618). When that secret is not set, the step skips this signature. #478 tracks
+a container policy that checks the key signature on installed machines.
 
 Free GitHub runners can't hold the whole KDE build, so it's split:
 
