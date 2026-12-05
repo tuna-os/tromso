@@ -221,3 +221,26 @@ lint:
     $SUDO_CMD podman run --rm --privileged --pull=never \
         "{{image_name}}:{{image_tag}}" \
         bootc container lint
+
+# Run every check build-final.yml runs on the exported image before a push,
+# in the same order. The Secure Boot layer check is not here: it needs the
+# Secure Boot tooling and runs only on a push.
+[group('test')]
+verify-image:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    SUDO_CMD=""
+    if [ "$(id -u)" -ne 0 ]; then
+        SUDO_CMD="sudo"
+    fi
+    image="localhost/{{image_name}}:{{image_tag}}"
+
+    just lint
+    echo "==> Checking image invariants of ${image}..."
+    $SUDO_CMD scripts/check-image-invariants.sh "$image"
+    echo "==> Checking that Qt finds fonts in ${image}..."
+    $SUDO_CMD scripts/check-image-qt-fonts.sh "$image"
+    echo "==> Checking the tar end marker of every layer of ${image}..."
+    $SUDO_CMD podman save --format docker-archive "$image" \
+        | python3 -I scripts/check-layer-tar-eof.py
