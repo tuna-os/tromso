@@ -4,15 +4,23 @@ sources:
 - kind: git_repo
   url: gitlab:freedesktop-sdk/freedesktop-sdk.git
   track: freedesktop-sdk-26.08*
-  ref: freedesktop-sdk-26.08.6-0-gc5c56bafc5ffd18a979e91622533d0b6bc1b9406
+  ref: freedesktop-sdk-26.08.4-0-g114ae909ec9881958bd507c8b4414aa33f758d2b
 - kind: patch_queue
   path: patches/freedesktop-sdk
+# Dakota patches are separate from the GBM queue overwritten by `just patch-sync`.
+- kind: patch_queue
+  path: patches/freedesktop-sdk-dakota
+# Tromso's own patches, applied after Dakota's queues. Each one changes the
+# cache keys of the elements it touches, so keep this queue short.
+- kind: patch_queue
+  path: patches/freedesktop-sdk-tromso
 
 config:
   options:
     target_arch: '%{arch}'
+    x86_64_v3: false
     (?):
-    - x86_64_v3:
+    - arch == 'x86_64' and x86_64_v3:
         x86_64_v3: true
     - arch == 'x86_64':
         bootstrap_build_arch: 'x86_64'
