@@ -5,7 +5,7 @@ build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - kde/frameworks/extra-cmake-modules.bst
 - kde/qt6/qt6-qtbase.bst
-- core-deps/NetworkManager.bst
+- gnome-build-meta.bst:core-deps/NetworkManager.bst
 - kde/plasma/libplasma.bst
 
 - kde/frameworks/kirigami.bst

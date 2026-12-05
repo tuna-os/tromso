@@ -23,7 +23,7 @@ depends:
 - kde-linux-system/reload-sysext.bst
 - oci/integration/os-release.bst
 - kde-linux-deps/bootc.bst
-- oci/integration/lvm2-enable-activation.bst
+- gnome-build-meta.bst:oci/integration/lvm2-enable-activation.bst
 
 (?):
 - arch in ["x86_64"]:

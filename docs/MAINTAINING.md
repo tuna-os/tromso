@@ -120,11 +120,15 @@ pull request as merged. Pull request #515 is an example.
 
 ## Pull requests from the junction tracker
 
-`track-junctions.yml` runs each Monday. It runs `bst source track` for
-`freedesktop-sdk.bst`, `gnome-build-meta.bst` and `kde-buildstream.bst`, and
-opens one pull request for each junction that has a new pin. The branch is
-`auto/track-junction-<name>`. The workflow skips a junction that has no
-element file yet.
+`track-junctions.yml` runs only on manual dispatch. It runs `bst source
+track` for `kde-buildstream.bst` and opens a pull request if there is a new
+pin. The branch is `auto/track-junction-<name>`.
+
+The workflow does not track `freedesktop-sdk.bst` and `gnome-build-meta.bst`.
+These pins, patch queues and options follow `projectbluefin/dakota`, so that
+the junction elements have the cache keys of Dakota. Then they come from
+`cache.projectbluefin.io`. The `follow-junctions.yml` workflow of
+`tuna-os/bst-ci` sets these pins.
 
 - The workflow never merges a pull request. A maintainer must review it.
 - The pull request build is the test. Tromsø has no `next` branch. The build

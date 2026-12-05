@@ -176,10 +176,16 @@ Two steps remain. First, get the certificate. Second, keep the junction pins
 near the pins of the other repositories. Cache keys are a function of the ref,
 the patch queue, the options and the overrides.
 
-This repository pins freedesktop-sdk 26.08.6, the latest release (25.08.17 to 26.08.4 in
-tuna-os/tromso#527, then 26.08.6). Dakota pins 26.08.4. Tromsø shares no keys
-with Dakota at either ref, because it vendors the GNOME SDK elements
-(tuna-os/bst-ci#142).
+This repository uses the freedesktop-sdk and gnome-build-meta junctions of
+Dakota, with the same refs, patch queues and options (tuna-os/bst-ci#142).
+Thus, the junction elements have the cache keys of Dakota, and the build
+gets them from `cache.projectbluefin.io`. Do not move a pin ahead of Dakota.
+The `follow-junctions.yml` workflow of `tuna-os/bst-ci` keeps the pins equal.
+
+A local element never has the cache key of a Dakota element. BuildStream puts
+the project name in the key. Thus, keep the overrides of junction elements
+to a minimum. Tromsø's own freedesktop-sdk patches are in
+`patches/freedesktop-sdk-tromso`, after the queues of Dakota.
 
 Delete the chunk machinery from the caller only after a remote build passes.
 
@@ -261,10 +267,11 @@ or PR comments.
   the default `GITHUB_TOKEN` don't trigger CI — set a `BOT_TOKEN` secret to
   fix that.
 
-- **`track-junctions.yml`** — weekly `bst source track` for the
-  `freedesktop-sdk`, `gnome-build-meta` and `kde-buildstream` junctions. One
-  PR for each junction, never automerged. The workflow skips a missing junction. The
-  PR build replaces a `next` branch. Same `BOT_TOKEN` note as above.
+- **`track-junctions.yml`** — manual `bst source track` for the
+  `kde-buildstream` junction. It does not track `freedesktop-sdk` and
+  `gnome-build-meta`, because these pins follow Dakota. The PR is never
+  automerged. The PR build replaces a `next` branch. Same `BOT_TOKEN` note as
+  above.
 
 ## Troubleshooting log (symptom → root cause → fix)
 

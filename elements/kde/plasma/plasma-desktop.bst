@@ -72,7 +72,7 @@ build-depends:
 - freedesktop-sdk.bst:components/xorg-lib-xi.bst
 - freedesktop-sdk.bst:components/xcb-util-keysyms.bst
 - freedesktop-sdk.bst:components/xdg-user-dirs.bst
-- core-deps/xvfb.bst
+- gnome-build-meta.bst:core-deps/xvfb.bst
 variables:
   cmake-local: >-
     -DCMAKE_DISABLE_FIND_PACKAGE_KF6DocTools=ON

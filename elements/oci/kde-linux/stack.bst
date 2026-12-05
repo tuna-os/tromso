@@ -36,7 +36,7 @@ depends:
 - freedesktop-sdk.bst:components/ostree.bst
 - freedesktop-sdk.bst:components/composefs.bst
 
-- oci/integration/lvm2-enable-activation.bst
+- gnome-build-meta.bst:oci/integration/lvm2-enable-activation.bst
 
 public:
   bst:

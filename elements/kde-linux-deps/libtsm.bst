@@ -9,7 +9,7 @@ sources:
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
 - freedesktop-sdk.bst:components/libxkbcommon.bst
-- core-deps/libcheck.bst
+- gnome-build-meta.bst:core-deps/libcheck.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst

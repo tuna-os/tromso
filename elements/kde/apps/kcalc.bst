@@ -26,7 +26,7 @@ build-depends:
 - freedesktop-sdk.bst:components/mesa-headers.bst
 - freedesktop-sdk.bst:components/gmp.bst
 - freedesktop-sdk.bst:components/mpfr.bst
-- core-deps/mpc.bst
+- gnome-build-meta.bst:core-deps/mpc.bst
 
 variables:
   cmake-local: >-
