@@ -122,6 +122,7 @@ ssh -p 2222 -i ~/.ssh/id_ed25519 root@localhost
 | `just boot-vm` | Boot the raw image in QEMU (SSH on port 2222, serial on 4444) |
 | `just test` | Run local BATS and Pytest unit test suites |
 | `just lint` | Run bootc container lint on the built OCI image |
+| `just verify-image` | Run every check CI runs on the built OCI image before a push |
 | `just bst <args>` | Run any arbitrary `bst` command inside the build container |
 | `just bootstrap-cache [stages]` | Copy the published CI cache to the local BuildStream cache |
 | `just cache-status [target]` | Count the elements of a target that are in the local cache |

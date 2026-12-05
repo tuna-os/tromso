@@ -42,8 +42,8 @@ just --evaluate >/dev/null
 just test
 # Or directly: bats tests/bats/*.bats && pytest tests/pytest/ -v --tb=short
 
-# Container linting (requires built image)
-just lint
+# Image checks that CI runs before a push (requires built image)
+just verify-image
 
 # Validate the shipping BuildStream graph in the pinned container
 just bst --no-interactive show --deps all oci/tromso.bst

@@ -171,7 +171,8 @@ def test_x86_only_checks_stay_x86_only():
     steps = _load(CALLEE)["jobs"]["build_final"]["steps"]
     for step in steps:
         run = step.get("run", "")
-        if "getcap" in run or "leaked overlay whiteouts" in run:
+        if ("getcap" in run or "leaked overlay whiteouts" in run
+                or "check-image-invariants.sh" in run):
             assert step["if"] == "inputs.architecture == 'x86_64'"
 
 
