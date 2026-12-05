@@ -17,4 +17,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kplotting.git
   track: master
-  ref: v6.32.0-rc1-2-gbc1373e5ec77acc5bd3c1ae35d056351c88d8303
+  ref: v6.33.0-rc1-1-g914ae4ef2b81d36cb2e464d6d25bd67c5304a0ab

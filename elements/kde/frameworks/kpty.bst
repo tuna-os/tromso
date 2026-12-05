@@ -19,4 +19,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kpty.git
   track: master
-  ref: v6.32.0-rc1-6-gd717c24c01786f786001cc6671f254f4a8e3ff81
+  ref: v6.33.0-rc1-1-gdce6017fe74773a0bd5692a4825e3c574726a429

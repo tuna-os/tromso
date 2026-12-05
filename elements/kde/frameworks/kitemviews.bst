@@ -17,4 +17,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kitemviews.git
   track: master
-  ref: v6.32.0-rc1-7-gbb5c6497f5653655ee1a955505aba82911454bea
+  ref: v6.33.0-rc1-1-g804e7b6548b4a7097ae1aff8d82f73013fead2fa

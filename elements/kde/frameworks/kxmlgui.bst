@@ -31,4 +31,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kxmlgui.git
   track: master
-  ref: v6.32.0-rc1-19-g5d18888210f9564c722a9c75b3f87cfe407400c5
+  ref: v6.33.0-rc1-1-gc7f7c487a0ec69502e36b8d9742ae637e85464e7

@@ -21,4 +21,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kstatusnotifieritem.git
   track: master
-  ref: v6.32.0-rc1-4-g49f53945296635e5062d8a379a21d706663b8a7b
+  ref: v6.33.0-rc1-1-g6affa001e7aacc1cafe88ed483ec723bd6f03dad

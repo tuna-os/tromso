@@ -18,4 +18,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/syndication.git
   track: master
-  ref: v6.32.0-rc1-4-g23ce576c89c9afb3f22e610bfa8dfb8e20912f77
+  ref: v6.33.0-rc1-1-g0bec33d2c945830b0fcf642438aba1dd6ab4c4eb

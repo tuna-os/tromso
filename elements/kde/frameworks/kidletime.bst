@@ -20,4 +20,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kidletime.git
   track: master
-  ref: v6.32.0-rc1-2-g7bcbe6fe567a3efa96d3399014e19049bb94e8e8
+  ref: v6.33.0-rc1-1-gd34a46a304ad9166688566e87f3e5b02213ea856

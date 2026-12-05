@@ -23,4 +23,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kded.git
   track: master
-  ref: v6.32.0-rc1-6-g9a54fe8bbf1ddffcd877b2c7fb4bdeeff1d35629
+  ref: v6.33.0-rc1-1-g9c90506b2f18a37e7bec652e013bb37e7e9a60a2
