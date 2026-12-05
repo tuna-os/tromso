@@ -13,6 +13,13 @@ migration plan in small steps.
 All upstream data comes from read-only clones made on 2026-11-25. Each claim
 gives a repository, a branch and a commit.
 
+Update on 2026-12-05: Tromsø now follows the junction setup of Dakota. It
+has the freedesktop-sdk and gnome-build-meta pins, patch queues and options
+of Dakota. The local copies in `elements/sdk`, `elements/sdk-deps`,
+`elements/core` and most of `elements/core-deps` are gone. This completes
+steps 5 and 7 for these directories, and part of steps 6 and 8. The survey
+below records the state before that change.
+
 ## 1. The official upstream
 
 ### 1.1 Three repositories, one chain

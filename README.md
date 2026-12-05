@@ -43,9 +43,9 @@ tuna-os/tromso
 │   ├── kde/                  qt6 (~30), frameworks (~70), libs (~17), plasma (~41), apps (~9)
 │   ├── kde-linux-deps/       KDE-Linux-specific system dependencies
 │   ├── kde-linux-system/     image/initramfs/repart config
-│   ├── core-deps/, core/     shared core OS dependencies
-│   ├── freedesktop-sdk.bst   external junction (still a real junction — freedesktop-sdk
-│   │                         is genuinely upstream, unlike the retired kde-build-meta one)
+│   ├── core-deps/, core/     the few local dependencies the junctions do not supply
+│   ├── freedesktop-sdk.bst   external junction, same pin as projectbluefin/dakota
+│   ├── gnome-build-meta.bst  external junction, same pin as projectbluefin/dakota
 │   ├── tromso/                Tromso-specific layers (theming, apps, overlays)
 │   └── oci/tromso.bst        top-level build target → ghcr.io/tuna-os/tromso
 └── Justfile

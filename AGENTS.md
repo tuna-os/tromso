@@ -59,8 +59,16 @@ If bootc build fails in the containerized BuildStream environment:
 All KDE/Plasma/freedesktop-sdk package definitions live directly in this
 repo's `elements/` tree — edit them in place, same as any other element.
 No separate repo, no junction, no tarball-ref update dance. `freedesktop-sdk`
-itself remains a real external junction (`elements/freedesktop-sdk.bst`) and
-is tracked/updated the normal way (`bst source track`).
+and `gnome-build-meta` remain real external junctions
+(`elements/freedesktop-sdk.bst`, `elements/gnome-build-meta.bst`). Their
+refs, patch queues (`patches/freedesktop-sdk`, `patches/freedesktop-sdk-dakota`,
+`patches/gnome-build-meta`) and options (`x86_64_v3`) are the same as in
+`projectbluefin/dakota`, so junction elements get Dakota's cache keys and come
+from `cache.projectbluefin.io`. Do not track or bump these two junctions on
+their own; follow Dakota (tuna-os/bst-ci `follow-junctions.yml`). Do not copy
+a junction element into `elements/` to change it: a local element never
+shares Dakota's cache key, and neither does anything above it. Tromso's own
+freedesktop-sdk patches go in `patches/freedesktop-sdk-tromso`.
 
 ---
 
@@ -179,7 +187,7 @@ If the VM hangs or boots to an emergency shell with "Ordering cycle found" messa
 To ensure the system boots to a KDE login:
 1. **Explicit Enablement**: SDDM must be explicitly enabled in `elements/tromso/system-config.bst` by creating symlinks for `display-manager.service` and adding `sddm.service` to `graphical.target.wants`.
 2. **Default Target**: The default systemd target should be symlinked to `graphical.target`.
-3. **Dependencies**: SDDM requires `accountsservice` (`core-deps/accountsservice.bst`) to list users and manage sessions. Ensure it is in `elements/tromso/deps.bst`.
+3. **Dependencies**: SDDM requires `accountsservice` (`gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/accountsservice.bst`) to list users and manage sessions. Ensure it is in `elements/tromso/deps.bst`.
 4. **Software Rendering**: In virtualized environments (libvirt/QEMU), SDDM may fail to start with GPU errors. Add a systemd drop-in for `sddm.service` setting `Environment=QT_QUICK_BACKEND=software` to use the software rasterizer.
 
 ### Linker Cache (`ldconfig`)
