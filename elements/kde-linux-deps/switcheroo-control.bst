@@ -8,8 +8,8 @@ sources:
 
 build-depends:
 - gnome-build-meta.bst:sdk/gtk-doc.bst
-- core-deps/python-dbusmock.bst
-- core-deps/umockdev.bst
+- gnome-build-meta.bst:core-deps/python-dbusmock.bst
+- gnome-build-meta.bst:core-deps/umockdev.bst
 - freedesktop-sdk.bst:components/systemd.bst
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
 

@@ -15,12 +15,12 @@ variables:
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-autotools.bst
-- core-deps/intltool.bst
+- gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/intltool.bst
 
 depends:
 - gnome-build-meta.bst:sdk/gtk.bst
-- core-deps/libnma.bst
-- core-deps/NetworkManager.bst
+- gnome-build-meta.bst:core-deps/libnma.bst
+- gnome-build-meta.bst:core-deps/NetworkManager.bst
 
 runtime-depends:
 - kde-linux-deps/vpnc.bst

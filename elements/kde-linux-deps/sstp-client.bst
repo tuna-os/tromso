@@ -8,7 +8,7 @@ sources:
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-autotools.bst
-- core-deps/ppp.bst
+- gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/ppp.bst
 
 depends:
 - freedesktop-sdk.bst:components/libevent.bst

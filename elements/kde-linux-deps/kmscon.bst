@@ -17,7 +17,7 @@ build-depends:
 - freedesktop-sdk.bst:components/docbook-xsl.bst
 - freedesktop-sdk.bst:components/libxslt.bst
 - freedesktop-sdk.bst:components/mesa-headers.bst
-- core-deps/libcheck.bst
+- gnome-build-meta.bst:core-deps/libcheck.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst

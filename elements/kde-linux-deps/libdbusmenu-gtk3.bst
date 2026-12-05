@@ -11,7 +11,7 @@ build-depends:
 - freedesktop-sdk.bst:components/libxslt.bst
 - gnome-build-meta.bst:sdk/gobject-introspection.bst
 - gnome-build-meta.bst:sdk/vala.bst
-- core-deps/intltool.bst
+- gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/intltool.bst
 
 depends:
 - gnome-build-meta.bst:sdk/gtk+-3.bst

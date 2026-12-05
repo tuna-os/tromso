@@ -9,7 +9,7 @@ sources:
   path: files/firewalld/lax.xml
 
 build-depends:
-- core-deps/intltool.bst
+- gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/intltool.bst
 - gnome-build-meta.bst:sdk/glib.bst
 - freedesktop-sdk.bst:components/docbook-xsl.bst
 - freedesktop-sdk.bst:components/libxslt.bst

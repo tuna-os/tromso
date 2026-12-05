@@ -15,8 +15,8 @@ build-depends:
 depends:
 - gnome-build-meta.bst:sdk/gtk.bst
 - gnome-build-meta.bst:sdk/libsecret.bst
-- core-deps/libnma.bst
-- core-deps/NetworkManager.bst
+- gnome-build-meta.bst:core-deps/libnma.bst
+- gnome-build-meta.bst:core-deps/NetworkManager.bst
 - kde-linux-deps/openvpn.bst
 
 variables:

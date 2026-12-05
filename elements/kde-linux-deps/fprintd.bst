@@ -13,7 +13,7 @@ build-depends:
 - freedesktop-sdk.bst:components/python3-dbus.bst
 - freedesktop-sdk.bst:components/systemd.bst
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
-- core-deps/python-dbusmock.bst
+- gnome-build-meta.bst:core-deps/python-dbusmock.bst
 - gnome-build-meta.bst:sdk/gtk-doc.bst
 - gnome-build-meta.bst:sdk/pygobject.bst
 - kde-linux-deps/pam-wrapper.bst

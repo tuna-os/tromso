@@ -11,7 +11,7 @@ build-depends:
 
 depends:
 - gnome-build-meta.bst:sdk/glib.bst
-- core-deps/spice-protocol.bst
+- gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/spice-protocol.bst
 - freedesktop-sdk.bst:components/alsa-lib.bst
 - freedesktop-sdk.bst:components/dbus.bst
 - freedesktop-sdk.bst:components/libdrm.bst
