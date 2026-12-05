@@ -165,9 +165,12 @@ Two rules protect the change:
 
 Two steps remain. First, get the certificate. Second, keep the junction pins
 near the pins of the other repositories. Cache keys are a function of the ref,
-the patch queue, the options and the overrides. This repository pins
-freedesktop-sdk 26.08.4, the same ref as Dakota (moved from 25.08.17 in
-tuna-os/tromso#527).
+the patch queue, the options and the overrides.
+
+This repository pins freedesktop-sdk 26.08.6, the latest release (25.08.17 to 26.08.4 in
+tuna-os/tromso#527, then 26.08.6). Dakota pins 26.08.4. Tromsø shares no keys
+with Dakota at either ref, because it vendors the GNOME SDK elements
+(tuna-os/bst-ci#142).
 
 Delete the chunk machinery from the caller only after a remote build passes.
 
