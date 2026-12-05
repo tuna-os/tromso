@@ -398,3 +398,17 @@ def test_stale_publication_fails_after_alert_is_maintained():
     assert "if: steps.stale.outputs.stale == 'true'" in gate
     assert "exit 1" in gate
     assert workflow.index("- name: Open or update stale-build alert") < workflow.index(marker)
+
+
+def test_installer_is_built_in_without_a_flatpak_remote():
+    """The installer comes from the digest-pinned OCI bundle, never from the
+    tuna-os Flatpak remote (tunaos.org/flatpak), which TunaOS does not use."""
+    assert re.search(r"ARG INSTALLER_OCI_DIGEST=sha256:[0-9a-f]{64}\n", CONTAINERFILE)
+    assert f"ARG INSTALLER_REF=app/{INSTALLER_APP}/x86_64/master" in CONTAINERFILE
+    assert "flatpak build-import-bundle --oci" in CONTAINERFILE
+    assert "file:///installer-repo" in INSTALL_FLATPAKS
+    assert "flatpak remote-delete --system --force installer-local" in INSTALL_FLATPAKS
+    for path in [REPO / TARGET / "Containerfile", *sorted(q for q in SRC.rglob("*") if q.is_file())]:
+        body = path.read_text(encoding="utf-8", errors="replace")
+        assert "tunaos.org/flatpak" not in body, path
+        assert "tuna-os.flatpakrepo" not in body, path
