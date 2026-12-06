@@ -265,7 +265,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           repository: tuna-os/bst-ci
-          ref: 6c5c41f040cf2c0e0906376275115d7caa828e27  # keep equal to the multirunner-build.yml pin
+          ref: 466f924bc46fdfe168b6dd0b14dddb08962f5427  # keep equal to the multirunner-build.yml pin
           path: .bst-ci
           persist-credentials: false
 
