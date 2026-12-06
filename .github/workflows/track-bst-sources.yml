@@ -10,7 +10,8 @@ name: Track BuildStream Sources
 # to renovate.json.
 #
 # Note: PRs created with the default GITHUB_TOKEN do not trigger CI workflows.
-# Set a BOT_TOKEN repo secret (PAT or GitHub App token) to get CI on the PRs.
+# Set the BST_BOT_TOKEN org secret or a BOT_TOKEN repo secret (PAT or GitHub
+# App token) to get CI on the PRs.
 
 on:
   schedule:
@@ -76,7 +77,7 @@ jobs:
         uses: actions/checkout@v7.0.1  # zizmor: ignore[artipacked] the Create PR step pushes the tracking branch with the persisted token
         with:
           fetch-depth: 0
-          token: ${{ secrets.BOT_TOKEN || secrets.GITHUB_TOKEN }}
+          token: ${{ secrets.BST_BOT_TOKEN || secrets.BOT_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Setup Just
         if: steps.gate.outputs.run == 'true'
@@ -191,7 +192,7 @@ jobs:
       - name: Create PR
         if: steps.gate.outputs.run == 'true' && steps.changes.outputs.has_changes == 'true'
         env:
-          GH_TOKEN: ${{ secrets.BOT_TOKEN || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.BST_BOT_TOKEN || secrets.BOT_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           BRANCH="${{ matrix.branch }}"
           TITLE="${{ matrix.title }}"

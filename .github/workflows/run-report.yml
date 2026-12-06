@@ -1,0 +1,28 @@
+name: Report the Tromso build
+
+# Says where each finished Tromso build spent its time (queue, setup, CAS
+# restore, build, CAS push, export), so every change to the pipeline can be
+# measured against the runs before it (tuna-os/bst-ci#152). The report goes
+# to the job summary and a run-metrics artifact, and onto the pull request
+# for the build's branch if there is one.
+
+# workflow_run is safe here: the report checks out only tuna-os/bst-ci at
+# the pinned commit, never the triggering run's code, and reads that run's
+# timings through the API.
+on:
+  workflow_run:  # zizmor: ignore[dangerous-triggers]
+    workflows: ["Build Tromso (Multi-Runner)"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    uses: tuna-os/bst-ci/.github/workflows/run-report.yml@2a4619e91c829dcbb4505020dab0d74c1d5161ca  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    with:
+      run_id: ${{ github.event.workflow_run.id }}
