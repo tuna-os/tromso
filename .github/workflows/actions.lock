@@ -34,6 +34,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
     '.github/workflows/rollback-stable.yml':
         - 'actions/checkout@v7.0.1'
+    '.github/workflows/run-report.yml': []
     '.github/workflows/scorecard.yml':
         - 'actions/checkout@v7.0.1'
         - 'github/codeql-action@v4.39.5'

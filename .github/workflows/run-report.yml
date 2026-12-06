@@ -6,8 +6,11 @@ name: Report the Tromso build
 # to the job summary and a run-metrics artifact, and onto the pull request
 # for the build's branch if there is one.
 
+# workflow_run is safe here: the report checks out only tuna-os/bst-ci at
+# the pinned commit, never the triggering run's code, and reads that run's
+# timings through the API.
 on:
-  workflow_run:
+  workflow_run:  # zizmor: ignore[dangerous-triggers]
     workflows: ["Build Tromso (Multi-Runner)"]
     types: [completed]
 
