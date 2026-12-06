@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   report:
-    uses: tuna-os/bst-ci/.github/workflows/run-report.yml@2a4619e91c829dcbb4505020dab0d74c1d5161ca  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit
+    uses: tuna-os/bst-ci/.github/workflows/run-report.yml@6c5c41f040cf2c0e0906376275115d7caa828e27  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit
     permissions:
       contents: read
       actions: read
