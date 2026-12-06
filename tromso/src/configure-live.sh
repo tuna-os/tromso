@@ -204,7 +204,7 @@ mkdir -p /etc/tuna-installer
 cp "$SCRIPT_DIR/etc/bootc-installer/images.json" /etc/tuna-installer/images.json
 
 # ── Installer autostart ───────────────────────────────────────────────────────
-# org.tunaos.InstallerKde is installed from the tuna-os remote by
+# org.tunaos.InstallerKde is built into the ISO from its digest-pinned OCI bundle by
 # install-flatpaks.sh. XDG autostart works on KDE Plasma.
 INSTALLER_APP_ID="org.tunaos.InstallerKde"
 
