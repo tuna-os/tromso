@@ -175,7 +175,7 @@ entries request a review but do not block a merge.
 
 | Area | Owner today |
 |---|---|
-| Signing keys, repository secrets, R2 bucket, branch protection | @hanthor |
+| Signing keys, repository secrets, branch protection | @hanthor |
 | Release decisions: promotion to stable, rollback | @hanthor |
 | Shared build workflow | `tuna-os/bst-ci`. Its pin in `build-tromso-multirunner.yml` moves by Renovate. |
 | Elements, `files/`, `patches/`, `include/` | @SohamG |
