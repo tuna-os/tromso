@@ -8,7 +8,7 @@
 # brussels. It is fetched at a pinned commit and checked against SHA-256
 # before it runs; this repository keeps no copy. To bump: pick a reviewed
 # bst-ci commit and update the rev and both digests together.
-export bst_ci_rev := "466f924bc46fdfe168b6dd0b14dddb08962f5427"
+export bst_ci_rev := "ef19ece528e65fb547144b1832718444a68b3b74"
 export cas_bootstrap_sha256 := "7763d2b803b8580c5e584ae5bb91af46943af9724adb40287e44ee1ef5e3c8e1"
 export cas_transport_sha256 := "385a45c2f78e8f8b1040b0f3f10ab42aa6e67239538c61ab29f2b693dbebf7e8"
 
