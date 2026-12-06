@@ -8,9 +8,11 @@ name: Promote main to stable
 #      installs, all from that commit and that payload digest.
 #   3. promote: only if all of these succeeded, copy the digest to :stable
 #      and fast-forward the stable branch. There is no force override.
-#   4. publish-stable-iso: build, boot and publish the stable ISO from the
-#      same candidate through build-iso.yml.
-# Only the promote job and the build-iso.yml publish job hold write authority.
+#   4. publish-stable-iso: build, boot and sign the stable ISO from the
+#      same candidate through build-iso.yml. Nothing goes to R2; user media is
+#      the signed installer image on ghcr.io (tunaOS ADR 0018).
+# Only the promote job holds write authority; the build-iso.yml publish job
+# holds only the signing identity.
 # No job that runs candidate code has write authority or OIDC.
 
 on:
@@ -157,8 +159,3 @@ jobs:
       candidate_digest: ${{ needs.candidate.outputs.digest }}
       release_channel: stable
       skip_upload: false
-    secrets:
-      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-      R2_BUCKET: ${{ secrets.R2_BUCKET }}
