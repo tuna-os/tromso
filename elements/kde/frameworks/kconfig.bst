@@ -17,7 +17,7 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kconfig.git
   track: master
-  ref: v6.33.0-rc1-2-gcd3e6c1aa0f2a0e9ea8435cc8d9ce5479b8d09e8
+  ref: v6.33.0-rc1-3-g7667f34aef8564f38ec0ad83f77cec3cc5296c3e
 # kconfig master (since 1a24c0c4, "Expose choices as Enum map") calls
 # QQmlPropertyMap::create(), which is new in Qt 6.11. It still declares
 # REQUIRED_QT_VERSION 6.10.0, and Tromso pins Qt 6.10.3, so the nightly
