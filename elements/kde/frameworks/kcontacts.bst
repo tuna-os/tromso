@@ -21,4 +21,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kcontacts.git
   track: master
-  ref: v6.33.0-rc1-1-g785cd1b9c7a95b5e2c21d7205e03496dd1bd4a07
+  ref: v6.33.0-rc1-2-ga5b34b0b6fa597a4b9e260746549288d3c5b7dc4
