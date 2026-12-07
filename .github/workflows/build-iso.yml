@@ -1,5 +1,11 @@
 name: Build and Publish Tromsø Live ISO
 
+# No R2 or any other paid object store. The ISO, its checksum and, from main,
+# its cosign signature are kept as Actions artifacts for testing. User media
+# moves to the signed ghcr.io/tuna-os/tromso-installer image that the tunaOS
+# image-installer.yml workflow builds and publishes (tunaOS ADR 0018), which the
+# browser builder and Escape Hatch fetch, verify and write.
+
 on:
   # promote-stable.yml calls this with one immutable release candidate.
   workflow_call:
@@ -13,22 +19,13 @@ on:
         type: string
         default: ''
       release_channel:
-        description: 'Set to stable to publish under tromso/stable'
+        description: 'Set to stable to build the stable ISO'
         type: string
         default: ''
       skip_upload:
-        description: 'Build and boot the ISO but do not sign or publish it'
+        description: 'Build and boot the ISO but do not sign it'
         type: boolean
         default: true
-    secrets:
-      R2_ACCESS_KEY_ID:
-        required: false
-      R2_SECRET_ACCESS_KEY:
-        required: false
-      R2_ENDPOINT:
-        required: false
-      R2_BUCKET:
-        required: false
   push:
     branches: [main]
     paths:
@@ -44,7 +41,7 @@ on:
   workflow_dispatch:
     inputs:
       skip_upload:
-        description: 'Build ISO but skip uploading to R2 (dry run)'
+        description: 'Build and boot the ISO but do not sign it (nothing is uploaded either way)'
         required: false
         default: true
         type: boolean
@@ -78,7 +75,6 @@ jobs:
     outputs:
       dated: ${{ steps.iso.outputs.dated }}
       channel: ${{ steps.channel.outputs.name }}
-      r2_prefix: ${{ steps.channel.outputs.r2_prefix }}
       boot_verify: ${{ steps.boot_verify.outcome }}
 
     steps:
@@ -100,11 +96,9 @@ jobs:
           if [ "$BRANCH" = "stable" ]; then
             echo "name=stable" >> "$GITHUB_OUTPUT"
             echo "payload_tag=stable" >> "$GITHUB_OUTPUT"
-            echo "r2_prefix=tromso/stable" >> "$GITHUB_OUTPUT"
           else
             echo "name=nightly" >> "$GITHUB_OUTPUT"
             echo "payload_tag=latest" >> "$GITHUB_OUTPUT"
-            echo "r2_prefix=tromso" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Point ISO payload at channel image
@@ -240,10 +234,9 @@ jobs:
           retention-days: 7
 
   # No checkout: this job runs no repository code. It holds the build-iso.yml
-  # signing identity and the R2 secrets, and it starts only after the build
-  # job booted the ISO.
+  # signing identity, and it starts only after the build job booted the ISO.
   publish:
-    name: Publish verified ISO
+    name: Sign verified ISO
     needs: build-and-publish
     if: ${{ inputs.skip_upload != true && github.event_name != 'pull_request' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
@@ -253,7 +246,6 @@ jobs:
     env:
       ISO_PATH: output/tromso-live.iso
       ISO_DATED: ${{ needs.build-and-publish.outputs.dated }}
-      R2_PREFIX: ${{ needs.build-and-publish.outputs.r2_prefix }}
 
     steps:
       - name: Boot verification evidence
@@ -281,9 +273,6 @@ jobs:
           sha256sum "$ISO" | sed "s|${ISO}|tromso-live-latest.iso|" > "output/tromso-live-latest.iso-CHECKSUM"
           echo "path=output/${DATED}-CHECKSUM" >> "$GITHUB_OUTPUT"
           echo "name=${DATED}-CHECKSUM" >> "$GITHUB_OUTPUT"
-
-      - name: Install rclone
-        run: sudo apt-get update -qq && sudo apt-get install -y rclone
 
       - name: Install cosign
         if: ${{ inputs.skip_upload != true && github.event_name != 'pull_request' && github.event_name == 'workflow_dispatch' }}
@@ -315,7 +304,7 @@ jobs:
             "$ISO"
           test -s "${ISO}.sig"
           test -s "${ISO}.cert"
-          # Verify with the documented consumer command before any upload.
+          # Verify with the documented consumer command before keeping it.
           cosign verify-blob "$ISO" \
             --certificate "${ISO}.cert" \
             --signature "${ISO}.sig" \
@@ -324,55 +313,15 @@ jobs:
           echo "sig_path=${ISO}.sig" >> "$GITHUB_OUTPUT"
           echo "cert_path=${ISO}.cert" >> "$GITHUB_OUTPUT"
 
-      # Publication is authorized only by a successful local candidate boot.
-      - name: Publish dated ISO objects
-        id: publish_dated
-        if: ${{ success() && steps.boot_verify.outcome == 'success' && inputs.skip_upload != true && github.event_name != 'pull_request' && github.event_name == 'workflow_dispatch' }}
-        env:
-          RCLONE_CONFIG_R2_TYPE: s3
-          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
-          RCLONE_CONFIG_R2_REGION: auto
-          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          RCLONE_CONFIG_R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
-          CHECKSUM_PATH: ${{ steps.checksum.outputs.path }}
-          CHECKSUM_NAME: ${{ steps.checksum.outputs.name }}
-          SIG_PATH: ${{ steps.sign.outputs.sig_path }}
-          CERT_PATH: ${{ steps.sign.outputs.cert_path }}
-        run: |
-          rclone copyto --checksum --immutable --log-level INFO --s3-no-check-bucket \
-            "$ISO_PATH" "R2:${R2_BUCKET}/${R2_PREFIX}/${ISO_DATED}"
-          rclone copyto --checksum --immutable --log-level INFO --s3-no-check-bucket \
-            "$CHECKSUM_PATH" "R2:${R2_BUCKET}/${R2_PREFIX}/${CHECKSUM_NAME}"
-          rclone copyto --checksum --immutable --log-level INFO --s3-no-check-bucket \
-            "$SIG_PATH" "R2:${R2_BUCKET}/${R2_PREFIX}/${ISO_DATED}.sig"
-          rclone copyto --checksum --immutable --log-level INFO --s3-no-check-bucket \
-            "$CERT_PATH" "R2:${R2_BUCKET}/${R2_PREFIX}/${ISO_DATED}.cert"
-
-      - name: Promote latest ISO aliases
-        if: >-
-          ${{ steps.publish_dated.outcome == 'success' &&
-              success() && steps.boot_verify.outcome == 'success' &&
-              inputs.skip_upload != true && github.event_name != 'pull_request' && github.event_name == 'workflow_dispatch' }}
-        env:
-          RCLONE_CONFIG_R2_TYPE: s3
-          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
-          RCLONE_CONFIG_R2_REGION: auto
-          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          RCLONE_CONFIG_R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
-          CHECKSUM_PATH: ${{ steps.checksum.outputs.path }}
-          CHECKSUM_NAME: ${{ steps.checksum.outputs.name }}
-          SIG_PATH: ${{ steps.sign.outputs.sig_path }}
-          CERT_PATH: ${{ steps.sign.outputs.cert_path }}
-        run: |
-          rclone copyto --checksum --log-level INFO --s3-no-check-bucket \
-            "$SIG_PATH" "R2:${R2_BUCKET}/${R2_PREFIX}/tromso-live-latest.iso.sig"
-          rclone copyto --checksum --log-level INFO --s3-no-check-bucket \
-            "$CERT_PATH" "R2:${R2_BUCKET}/${R2_PREFIX}/tromso-live-latest.iso.cert"
-          rclone copyto --checksum --log-level INFO --s3-no-check-bucket \
-            "output/tromso-live-latest.iso-CHECKSUM" "R2:${R2_BUCKET}/${R2_PREFIX}/tromso-live-latest.iso-CHECKSUM"
-          rclone copyto --checksum --log-level INFO --s3-no-check-bucket \
-            "$ISO_PATH" "R2:${R2_BUCKET}/${R2_PREFIX}/tromso-live-latest.iso"
+      # Keeping the signature is authorized only by a successful local candidate boot.
+      - name: Upload signature as artifact
+        if: ${{ success() && steps.boot_verify.outcome == 'success' && steps.sign.outcome == 'success' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: signature-${{ needs.build-and-publish.outputs.dated }}-${{ needs.build-and-publish.outputs.channel }}
+          path: |
+            ${{ steps.sign.outputs.sig_path }}
+            ${{ steps.sign.outputs.cert_path }}
+            ${{ steps.checksum.outputs.path }}
+          if-no-files-found: error
+          retention-days: 14

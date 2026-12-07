@@ -49,7 +49,7 @@ on:
         required: true
         type: string
       push_image:
-        description: 'Push and scan the image (main and stable only)'
+        description: 'Push and scan the image (main; on stable only the suffixed tags of a non-owner architecture)'
         required: false
         default: true
         type: boolean
@@ -63,9 +63,9 @@ on:
         description: 'mTLS client key for the CASD cache and executor'
         required: false
       # Secure Boot signing (docs/secure-boot.md). Only the publish step that
-      # adds the Secure Boot layer reads them, on main and stable. The
-      # build_final job is in the `secure-boot-signing` environment on those
-      # branches, and an environment secret has priority over a value that
+      # adds the Secure Boot layer reads them, on main only. The
+      # build_final job is in the `secure-boot-signing` environment on that
+      # branch, and an environment secret has priority over a value that
       # the caller passes. So these two inputs carry the organisation secrets
       # only until the owner moves the key into the environment. After that
       # the caller passes nothing and the job reads the environment secrets.
@@ -98,13 +98,14 @@ jobs:
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 360
     # The Secure Boot key is a secret of this environment. Its branch policy
-    # admits main and stable only, so GitHub gives the key to no other ref.
+    # admits main only, so GitHub gives the key to no other ref. A branch
+    # named stable is not protected by any rule, so it gets no key.
     # The name is empty on every other ref: a branch dispatch still builds,
     # with no environment and, after the organisation secrets are gone, with
     # no key. Do not make the name a fixed string: GitHub then rejects this
     # job on a branch. tests/pytest/test_secure_boot_environment.py holds
     # this expression.
-    environment: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable') && 'secure-boot-signing' || '' }}
+    environment: ${{ github.ref == 'refs/heads/main' && 'secure-boot-signing' || '' }}
     permissions:
       contents: read
       packages: write
@@ -350,11 +351,14 @@ jobs:
       # not enter BuildStream: the CAS archives are public. So the publish
       # path adds the signed files as one layer, after the build and before
       # the push, and every later step (push, cosign, promotion) sees the
-      # digest that has the layer. Same condition as the push: a pull request
-      # and a branch run never reach these steps. x86_64 only: the shim pin
-      # has no aarch64 row, and aarch64 images are dispatch-only (#88).
+      # digest that has the layer. main only: a pull request and a branch run
+      # never reach these steps, and that includes a branch named `stable`.
+      # `:stable` is a copy of a main digest (promote-stable.yml), so a build
+      # on `stable` needs no key, and nothing protects that branch name.
+      # x86_64 only: the shim pin has no aarch64 row, and aarch64 images are
+      # dispatch-only (#88).
       - name: Checkout the Secure Boot tooling
-        if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable') && inputs.push_image && inputs.architecture == 'x86_64' }}
+        if: ${{ github.ref == 'refs/heads/main' && inputs.push_image && inputs.architecture == 'x86_64' }}
         uses: actions/checkout@v7.0.1
         with:
           repository: tuna-os/tunaOS
@@ -372,7 +376,7 @@ jobs:
             scripts/lib
 
       - name: Add the Secure Boot layer
-        if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable') && inputs.push_image && inputs.architecture == 'x86_64' }}
+        if: ${{ github.ref == 'refs/heads/main' && inputs.push_image && inputs.architecture == 'x86_64' }}
         env:
           IMAGE_REF: ${{ steps.export.outputs.image_ref }}
           TUNAOS_SB_KEY: ${{ secrets.TUNAOS_SB_KEY }}
@@ -388,7 +392,7 @@ jobs:
             "localhost/${IMAGE_REF}" "localhost/${IMAGE_REF}"
 
       - name: Verify the Secure Boot layer
-        if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable') && inputs.push_image && inputs.architecture == 'x86_64' }}
+        if: ${{ github.ref == 'refs/heads/main' && inputs.push_image && inputs.architecture == 'x86_64' }}
         env:
           IMAGE_REF: ${{ steps.export.outputs.image_ref }}
         run: |
@@ -411,7 +415,7 @@ jobs:
             | python3 -I scripts/check-layer-tar-eof.py
 
       - name: Login to GHCR (podman)
-        if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable') && inputs.push_image }}
+        if: ${{ (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/stable' && !inputs.channel_ownership)) && inputs.push_image }}
         run: |
           echo "$GITHUB_TOKEN" | \
             sudo podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
@@ -420,7 +424,7 @@ jobs:
 
       - name: Push to GHCR
         id: push
-        if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable') && inputs.push_image }}
+        if: ${{ (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/stable' && !inputs.channel_ownership)) && inputs.push_image }}
         env:
           IMAGE_REF: ${{ steps.export.outputs.image_ref }}
           CHANNEL_OWNER: ${{ inputs.channel_ownership }}
@@ -450,7 +454,7 @@ jobs:
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
       - name: Trivy image scan
-        if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable') && inputs.push_image }}
+        if: ${{ (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/stable' && !inputs.channel_ownership)) && inputs.push_image }}
         continue-on-error: true
         # The scan aquasecurity/trivy-action v0.36.0 ran: Trivy v0.70.0, SARIF
         # to trivy-results.sarif. The aquasecurity org's IP allow list rejects
@@ -467,7 +471,7 @@ jobs:
             image "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
 
       - name: Upload Trivy scan results
-        if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable') && inputs.push_image }}
+        if: ${{ (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/stable' && !inputs.channel_ownership)) && inputs.push_image }}
         continue-on-error: true
         uses: github/codeql-action/upload-sarif@v4.39.5
         with:

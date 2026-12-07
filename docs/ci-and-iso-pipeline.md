@@ -34,7 +34,7 @@ default. The ISO workflows below stay the release path
 elements/**  ──►  Build Tromso (Multi-Runner)  ──►  ghcr.io/tuna-os/tromso:latest
                         │ (workflow_run)
                         ▼
-              Build local ISO → UEFI boot gate → (manual dispatch only) sign → R2 dated objects → latest aliases
+              Build local ISO → UEFI boot gate → (manual dispatch on main only) sign → Actions artifacts
                         │
                         ▼ (boot gate: TROMSO_LIVE_READY on serial + screenshot)
               LUKS Install End-to-End Test (PR round-robin / weekly / dispatch)
@@ -211,33 +211,42 @@ recover after they refresh the GHCR caches.
 3. `tromso/src/build-iso.sh` assembles a systemd-boot UEFI ISO.
 
 The live session automatically logs in to Plasma as `liveuser`. It starts
-`org.tunaos.InstallerKde` from the OCI flatpak remote for tuna-os. A symbolic
+`org.tunaos.InstallerKde`.
+
+The ISO build installs this installer from the Flatpak OCI
+bundle `ghcr.io/tuna-os/bootc-installer:kde-x86_64`. The manifest digest
+(`INSTALLER_OCI_DIGEST`) pins the bundle. The Containerfile stage
+`installer-flatpak` gets the bundle with skopeo and imports it with
+`flatpak build-import-bundle --oci`. Then `install-flatpaks.sh` installs
+it from a temporary `file://` remote and deletes the remote. The build
+uses no TunaOS Flatpak remote.
+
+A symbolic
 link at `/usr/local/bin/fisherman` points to fisherman. It uses the shared
 `org.tunaos.Installer.install` polkit action. See INSTALLER-FRONTENDS.md in the
 organization workspace.
 
-Publication fails closed: the local candidate must pass the UEFI ready-token
-assertion before any R2 upload. A separate `publish` job signs the ISO and
-uploads it. It starts only after the build job boots the ISO. It has no
-checkout, so it runs no repository code. Only this job has OIDC and the R2
-secrets.
+The workflow uploads nothing to an object store. Do not add R2 or another
+paid store. The ISO and its checksum stay in the run artifacts. User media is
+the signed `ghcr.io/tuna-os/tromso-installer` image. The tunaOS
+`image-installer.yml` workflow builds, tests and publishes it by digest
+(tunaOS ADR 0018). The browser builder and Escape Hatch fetch that image.
 
-Only a manual dispatch publishes. The `publish` job, and its sign and upload
-steps, need `github.event_name == 'workflow_dispatch'` on `main` with
-`skip_upload` off, and `skip_upload` defaults to true. A push to `main` or the
-`workflow_run` after a multi-runner build builds and boots the ISO, but signs
-and uploads nothing. A reusable-workflow call keeps the event of its caller, so
-`promote-stable.yml` publishes only when someone dispatches it.
+The signature fails closed: the local candidate must pass the UEFI ready-token
+assertion before the workflow signs. A separate `publish` job signs the ISO.
+It starts only after the build job boots the ISO. It has no checkout, so it
+runs no repository code. Only this job has OIDC.
 
-All four dated objects (ISO, checksum, signature,
-certificate) must upload before the workflow updates latest aliases.
-Dated names include the checked-out source SHA, the workflow run ID, and its execution number;
-`rclone --immutable` rejects replacement. Checkout uses an immutable action pin and does not
-persist credentials. The signer identity and R2 secret names remain unchanged.
+Only a manual dispatch signs. The `publish` job and its sign step need
+`github.event_name == 'workflow_dispatch'` on `main` with `skip_upload` off,
+and `skip_upload` defaults to true. A push to `main` or the `workflow_run`
+after a multi-runner build builds and boots the ISO, but does not sign it. A
+reusable-workflow call keeps the event of its caller, so `promote-stable.yml`
+signs only when someone dispatches it.
 
-The workflow also publishes the latest checksum and updates the ISO alias last.
-R2 has no transaction across these aliases: a failed promotion can leave mixed sidecars,
-but fails the workflow. Dated objects remain the consistent download set.
+The job keeps the signature, certificate and checksum as a run artifact only
+after a good boot and a good signature. Checkout uses an immutable action pin
+and does not persist credentials. The signer identity remains unchanged.
 
 ### LUKS end-to-end test (`test-luks-install.yml`)
 
@@ -277,6 +286,7 @@ or PR comments.
 
 | Date | Symptom | Root cause | Fix |
 |---|---|---|---|
+| 2026-11-25 | A manual run on a branch named `stable` gets the Secure Boot key and pushes `:stable` | `build-final.yml` trusted `refs/heads/stable` like `main`. The branch does not exist, no ruleset covers the name, and the steps before the signing step run the code of that branch | The Secure Boot steps run only for `refs/heads/main`, and the channel owner pushes only from `main`; `test_a_branch_named_stable_gets_no_key_and_no_bare_channel_tag` |
 | 2026-11-25 | A cache restore in `build_core` or a chunk job stops with `stream error: stream ID 1; PROTOCOL_ERROR` and `tar: Unexpected EOF in archive` (brussels nightly runs since 2026-11-02) | GHCR cuts the download of a large blob, and `oras blob fetch` cannot continue it | tuna-os/bst-ci#130: the restore continues with HTTP `Range` and checks the SHA-256 of the stream; the workflow pin moves to that commit |
 | 2026-11-24 | The publishing job checked out `coreos/chunkah` at its moving default branch into the build context | The checkout was unused and `actions.lock` does not pin the `repository:` input | Removed the step; `test_no_checkout_of_an_outside_repository_at_a_moving_ref` rejects unpinned outside checkouts |
 | 2026-11-24 | A manual run of `build-iso.yml` on a different branch signs the ISO and replaces `tromso-live-latest.iso` | The `publish` job had no condition on the ref, and `skip_upload` is `false` by default | The `publish` job runs only for `refs/heads/main`. Its self-check uses the README pattern; `test_iso_is_signed_and_published_only_from_main` |
@@ -318,13 +328,13 @@ in tuna-os/tunaos shows the format.
 - **main** is the nightly trunk: the daily scheduled multi-runner build
   publishes `:latest`, `:nightly`, `:nightly-YYYYMMDD`, `:<sha>`. It does not
   upload an ISO. A manual dispatch of `build-iso.yml` on `main` with
-  `skip_upload` off puts the ISO at R2 `tromso/`.
+  `skip_upload` off signs the ISO and keeps it in the run artifacts.
 - **stable** is a release bookmark branch. A weekly schedule or manual dispatch
   starts `promote-stable.yml`. It selects one candidate from main.
   The candidate has an immutable digest. See the next section. The `:stable`
   tag gets the digest of that candidate. Only a dispatched promotion also
-  publishes a stable ISO under R2 `tromso/stable/` that embeds that digest.
-  After a scheduled promotion, any stable ISO there embeds an earlier digest.
+  signs a stable ISO that embeds that digest. It keeps the ISO in the run
+  artifacts.
 - Update PRs from source trackers or Renovate target only main. Stable moves
   only through promotion.
 
@@ -355,8 +365,8 @@ the commit SHA and the pushed digest. It stays for 30 days.
    force input.
 4. `publish-stable-iso` calls `build-iso.yml` again with `release_channel:
    stable`. It builds and boots the ISO from the same candidate. Then the
-   `publish` job of `build-iso.yml` signs it and puts it under R2
-   `tromso/stable/`. When the weekly schedule starts the promotion, GitHub
+   `publish` job of `build-iso.yml` signs it. When the weekly schedule starts
+   the promotion, GitHub
    skips the `publish` job. That job runs only for `workflow_dispatch`.
 
 Only `promote` has write permission. It has no checkout. The jobs that run
@@ -455,8 +465,7 @@ to the same commit, so the branch and tag cannot diverge. It shares the
 concurrency group for promotion and cannot run at the same time.
 
 This workflow does not restore a full release. It restores only the x86_64
-`:stable` tag and the git branch. The `-aarch64` tags and R2 ISO under
-`tromso/stable/` stay on the bad build. The workflow does not use
+`:stable` tag and the git branch. The `-aarch64` tags stay on the bad build. The workflow does not use
 `cosign verify` on the target before the new tag. Signatures are available
 because `build-tromso-multirunner.yml` signs each pushed digest. The
 [rollback runbook](../runbooks/rollback-a-bad-stable-release.md) gives the

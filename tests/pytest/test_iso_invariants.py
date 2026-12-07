@@ -198,56 +198,27 @@ def test_e2e_install_execution_is_read_only():
                 assert "podman login" not in step.get("run", "")
 
 
-def test_iso_publication_requires_verified_candidate():
-    """Neither failed boots nor partial dated uploads may promote latest."""
+def test_iso_signature_requires_verified_candidate():
+    """A failed boot or a failed signature keeps nothing signed."""
     workflow = (REPO / ".github/workflows/build-iso.yml").read_text()
     steps = re.split(r"^      - name: ", workflow, flags=re.MULTILINE)
-    boot = next(i for i, step in enumerate(steps) if step.startswith("Boot verification"))
-    dated = next(i for i, step in enumerate(steps) if step.startswith("Publish dated ISO objects"))
-    latest = next(i for i, step in enumerate(steps) if step.startswith("Promote latest ISO aliases"))
-    assert boot < dated < latest
+    boot = next(i for i, step in enumerate(steps) if step.startswith("Boot verification evidence"))
+    sign = next(i for i, step in enumerate(steps) if step.startswith("Sign ISO"))
+    keep = next(i for i, step in enumerate(steps) if step.startswith("Upload signature as artifact"))
+    assert boot < sign < keep
     assert "id: boot_verify" in steps[boot]
     assert "continue-on-error:" not in workflow
-    publishers = [step for step in steps if "rclone copyto" in step]
-    assert publishers == [steps[dated], steps[latest]]
-    for step in publishers:
-        assert "success() && steps.boot_verify.outcome == 'success'" in step
-        assert "inputs.skip_upload != true" in step
-        assert "github.event_name != 'pull_request'" in step
-        assert step.count("rclone copyto") == 4
-    assert "steps.publish_dated.outcome == 'success'" in steps[latest]
-    assert "tromso-live-latest" not in steps[dated]
-    assert steps[dated].count("--immutable") == 4
-    for suffix in ('iso"', 'iso-CHECKSUM"', 'iso.sig"', 'iso.cert"'):
-        assert f'tromso-live-latest.{suffix}' in steps[latest]
+    assert "success() && steps.boot_verify.outcome == 'success'" in steps[keep]
+    assert "steps.sign.outcome == 'success'" in steps[keep]
+    assert "if-no-files-found: error" in steps[keep]
 
 
-def test_iso_upload_failures_stop_publication(tmp_path):
-    """Exercise the actual upload commands with every R2 request failing in turn."""
-    import subprocess
-
-    workflow = (REPO / ".github/workflows/build-iso.yml").read_text()
-    steps = re.split(r"^      - name: ", workflow, flags=re.MULTILINE)
-    scripts = [step.split("        run: |\n", 1)[1] for step in steps if "rclone copyto" in step]
-    script = re.sub(r"\$\{\{.*?\}\}", "candidate", "\n".join(scripts))
-    log = tmp_path / "uploads"
-    mock = '''
-    rclone() {
-        count=$((count + 1))
-        echo "$*" >> "$UPLOAD_LOG"
-        [ "$count" -ne "$FAIL_AT" ]
-    }
-    count=0
-    '''
-    for fail_at in range(1, 10):
-        log.write_text("")
-        result = subprocess.run(
-            ["bash", "-e", "-c", mock + script],
-            env={**os.environ, "UPLOAD_LOG": str(log), "FAIL_AT": str(fail_at), "R2_BUCKET": "test"},
-            capture_output=True, text=True,
-        )
-        assert (result.returncode == 0) == (fail_at == 9), result.stderr
-        assert len(log.read_text().splitlines()) == min(fail_at, 8)
+def test_iso_workflows_never_use_r2():
+    """James: no R2 anywhere. User media is the installer image on ghcr.io."""
+    for name in ("build-iso.yml", "promote-stable.yml"):
+        workflow = (REPO / ".github/workflows" / name).read_text()
+        for word in ("rclone", "R2_", "r2_prefix", "Cloudflare", "secrets: inherit"):
+            assert word not in workflow, (name, word)
 
 
 def test_github_actions_use_immutable_references():
@@ -281,35 +252,42 @@ def test_workflows_declare_top_level_permissions():
         assert re.search(r"^permissions:", workflow.read_text(), re.MULTILINE), workflow.name
 
 
-def test_iso_publication_event_gates_fail_closed():
-    """Evaluate actual publisher conditions for failed boots and unsupported events."""
+def test_iso_signing_event_gates_fail_closed():
+    """Evaluate the actual signer and keeper conditions for failed boots and other events."""
     from itertools import product
 
     workflow = (REPO / ".github/workflows/build-iso.yml").read_text()
-    steps = re.split(r"^      - name: ", workflow, flags=re.MULTILINE)
-    publishers = [step for step in steps if "rclone copyto" in step]
-    for step in publishers:
+    publish = workflow.split("\n  publish:\n", 1)[1]
+    job_if = " ".join(re.search(r"^    if:\s*\$\{\{(.*?)\}\}", publish, re.M)[1].split())
+    steps = re.split(r"^      - name: ", publish, flags=re.MULTILINE)
+    gated = [step for step in steps if step.startswith(("Sign ISO", "Upload signature"))]
+    assert len(gated) == 2
+    for step in gated:
         condition = re.search(r"if:\s*(?:>-\s*)?\$\{\{(.*?)\}\}", step, re.S)[1]
-        condition = " ".join(condition.split())
-        alias = step.startswith("Promote latest ISO aliases")
-        for boot, status, skip, event, dated in product(
+        condition = f"({' '.join(job_if.split())}) && ({' '.join(condition.split())})"
+        keeper = step.startswith("Upload signature")
+        for boot, status, skip, event, ref, signed in product(
             ("success", "failure", "cancelled", "skipped"), (True, False),
             (True, False), ("pull_request", "workflow_run", "workflow_dispatch"),
-            ("success", "failure", "cancelled", "skipped"),
+            ("refs/heads/main", "refs/heads/other"),
+            ("success", "failure", "skipped"),
         ):
             evaluated = condition.replace("success()", repr(status))
             evaluated = evaluated.replace("steps.boot_verify.outcome", repr(boot))
-            evaluated = evaluated.replace("steps.publish_dated.outcome", repr(dated))
+            evaluated = evaluated.replace("steps.sign.outcome", repr(signed))
             evaluated = evaluated.replace("inputs.skip_upload", repr(skip))
             evaluated = evaluated.replace("github.event_name", repr(event))
-            admitted = eval(evaluated.replace("true", "True").replace("&&", " and "),
-                            {"__builtins__": {}})
-            expected = status and boot == "success" and not skip and event == "workflow_dispatch"
-            assert admitted == (expected and (not alias or dated == "success"))
+            evaluated = evaluated.replace("github.ref", repr(ref))
+            evaluated = evaluated.replace("true", "True").replace("&&", " and ")
+            admitted = eval(evaluated, {"__builtins__": {}})
+            expected = not skip and event == "workflow_dispatch" and ref == "refs/heads/main"
+            if keeper:
+                expected = expected and status and boot == "success" and signed == "success"
+            assert admitted == expected, (step.splitlines()[0], boot, status, skip, event, ref, signed)
 
 
-def test_iso_is_signed_and_published_only_from_main():
-    """A manual run on another branch must not sign or replace the public ISO."""
+def test_iso_is_signed_only_from_main():
+    """A manual run on another branch must not sign the ISO."""
     workflow = (REPO / ".github/workflows/build-iso.yml").read_text()
     publish = workflow.split("\n  publish:\n", 1)[1]
     condition = re.search(r"^    if:\s*\$\{\{(.*?)\}\}", publish, re.MULTILINE)[1]
@@ -386,3 +364,17 @@ def test_stale_publication_fails_after_alert_is_maintained():
     assert "if: steps.stale.outputs.stale == 'true'" in gate
     assert "exit 1" in gate
     assert workflow.index("- name: Open or update stale-build alert") < workflow.index(marker)
+
+
+def test_installer_is_built_in_without_a_flatpak_remote():
+    """The installer comes from the digest-pinned OCI bundle, never from the
+    tuna-os Flatpak remote (tunaos.org/flatpak), which TunaOS does not use."""
+    assert re.search(r"ARG INSTALLER_OCI_DIGEST=sha256:[0-9a-f]{64}\n", CONTAINERFILE)
+    assert f"ARG INSTALLER_REF=app/{INSTALLER_APP}/x86_64/master" in CONTAINERFILE
+    assert "flatpak build-import-bundle --oci" in CONTAINERFILE
+    assert "file:///installer-repo" in INSTALL_FLATPAKS
+    assert "flatpak remote-delete --system --force installer-local" in INSTALL_FLATPAKS
+    for path in [REPO / TARGET / "Containerfile", *sorted(q for q in SRC.rglob("*") if q.is_file())]:
+        body = path.read_text(encoding="utf-8", errors="replace")
+        assert "tunaos.org/flatpak" not in body, path
+        assert "tuna-os.flatpakrepo" not in body, path
