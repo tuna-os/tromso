@@ -30,4 +30,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/frameworkintegration.git
   track: master
-  ref: v6.33.0-rc1-1-g180f611eae365291c9de58459a1ba53bac6b96ee
+  ref: v6.33.0-rc1-2-gc91db19681ffa515f3ad33ed29b0343cf520e2fb

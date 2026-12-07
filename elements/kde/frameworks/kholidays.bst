@@ -19,4 +19,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kholidays.git
   track: master
-  ref: v6.33.0-rc1-1-gc7213b517f0ab39815a6ffccaf4c3365b8315b7d
+  ref: v6.33.0-rc1-2-g58ba89a24236c27f7023a88f61ec3c9b51f0d39b

@@ -36,4 +36,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/ktexteditor.git
   track: master
-  ref: v6.33.0-rc1-3-g2969edd4356b5eb65fb7e81fb656d372c46ca17d
+  ref: v6.33.0-rc1-8-gb6ec09961e2f13103f5390c47d98a7789f2a8299
