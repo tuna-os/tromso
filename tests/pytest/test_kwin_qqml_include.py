@@ -28,3 +28,10 @@ def test_patch_follows_the_tracked_source():
     """The patch source must come after the git_repo source it patches."""
     sources = KWIN[KWIN.index("sources:"):]
     assert sources.index("kind: git_repo") < sources.index(PATCH)
+
+
+def test_kwin_patch_links_qtqml():
+    """Without Qt::Qml the KCM can't find qqml.h (run 47842703803)."""
+    patch = (REPO / PATCH).read_text()
+    assert "+++ b/src/kcms/virtualkeyboard/CMakeLists.txt" in patch
+    assert "+    Qt::Qml" in patch
