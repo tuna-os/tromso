@@ -104,3 +104,5 @@ sources:
   ref: v6.5.90-429-g36a51bdf68aa263a4871d9128ff976ea04e7e70f
 - kind: patch
   path: patches/kwin/0002-kcm-virtualkeyboard-include-qqml.patch
+- kind: patch
+  path: patches/kwin/0003-kcm-xwayland-include-qqml.patch

@@ -35,3 +35,17 @@ def test_kwin_patch_links_qtqml():
     patch = (REPO / PATCH).read_text()
     assert "+++ b/src/kcms/virtualkeyboard/CMakeLists.txt" in patch
     assert "+    Qt::Qml" in patch
+
+
+XWAYLAND_PATCH = "patches/kwin/0003-kcm-xwayland-include-qqml.patch"
+
+
+def test_kwin_patch_fixes_the_xwayland_kcm():
+    """The Xwayland KCM had the same break (run 47881853585)."""
+    assert f"path: {XWAYLAND_PATCH}" in KWIN
+    patch = (REPO / XWAYLAND_PATCH).read_text()
+    assert "+++ b/src/kcms/xwayland/kcmkwinxwayland.cpp" in patch
+    assert "+#include <qqml.h>" in patch
+    assert "+    Qt::Qml" in patch
+    sources = KWIN[KWIN.index("sources:"):]
+    assert sources.index("kind: git_repo") < sources.index(XWAYLAND_PATCH)
