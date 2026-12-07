@@ -17,4 +17,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kdnssd.git
   track: master
-  ref: v6.33.0-rc1-1-g623b70d402eb3caa1cc9358ba1861da858dec533
+  ref: v6.33.0-rc1-2-g0a07805ecaf289d8b86e1257faba02804055fd42
