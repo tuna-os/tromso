@@ -1,0 +1,18 @@
+From: Claude <noreply@anthropic.com>
+Subject: [PATCH] kcms/virtualkeyboard: include qqml.h for qmlRegisterAnonymousType
+
+Newer KDE Frameworks headers no longer pull in qqml.h, so the build
+stops with "qmlRegisterAnonymousType was not declared in this scope".
+kwin master has the same include.
+---
+--- a/src/kcms/virtualkeyboard/kcmvirtualkeyboard.cpp
++++ b/src/kcms/virtualkeyboard/kcmvirtualkeyboard.cpp
+@@ -6,6 +6,8 @@
+ 
+ #include "kcmvirtualkeyboard.h"
+ 
++#include <qqml.h>
++
+ #include <KApplicationTrader>
+ #include <KConfigGroup>
+ #include <KDesktopFile>
