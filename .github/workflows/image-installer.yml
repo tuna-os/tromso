@@ -47,10 +47,10 @@ jobs:
       actions: read
     # tuna-os/tunaOS#4962. `tunaos_ref` must be the same commit as this line:
     # the called workflow checks out its own scripts by that input.
-    uses: tuna-os/tunaOS/.github/workflows/image-installer.yml@430b0716fafbc2e5fb81ace829ca418de2efd033
+    uses: tuna-os/tunaOS/.github/workflows/image-installer.yml@569f932e87c80d3d9266c420260dd788e291506e
     with:
       cell: tromso:kde
-      tunaos_ref: 430b0716fafbc2e5fb81ace829ca418de2efd033
+      tunaos_ref: 569f932e87c80d3d9266c420260dd788e291506e
       dest: ghcr.io/tuna-os/tromso-installer
       candidate: ${{ inputs.candidate }}
       publish: ${{ inputs.publish }}
