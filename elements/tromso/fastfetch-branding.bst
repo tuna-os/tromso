@@ -12,9 +12,10 @@ sources:
 - kind: local
   path: files/tromso/branding
 
+# The Dakota-pinned freedesktop-sdk's runtime-minimal has no `sh` (brussels
+# PR 373 build), so the install commands need buildsystem-make's shell.
 build-depends:
-- freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
-- freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
+- freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
