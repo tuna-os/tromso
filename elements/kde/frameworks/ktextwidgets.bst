@@ -25,4 +25,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/ktextwidgets.git
   track: master
-  ref: v6.33.0-rc1-3-g6b470af9f099ba5995b37b0484b96a765dd030a6
+  ref: v6.33.0-rc1-4-g3c9f4756d84fc179fc2db1960fbffb3d503010c7
