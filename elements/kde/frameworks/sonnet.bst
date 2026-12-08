@@ -23,4 +23,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/sonnet.git
   track: master
-  ref: v6.33.0-rc1-4-g6b02d69b61802164e96f911c8d9e1e6dbd9c04c3
+  ref: v6.33.0-rc1-5-gb009aa12dda448158fe40d73a082d7b530535b12
