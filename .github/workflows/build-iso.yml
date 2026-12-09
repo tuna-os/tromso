@@ -218,7 +218,7 @@ jobs:
           echo "branding: ${verdict:-absent}"
           if [[ "$verdict" != TUNAOS_BRANDING_OK* ]]; then
             echo "ERROR: branding contract ${verdict:-printed no verdict}"
-            sudo grep -a -E "^\s+(ok|skip|FAIL):|Branding of" /tmp/serial.log | tail -20 || true
+            sudo grep -a -E "verify-sibling-branding|TUNAOS_BRANDING" /tmp/serial.log | tail -40 || true
             exit 1
           fi
 
