@@ -10,6 +10,7 @@ streams in memory: one with a complete layer, one with a truncated layer.
 import importlib.util
 import io
 import tarfile
+import types
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -87,3 +88,30 @@ def test_build_final_checks_layers_before_the_push():
     # After the Secure Boot layer, so the check sees the layers that ship.
     assert BUILD_FINAL.index("name: Add the Secure Boot layer") < step
     assert step < BUILD_FINAL.index("name: Push to GHCR")
+
+
+def _run_main(monkeypatch, data):
+    monkeypatch.setattr(
+        "sys.stdin", types.SimpleNamespace(buffer=io.BytesIO(data)))
+    return check_layer_tar_eof.main()
+
+
+def test_main_exits_zero_when_every_layer_has_the_marker(monkeypatch, capsys):
+    stream = _archive({"a/layer.tar": _layer({"f": b"x"})})
+    assert _run_main(monkeypatch, stream.getvalue()) == 0
+    assert "ok: a/layer.tar" in capsys.readouterr().out
+
+
+def test_main_exits_one_and_names_the_layer_missing_the_marker(
+        monkeypatch, capsys):
+    stream = _archive({"a/layer.tar": _layer({"f": b"x"}, end_marker=False)})
+    assert _run_main(monkeypatch, stream.getvalue()) == 1
+    captured = capsys.readouterr()
+    assert "MISSING END MARKER: a/layer.tar" in captured.out
+    assert "1 of 1 layers" in captured.err
+
+
+def test_main_exits_one_when_the_input_has_no_layer(monkeypatch, capsys):
+    stream = _archive({"manifest.json": b"[]"})
+    assert _run_main(monkeypatch, stream.getvalue()) == 1
+    assert "no tar layer in the input" in capsys.readouterr().err
