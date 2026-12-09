@@ -89,6 +89,30 @@ def test_the_iso_reads_the_generated_names():
         assert "@SIBLING_NAME@" in text, name
 
 
+def test_the_iso_build_stages_the_checkouts_brand(tmp_path):
+    """PR builds boot the published payload, which can predate this checkout.
+
+    The live image must take the brand from files/branding/generated/ instead
+    of requiring the payload to carry it: configure-live.sh reads exactly one
+    /usr/share/*/sibling-branding.env from the image.
+    """
+    stage = tmp_path / "rootfs"
+    subprocess.run(["bash", str(REPO / "scripts/stage-iso-branding.sh"), str(stage)],
+                   check=True, capture_output=True, text=True)
+    env = branding_env()
+    assert (stage / "usr/share" / env["TUNAOS_PROJECT_ID"] / "sibling-branding.env").is_file()
+    assert (stage / "usr/share/plymouth/plymouthd.defaults").is_file()
+    os_release = (stage / "usr/lib/os-release").read_text()
+    assert f'NAME="{env["SIBLING_NAME"]}"' in os_release
+    assert 'ID_LIKE=fedora' in os_release  # technical keys follow the branding keys
+    assert (stage / "etc/os-release").is_symlink()
+
+    containerfile = (REPO / "tromso/Containerfile").read_text()
+    assert "COPY .iso-branding-rootfs/ /" in containerfile
+    justfile = (REPO / "iso.justfile").read_text()
+    assert "scripts/stage-iso-branding.sh" in justfile
+
+
 def test_the_iso_boot_gate_requires_the_branding_verdict():
     workflow = (REPO / ".github/workflows/build-iso.yml").read_text()
     assert "TUNAOS_BRANDING_OK" in workflow

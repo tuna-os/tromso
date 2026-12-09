@@ -71,6 +71,12 @@ container target payload_ref="":
     sudo podman load -i /tmp/squashed-base.oci
     rm -f /tmp/squashed-base.oci
 
+    # Stage this checkout's brand into the build context. The payload is a
+    # published image and may predate it (tromso#661).
+    BRANDING_STAGE="{{target}}/.iso-branding-rootfs"
+    bash scripts/stage-iso-branding.sh "${BRANDING_STAGE}"
+    trap 'rm -rf "${BRANDING_STAGE}"' EXIT
+
     sudo podman build --cap-add sys_admin --security-opt label=disable \
         --layers \
         --build-arg BASE_IMAGE="${BUILD_BASE}" \

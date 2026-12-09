@@ -37,6 +37,9 @@ COPY --from=tromso-ref /usr/lib/modules /usr/lib/modules
 # is branded like an installed system. tunaos.toml's branding.plymouth names
 # the theme; the image's plymouthd.defaults (tromso/branding.bst) selects it.
 COPY --from=tromso-ref /usr/share/plymouth /tmp/image-plymouth
+# The payload may predate this checkout's branding. Select the splash that
+# this checkout's tunaos.toml names, not the payload's.
+COPY .iso-branding-rootfs/usr/share/plymouth/plymouthd.defaults /tmp/image-plymouth/plymouthd.defaults
 RUN set -eu; \
     theme="$(sed -n 's/^Theme=//p' /tmp/image-plymouth/plymouthd.defaults)"; \
     test -f "/tmp/image-plymouth/themes/${theme}/${theme}.plymouth"; \
@@ -95,6 +98,14 @@ COPY --from=initramfs-builder /tmp/initramfs.img /tmp/initramfs.img
 RUN kernel=$(ls /usr/lib/modules | sort -V | tail -1) && \
     mv /tmp/initramfs.img "/usr/lib/modules/${kernel}/initramfs.img" && \
     echo "Replaced initramfs for kernel ${kernel}"
+
+# ── Branding from this checkout ───────────────────────────────────────────────
+# `just container` stages files/branding/generated/ here. The payload the ISO
+# boots can be older than this checkout (PR builds use the published image),
+# so the live system must take the brand from the checkout, not from it.
+COPY .iso-branding-rootfs/ /
+# /etc/os-release is the path most readers open; keep it on the same file.
+RUN ln -sfn ../usr/lib/os-release /etc/os-release
 
 # ── Flatpak install layer ─────────────────────────────────────────────────────
 COPY src/flatpaks /tmp/flatpaks-list

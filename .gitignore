@@ -6,6 +6,8 @@
 *.tar.gz
 out/
 ostree-export/
+# Staged into the ISO container build context by scripts/stage-iso-branding.sh
+/tromso/.iso-branding-rootfs/
 tromso-rootfs*
 bootable*
 qtbase-contents/
