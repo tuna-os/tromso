@@ -1,0 +1,5 @@
+# Generated from tunaos.toml ([[sibling_images]] tromso branding.plymouth).
+[Daemon]
+Theme=breeze-bgrt
+ShowDelay=0
+DeviceTimeout=8

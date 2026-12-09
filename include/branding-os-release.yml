@@ -1,0 +1,45 @@
+# /usr/lib/os-release for oci/os-release.bst (the image) and
+# oci/integration/os-release.bst (the KDE Linux stack and the initramfs).
+# The branding keys (NAME, PRETTY_NAME, ID, VARIANT, the URLs, LOGO,
+# ANSI_COLOR, CPE_NAME, DEFAULT_HOSTNAME) are tunaos.toml's, rendered by
+# scripts/render-branding.sh into files/branding/generated/. This file adds
+# only the technical keys (each element sets kind: manual). Both elements write the same bytes, so the
+# initramfs names the system as the image does.
+
+sources:
+  - kind: local
+    path: files/branding/generated/os-release
+  - kind: local
+    path: files/branding/generated/branding.env
+
+build-depends:
+  - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
+
+depends:
+  - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
+
+variables:
+  strip-binaries: ""
+
+config:
+  install-commands:
+    - |
+      . ./branding.env
+      install -d "%{install-root}%{indep-libdir}" "%{install-root}%{sysconfdir}"
+      {
+        cat os-release
+        # ID_LIKE is technical: tooling that reads it expects "fedora".
+        echo 'ID_LIKE=fedora'
+        echo 'VERSION="latest"'
+        echo 'VERSION_ID="%{image-version}"'
+        echo "OSTREE_VERSION='%{image-version}'"
+        echo 'BOOTC_IMAGE=1'
+        echo "IMAGE_ID=\"${SIBLING_ID}\""
+        echo "IMAGE_NAME=\"${SIBLING_ID}\""
+        echo "IMAGE_VENDOR=\"${SIBLING_IMAGE_VENDOR}\""
+        echo "IMAGE_REF=\"ostree-image-signed:docker://${SIBLING_IMAGE}\""
+        echo 'IMAGE_FLAVOR="main"'
+        echo 'IMAGE_TAG="latest"'
+        echo 'IMAGE_VERSION="%{image-version}"'
+      } >"%{install-root}%{indep-libdir}/os-release"
+      ln -sf ../usr/lib/os-release "%{install-root}%{sysconfdir}/os-release"

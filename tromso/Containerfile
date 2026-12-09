@@ -33,15 +33,20 @@ RUN apt-get update && \
 
 COPY --from=tromso-ref /usr/lib/modules /usr/lib/modules
 
-# Use the same breeze-bgrt theme as the installed OS (elements/tromso/
-# plymouth-theme.bst) instead of Debian's default, so the live boot is
-# branded consistently with an installed system.
-COPY --from=tromso-ref /usr/share/plymouth/themes/breeze-bgrt /usr/share/plymouth/themes/breeze-bgrt
-COPY --from=tromso-ref /usr/share/plymouth/plymouthd.defaults /usr/share/plymouth/plymouthd.defaults
-
-# Ensure the breeze-bgrt theme is the active default so dracut's 50plymouth
-# module (and the 96tromso-plymouth override below) can find it.
-RUN plymouth-set-default-theme breeze-bgrt
+# Use the installed OS's splash instead of Debian's default, so the live boot
+# is branded like an installed system. tunaos.toml's branding.plymouth names
+# the theme; the image's plymouthd.defaults (tromso/branding.bst) selects it.
+COPY --from=tromso-ref /usr/share/plymouth /tmp/image-plymouth
+# The payload may predate this checkout's branding. Select the splash that
+# this checkout's tunaos.toml names, not the payload's.
+COPY .iso-branding-rootfs/usr/share/plymouth/plymouthd.defaults /tmp/image-plymouth/plymouthd.defaults
+RUN set -eu; \
+    theme="$(sed -n 's/^Theme=//p' /tmp/image-plymouth/plymouthd.defaults)"; \
+    test -f "/tmp/image-plymouth/themes/${theme}/${theme}.plymouth"; \
+    cp -a "/tmp/image-plymouth/themes/${theme}" /usr/share/plymouth/themes/; \
+    install -m 0644 /tmp/image-plymouth/plymouthd.defaults /usr/share/plymouth/plymouthd.defaults; \
+    rm -rf /tmp/image-plymouth; \
+    plymouth-set-default-theme "${theme}"
 
 COPY src/dracut/95tromso-isofile /usr/lib/dracut/modules.d/95tromso-isofile
 COPY src/dracut/96tromso-plymouth /usr/lib/dracut/modules.d/96tromso-plymouth
@@ -93,6 +98,14 @@ COPY --from=initramfs-builder /tmp/initramfs.img /tmp/initramfs.img
 RUN kernel=$(ls /usr/lib/modules | sort -V | tail -1) && \
     mv /tmp/initramfs.img "/usr/lib/modules/${kernel}/initramfs.img" && \
     echo "Replaced initramfs for kernel ${kernel}"
+
+# ── Branding from this checkout ───────────────────────────────────────────────
+# `just container` stages files/branding/generated/ here. The payload the ISO
+# boots can be older than this checkout (PR builds use the published image),
+# so the live system must take the brand from the checkout, not from it.
+COPY .iso-branding-rootfs/ /
+# /etc/os-release is the path most readers open; keep it on the same file.
+RUN ln -sfn ../usr/lib/os-release /etc/os-release
 
 # ── Flatpak install layer ─────────────────────────────────────────────────────
 COPY src/flatpaks /tmp/flatpaks-list
