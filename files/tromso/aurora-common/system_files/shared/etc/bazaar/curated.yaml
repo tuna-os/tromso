@@ -1,6 +1,18 @@
 # https://gitlab.gnome.org/World/bazaar/-/blob/main/docs/overview.md
 
 rows:
+  - banner:
+      height: 200
+      image:
+        light-uri: https://getaurora.dev/aurora-trans.svg
+        dark-uri: https://getaurora.dev/aurora-trans.svg
+        fit: contain # contain, fill, cover or scale-down
+        alt: "Aurora Logo"
+        can-shrink: true
+        halign: center
+      light-color: "#fdfdfd"
+      dark-color: "#343437"
+
   - section:
       title: "Aurora Recommends"
       subtitle:
