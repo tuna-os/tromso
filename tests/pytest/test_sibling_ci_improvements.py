@@ -176,15 +176,19 @@ def test_every_bst_build_job_generates_image_version_first():
 
 
 def test_os_release_uses_image_version():
-    """elements/oci/integration/os-release.bst and elements/oci/os-release.bst must use %{image-version}."""
-    integration_os_release = (REPO / "elements" / "oci" / "integration" / "os-release.bst").read_text()
-    assert 'VERSION_ID="%{image-version}"' in integration_os_release
-    assert "OSTREE_VERSION='%{image-version}'" in integration_os_release
-    assert "20260428" not in integration_os_release
+    """Both os-release elements take VERSION_ID from %{image-version}.
 
-    oci_os_release = (REPO / "elements" / "oci" / "os-release.bst").read_text()
-    assert 'VERSION_ID: "%{image-version}"' in oci_os_release
-    assert 'IMAGE_VERSION: "%{image-version}"' in oci_os_release
+    They share include/branding-os-release.yml, which adds the technical keys
+    to the os-release that scripts/render-branding.sh renders from tunaos.toml.
+    """
+    shared = (REPO / "include" / "branding-os-release.yml").read_text()
+    assert 'VERSION_ID="%{image-version}"' in shared
+    assert "OSTREE_VERSION='%{image-version}'" in shared
+    assert 'IMAGE_VERSION="%{image-version}"' in shared
+    assert "20260428" not in shared
+    for element in ("integration/os-release.bst", "os-release.bst"):
+        text = (REPO / "elements" / "oci" / element).read_text()
+        assert "include/branding-os-release.yml" in text, element
 
 
 def test_track_sources_workflow():

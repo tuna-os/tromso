@@ -76,6 +76,7 @@ depends:
   - tromso/kcm_ublue.bst
   - tromso/krunner-bazaar.bst
 
-  # TunaOS fastfetch branding (/etc/xdg/fastfetch/config.jsonc + lettermark).
+  # Branding rendered from tunaos.toml: fastfetch, /etc/issue, the logo, the
+  # splash selection and the runtime check (scripts/render-branding.sh).
   # fastfetch itself comes from kde-linux-deps/fastfetch.bst via kde/deps.bst.
-  - tromso/fastfetch-branding.bst
+  - tromso/branding.bst

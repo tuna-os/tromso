@@ -1,6 +1,7 @@
 kind: manual
 description: >-
-  KDE Linux breeze-bgrt Plymouth theme + plymouthd defaults.
+  KDE Linux breeze-bgrt Plymouth theme. tunaos.toml selects it
+  (branding.plymouth); tromso/branding.bst installs that plymouthd.defaults.
   Assets are maintained upstream in invent.kde.org/kde-linux/kde-linux under
   mkosi.extra/usr/share/plymouth (GPL-2.0-only OR GPL-3.0-only OR
   LicenseRef-KDE-Accepted-GPL). The kde-build-meta initramfs generator's
@@ -27,7 +28,6 @@ config:
     themes_src="mkosi.extra/usr/share/plymouth"
     install -d "%{install-root}%{datadir}/plymouth/themes"
     cp -a "${themes_src}/themes/breeze-bgrt" "%{install-root}%{datadir}/plymouth/themes/"
-    install -m 0644 "${themes_src}/plymouthd.defaults" "%{install-root}%{datadir}/plymouth/plymouthd.defaults"
   - |
     # bootc-installed systems: boot with `splash` so plymouth shows the
     # graphical splash and LUKS passphrase prompt. Deliberately no `quiet` —

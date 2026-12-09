@@ -1,5 +1,5 @@
 kind: script
-description: Tromso KDE Linux OCI image (layered on KDE Linux OS)
+description: OCI image layered on KDE Linux OS (its name comes from tunaos.toml)
 
 build-depends:
   - freedesktop-sdk.bst:components/fakecap.bst
@@ -128,6 +128,10 @@ config:
       fi
 
     - |
+      # The image's name, description and vendor come from tunaos.toml,
+      # through the branding the layer carries (tromso/branding.bst).
+      for env in /layer/usr/share/*/sibling-branding.env; do . "$env"; done
+      test -n "${SIBLING_NAME:-}"
       cd "%{install-root}"
       build-oci <<EOF
       mode: oci
@@ -138,17 +142,17 @@ config:
         parent:
           image: /parent
         layer: /layer
-        comment: "Tromso - KDE Plasma desktop (layered on KDE Linux)"
+        comment: "${SIBLING_NAME} (layered on ${SIBLING_BASE})"
         config:
           Labels:
             'com.github.containers.toolbox': 'true'
-            'org.opencontainers.image.title': 'Tromso'
-            'org.opencontainers.image.description': 'Tromso KDE Plasma desktop, layered on KDE Linux'
-            'org.opencontainers.image.vendor': 'TunaOS'
+            'org.opencontainers.image.title': '${SIBLING_NAME}'
+            'org.opencontainers.image.description': '${SIBLING_DESCRIPTION}'
+            'org.opencontainers.image.vendor': '${TUNAOS_PROJECT_NAME}'
             'org.opencontainers.image.licenses': 'Apache-2.0'
             'org.opencontainers.image.url': 'https://github.com/tuna-os/tromso'
             'org.opencontainers.image.source': 'https://github.com/tuna-os/tromso'
             'containers.bootc': '1'
         index-annotations:
-          'org.opencontainers.image.ref.name': 'ghcr.io/tuna-os/tromso:latest'
+          'org.opencontainers.image.ref.name': '${SIBLING_IMAGE}:latest'
       EOF

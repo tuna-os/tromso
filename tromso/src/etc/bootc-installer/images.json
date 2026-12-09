@@ -3,9 +3,9 @@
   "fallback_flatpaks": [],
   "images": [
     {
-      "name": "Tromso KDE Linux",
+      "name": "@SIBLING_NAME@",
       "imgref": "ghcr.io/tuna-os/tromso:latest",
-      "desc": "Tromso KDE Linux — KDE Plasma desktop on freedesktop-sdk",
+      "desc": "@SIBLING_DESCRIPTION@",
       "icon": "resource:///org/bootcinstaller/Installer/images/tromso.png",
       "bootloader": "systemd",
       "filesystem": "btrfs",

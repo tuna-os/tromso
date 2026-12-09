@@ -15,7 +15,7 @@ public:
       # The Aurora/Bluefin common layers alias fastfetch to ublue-fastfetch,
       # which forces Bluefin's config with --config and hides the user's own
       # ~/.config/fastfetch. Tromso ships the TunaOS layout instead
-      # (tromso/fastfetch-branding.bst): plain fastfetch reading
+      # (tromso/branding.bst, from tunaos.toml): plain fastfetch reading
       # /etc/xdg/fastfetch/config.jsonc. Same removal tuna-os/tunaOS's
       # 90-image-info.sh performs on its bootc images.
       - rm -f /etc/profile.d/ublue-fastfetch.sh

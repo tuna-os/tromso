@@ -569,6 +569,16 @@ plain-wait-boot target:
         # for parity with luks-unlock.py's qemu_check_serial.
         if grep -qE "Started sddm\.service|Started Simple Desktop Display Manager|Started gdm\.service|Started GNOME Display Manager|Started gnome-initial-setup" <<<"$FLAT"; then
             echo "Installed system booted successfully"
+            # The branding contract (tunaos.toml, tromso/branding.bst) prints its
+            # verdict at boot. A FAIL fails the test. An image built before the
+            # contract prints none (PRs install the published image), so a
+            # missing verdict is reported; build-iso.yml blocks on it.
+            VERDICT="$(grep -aoE 'TUNAOS_BRANDING_(OK|FAIL)[^ ]*( [a-z_]+=[^ ]+)*' <<<"$FLAT" | tail -1 || true)"
+            echo "branding: ${VERDICT:-absent}"
+            if [[ "$VERDICT" == TUNAOS_BRANDING_FAIL* ]]; then
+                echo "ERROR: the installed system does not show the brand tunaos.toml gives it"
+                exit 1
+            fi
             sudo python3 "{{target}}/src/luks-unlock.py" wait-live \
                 "{{plain-qemu-monitor-installed}}" "/tmp/plain-screenshot-final.ppm" || true
             bash "{{target}}/src/show-screenshot.sh" /tmp/plain-screenshot-final.ppm "Installed boot (plain)" || true
