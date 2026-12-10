@@ -54,3 +54,4 @@ jobs:
       dest: ghcr.io/tuna-os/tromso-installer
       candidate: ${{ inputs.candidate }}
       publish: ${{ inputs.publish }}
+      live_kargs: console=tty0 console=ttyS0,115200 systemd.journald.forward_to_console=1
