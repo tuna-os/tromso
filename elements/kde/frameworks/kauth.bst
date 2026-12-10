@@ -18,4 +18,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kauth.git
   track: master
-  ref: v6.33.0-rc1-1-gf4c7ca98a95da6a954dfd9d4c0671f961134132e
+  ref: v6.33.0-rc1-2-gc3f86d89152afe6ad448dbfa3bd186f54092d8f0

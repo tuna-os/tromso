@@ -10,7 +10,7 @@
 #   El Torito EFI entry → EFI/efi.img (FAT ESP image containing):
 #     EFI/BOOT/BOOTX64.EFI or BOOTAA64.EFI  systemd-boot EFI binary (arch-detected)
 #     loader/loader.conf        systemd-boot configuration
-#     loader/entries/tromso-live.conf   boot entry (kernel + initrd + cmdline)
+#     loader/entries/<id>-live.conf     boot entry (kernel + initrd + cmdline)
 #     images/pxeboot/vmlinuz    Dakota kernel
 #     images/pxeboot/initrd.img dmsquash-live initramfs
 #   ISO9660 root:
@@ -20,14 +20,21 @@
 #
 # Live boot flow:
 #   UEFI firmware → El Torito → FAT ESP → systemd-boot → kernel+initramfs
-#   dmsquash-live: scans for CDLABEL=TROMSO_LIVE → mounts ISO → squashfs → overlayfs
+#   dmsquash-live: scans for CDLABEL=<ID>_LIVE → mounts ISO → squashfs → overlayfs
 #
 # Validation: serial console output on ttyS0 should show gdm.service starting.
 set -euo pipefail
 BOOT_TAR="${1:?Usage: build-iso.sh <boot-files-tar> <squashfs-img> <output-iso>}"
 SQUASHFS_SRC="${2:?Usage: build-iso.sh <boot-files-tar> <squashfs-img> <output-iso>}"
 OUTPUT_ISO="${3:?Usage: build-iso.sh <boot-files-tar> <squashfs-img> <output-iso>}"
-LABEL="TROMSO_LIVE"
+# Names from tunaos.toml (scripts/render-branding.sh): the boot entry is
+# "<PRETTY_NAME> (live)", and the volume label stays plain ASCII because it is
+# on the kernel command line.
+BRANDING_ENV="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/files/branding/generated/branding.env"
+# shellcheck source=../../files/branding/generated/branding.env
+. "${BRANDING_ENV}"
+LABEL="${SIBLING_ISO_LABEL}_LIVE"
+ENTRY="${SIBLING_ID}-live.conf"
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/iso-build.XXXXXX")
 trap "chmod -R u+rwX '${WORK}' 2>/dev/null; rm -rf '${WORK}'" EXIT
 BOOT_DIR="${WORK}/boot-files"
@@ -74,9 +81,9 @@ mkdir -p \
 cp "${BOOT_EFI_SRC}" "${ESP_STAGING}/${BOOT_EFI_DEST}"
 cp "${VMLINUZ}" "${ESP_STAGING}/images/pxeboot/vmlinuz"
 cp "${INITRD}"  "${ESP_STAGING}/images/pxeboot/initrd.img"
-cat > "${ESP_STAGING}/loader/loader.conf" << 'EOF'
+cat > "${ESP_STAGING}/loader/loader.conf" << EOF
 timeout 5
-default tromso-live.conf
+default ${ENTRY}
 EOF
 # Kernel cmdline for dmsquash-live live boot:
 #   root=live:CDLABEL=...       dmsquash-live: find the ISO by volume label
@@ -92,8 +99,8 @@ EOF
 #   console=ttyAMA0,115200n8    serial output on arm64 (PL011/QEMU virt) — validation target; listed
 #                                last so it wins /dev/console on hardware where both UARTs exist
 #   Both consoles listed: Linux silently ignores the one that doesn't exist on the running arch.
-cat > "${ESP_STAGING}/loader/entries/tromso-live.conf" << EOF
-title   Tromso Live
+cat > "${ESP_STAGING}/loader/entries/${ENTRY}" << EOF
+title   ${SIBLING_NAME} (live)
 linux   /images/pxeboot/vmlinuz
 initrd  /images/pxeboot/initrd.img
 options root=live:CDLABEL=${LABEL} rd.live.image rd.live.overlay.overlayfs=1 enforcing=0 splash quiet console=ttyS0,115200n8 console=ttyAMA0,115200n8
@@ -120,7 +127,7 @@ mmd -i "${ESP_IMG}" \
     ::/images/pxeboot
 mcopy -i "${ESP_IMG}" "${ESP_STAGING}/${BOOT_EFI_DEST}"            ::/"${BOOT_EFI_DEST}"
 mcopy -i "${ESP_IMG}" "${ESP_STAGING}/loader/loader.conf"               ::/loader/loader.conf
-mcopy -i "${ESP_IMG}" "${ESP_STAGING}/loader/entries/tromso-live.conf"  ::/loader/entries/tromso-live.conf
+mcopy -i "${ESP_IMG}" "${ESP_STAGING}/loader/entries/${ENTRY}"  "::/loader/entries/${ENTRY}"
 mcopy -i "${ESP_IMG}" "${ESP_STAGING}/images/pxeboot/vmlinuz"           ::/images/pxeboot/vmlinuz
 mcopy -i "${ESP_IMG}" "${ESP_STAGING}/images/pxeboot/initrd.img"        ::/images/pxeboot/initrd.img
 # ── EFI fallback path on the ISO9660 root ────────────────────────────────────

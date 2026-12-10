@@ -1,0 +1,9 @@
+# The tunaOS commit whose tunaos.toml gives this image its brand
+# ([[sibling_images]] tromso, [project], [defaults.branding]).
+# scripts/render-branding.sh renders files/branding/generated/ from it, and
+# tests/pytest/test_branding_from_config.py fails when they differ.
+# Renovate moves the pin to tunaOS main (renovate.json customManagers).
+TUNAOS_REPO=https://github.com/tuna-os/tunaOS
+# renovate: datasource=git-refs depName=tuna-os/tunaOS packageName=https://github.com/tuna-os/tunaOS currentValue=main
+TUNAOS_COMMIT=385f1392d5ddc96e75d4095c6bccfdbec9f54901
+SIBLING_ID=tromso

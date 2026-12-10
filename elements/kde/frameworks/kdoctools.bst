@@ -28,4 +28,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kdoctools.git
   track: master
-  ref: v6.33.0-rc1-1-g8d5c36a48c3088283dc89e978e627e7d5789e3d7
+  ref: v6.33.0-rc1-5-g87ad415d654c72f2b23f0e2ad6d6b05de647b260

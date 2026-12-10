@@ -200,6 +200,12 @@ jobs:
             if [ "$i" -eq 60 ]; then echo "WARNING: ready token not seen after 5m"; fi
             sleep 5
           done
+          # The branding contract unit (tromso/branding.bst, rendered from
+          # tunaos.toml) prints its verdict at boot; give it a minute.
+          for i in $(seq 1 12); do
+            sudo grep -qE "TUNAOS_BRANDING_(OK|FAIL)" /tmp/serial.log 2>/dev/null && break
+            sleep 5
+          done
           echo "screendump /tmp/screenshot.ppm" | sudo socat - UNIX-CONNECT:/tmp/qemu-monitor.sock || true
           sleep 2
           sudo test -f /tmp/screenshot.ppm && \
@@ -207,6 +213,14 @@ jobs:
           echo "quit" | sudo socat - UNIX-CONNECT:/tmp/qemu-monitor.sock || true
           sudo grep -qE "TROMSO_LIVE_READY|Finished live-ready\.service" /tmp/serial.log || \
             { echo "ERROR: Live environment did not reach ready state"; sudo tail -50 /tmp/serial.log; exit 1; }
+          # The booted system must show the brand tunaos.toml gives it.
+          verdict="$(sudo grep -aoE "TUNAOS_BRANDING_(OK|FAIL)[^\r]*" /tmp/serial.log | tail -1 || true)"
+          echo "branding: ${verdict:-absent}"
+          if [[ "$verdict" != TUNAOS_BRANDING_OK* ]]; then
+            echo "ERROR: branding contract ${verdict:-printed no verdict}"
+            sudo grep -a -E "verify-sibling-branding|TUNAOS_BRANDING" /tmp/serial.log | tail -40 || true
+            exit 1
+          fi
 
       - name: Upload ISO as artifact
         uses: actions/upload-artifact@v7.0.2

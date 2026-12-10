@@ -1,0 +1,45 @@
+From: Claude <noreply@anthropic.com>
+Subject: [PATCH] KCMUtilsQuick: export Qt6::Qml and include QQmlComponent again
+
+kcmutils 6.32 made Qt6::Qml a private dependency of KCMUtilsQuick and
+dropped <QQmlComponent> from kquickconfigmodule.h. Plasma code at the
+refs Tromso pins still relies on getting the QML headers through
+KQuickConfigModule, so KCMs in kwin and plasma-workspace stop with
+"qqml.h: No such file", "qmlRegisterAnonymousType was not declared"
+and moc "Undefined interface" (QQmlParserStatus). Restore what
+kcmutils 6.20 exported so all of them build until the pinned Plasma
+refs carry the upstream include fixes.
+---
+--- a/src/quick/kquickconfigmodule.h
++++ b/src/quick/kquickconfigmodule.h
+@@ -15,6 +15,7 @@
+ #include "kcmutilsquick_export.h"
+ 
+ #include <QObject>
++#include <QQmlComponent>
+ #include <QStringList>
+ #include <QVariant>
+ #include <QVariantMap>
+--- a/src/quick/CMakeLists.txt
++++ b/src/quick/CMakeLists.txt
+@@ -27,9 +27,9 @@
+     KF6::CoreAddons
+     KF6::ConfigCore
+     Qt6::QmlIntegration
++    Qt6::Qml
+     KF6KCMUtilsCore
+   PRIVATE
+-    Qt6::Qml
+     KF6::I18n
+     KF6::ConfigGui
+     Qt6::Quick
+--- a/KF6KCMUtilsConfig.cmake.in
++++ b/KF6KCMUtilsConfig.cmake.in
+@@ -7,6 +7,7 @@
+ find_dependency(KF6ConfigWidgets  "@KF_DEP_VERSION@")
+ find_dependency(KF6CoreAddons   "@KF_DEP_VERSION@")
+ find_dependency(Qt6QmlIntegration "@REQUIRED_QT_VERSION@")
++find_dependency(Qt6Qml "@REQUIRED_QT_VERSION@")
+ 
+ if (NOT @BUILD_SHARED_LIBS@)
+     find_dependency(Qt6Qml          "@REQUIRED_QT_VERSION@")

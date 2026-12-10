@@ -13,6 +13,30 @@ set -exo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# ── Branding ──────────────────────────────────────────────────────────────────
+# The image carries its brand, rendered from tunaos.toml (tromso/branding.bst):
+# names, the live hostname and the installer strings below come from it.
+shopt -s nullglob
+branding_env=(/usr/share/*/sibling-branding.env)
+shopt -u nullglob
+if [[ ${#branding_env[@]} -ne 1 ]]; then
+    echo "ERROR: expected one /usr/share/*/sibling-branding.env in the image, found ${#branding_env[@]}" >&2
+    exit 1
+fi
+# shellcheck source=/dev/null
+. "${branding_env[0]}"
+
+# Fill the @SIBLING_*@ and @TUNAOS_PROJECT_NAME@ tokens of an installer file.
+render_branding() {
+    sed -e "s|@SIBLING_NAME@|${SIBLING_NAME}|g" \
+        -e "s|@SIBLING_DESCRIPTION@|${SIBLING_DESCRIPTION}|g" \
+        -e "s|@TUNAOS_PROJECT_NAME@|${TUNAOS_PROJECT_NAME}|g" "$1" > "$2"
+    if grep -q '@[A-Z_]*@' "$2"; then
+        echo "ERROR: unrendered branding token in $2" >&2
+        exit 1
+    fi
+}
+
 # ── VERSION_ID ────────────────────────────────────────────────────────────────
 # freedesktop-sdk based images may omit VERSION_ID from os-release; image-builder
 # and bootc tooling require it.
@@ -193,15 +217,15 @@ mkdir -p /var/fisherman-tmp
 
 # ── Installer configuration ───────────────────────────────────────────────────
 mkdir -p /etc/bootc-installer
-cp "$SCRIPT_DIR/etc/bootc-installer/images.json" /etc/bootc-installer/images.json
-cp "$SCRIPT_DIR/etc/bootc-installer/recipe.json" /etc/bootc-installer/recipe.json
+render_branding "$SCRIPT_DIR/etc/bootc-installer/images.json" /etc/bootc-installer/images.json
+render_branding "$SCRIPT_DIR/etc/bootc-installer/recipe.json" /etc/bootc-installer/recipe.json
 touch /etc/bootc-installer/live-iso-mode
 
 # tuna-installer frontends read /etc/tuna-installer/ (INSTALLER-FRONTENDS.md).
 # The install payload is the OCI layout that iso.justfile binds in
 # /etc/bootc-installer/media-input.json, not a containers-storage store.
 mkdir -p /etc/tuna-installer
-cp "$SCRIPT_DIR/etc/bootc-installer/images.json" /etc/tuna-installer/images.json
+render_branding "$SCRIPT_DIR/etc/bootc-installer/images.json" /etc/tuna-installer/images.json
 
 # ── Installer autostart ───────────────────────────────────────────────────────
 # org.tunaos.InstallerKde is built into the ISO from its digest-pinned OCI bundle by
@@ -211,7 +235,7 @@ INSTALLER_APP_ID="org.tunaos.InstallerKde"
 mkdir -p /etc/xdg/autostart
 cat > /etc/xdg/autostart/tuna-installer.desktop << DTEOF
 [Desktop Entry]
-Name=Tromso Installer
+Name=${SIBLING_INSTALLER_NAME}
 Exec=flatpak run ${INSTALLER_APP_ID}
 Icon=system-software-install
 Type=Application
@@ -220,10 +244,10 @@ DTEOF
 
 # Application entry for the KDE task switcher / taskbar
 mkdir -p /usr/share/applications
-cat > /usr/share/applications/tromso-installer.desktop << DTEOF
+cat > "/usr/share/applications/${SIBLING_ID}-installer.desktop" << DTEOF
 [Desktop Entry]
-Name=Tromso Installer
-Comment=Install Tromso KDE Linux to your computer
+Name=${SIBLING_INSTALLER_NAME}
+Comment=${SIBLING_INSTALL_TITLE} to your computer
 Exec=flatpak run ${INSTALLER_APP_ID}
 Icon=system-software-install
 Type=Application
@@ -287,4 +311,4 @@ STOREOF
 
 # ── Live network defaults ─────────────────────────────────────────────────────
 mkdir -p /usr/lib/tmpfiles.d
-echo 'f /etc/hostname 0644 - - - tromso-live' > /usr/lib/tmpfiles.d/live-hostname.conf
+echo "f /etc/hostname 0644 - - - ${SIBLING_LIVE_HOSTNAME}" > /usr/lib/tmpfiles.d/live-hostname.conf

@@ -18,4 +18,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kunitconversion.git
   track: master
-  ref: v6.33.0-rc1-1-gbf3fb2bd930f0105b7639671a6213ac6da2c78df
+  ref: v6.33.0-rc1-3-geb6ba5a16d837ecd4bd1904237c6b2888709972a

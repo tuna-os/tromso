@@ -22,4 +22,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kimageformats.git
   track: master
-  ref: v6.33.0-rc1-1-ga8f9cf268725278a96ee14c93b33b8d66c8dc065
+  ref: v6.33.0-rc1-4-g3eb6b77dc6538710f8e4fba91c2d6a035f57ad44
