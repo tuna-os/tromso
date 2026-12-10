@@ -5,7 +5,7 @@ sources:
 - kind: git_repo
   url: github:projectbluefin/common.git
   track: main
-  ref: v2026.11-135-g40124708358c66caaa4eff0ac14d2ebb150f8aba
+  ref: v2026.11-143-g62adff7028b3f882589298dab92986a83173ff49
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
