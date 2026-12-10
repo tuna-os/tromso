@@ -17,4 +17,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/breeze-icons.git
   track: master
-  ref: v6.33.0-rc1-3-g1d30376d58b0293fdb20a8d78a19b6154a89b77c
+  ref: v6.33.0-rc1-9-g27062eb3ad14295ecf7ee1876838ee83ee0d4aec
