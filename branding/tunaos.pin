@@ -5,5 +5,5 @@
 # Renovate moves the pin to tunaOS main (renovate.json customManagers).
 TUNAOS_REPO=https://github.com/tuna-os/tunaOS
 # renovate: datasource=git-refs depName=tuna-os/tunaOS packageName=https://github.com/tuna-os/tunaOS currentValue=main
-TUNAOS_COMMIT=f5edc1cade295617788a7ef497a799e27ddf25a5
+TUNAOS_COMMIT=0d8e642f1621ae25bbc2bc4f2b70734e0485fcaa
 SIBLING_ID=tromso
