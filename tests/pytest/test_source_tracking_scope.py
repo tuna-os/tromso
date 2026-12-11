@@ -14,7 +14,7 @@ built.  The orphan was removed in tuna-os/tromso#351.
 That is the specific failure this file exists to catch: a tracked element and
 an untracked element claiming the *same* upstream, which makes the ref bumps
 land in a copy the image never installs.  A plain orphan is not an error --
-310 of 802 local elements are unreachable from the shipping target, most of
+many local elements are unreachable from the shipping target, most of
 them consolidated-in package definitions kept for future variants -- and
 neither is an untracked reachable element, since tracking is deliberately
 scoped to Tromso's own additions rather than the whole inherited tree.
@@ -126,7 +126,9 @@ def test_graph_and_workflow_both_parsed():
     """Guard the helpers: a silent parse failure would make the real
     assertions below vacuously true."""
     assert SHIPPING_TARGET in ELEMENT_SET, SHIPPING_TARGET
-    assert len(ELEMENT_SET) > 500, len(ELEMENT_SET)
+    # About 500 since the vendored gnome-build-meta copies became junction
+    # elements.
+    assert len(ELEMENT_SET) > 400, len(ELEMENT_SET)
     # The shipping graph is a large subset of the tree, not all of it and not
     # just the root.
     assert 100 < len(REACHABLE) < len(ELEMENT_SET), (len(REACHABLE), len(ELEMENT_SET))

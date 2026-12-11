@@ -17,7 +17,7 @@ build-depends:
 - freedesktop-sdk.bst:components/docbook-xsl.bst
 - freedesktop-sdk.bst:components/libxslt.bst
 - freedesktop-sdk.bst:components/mesa-headers.bst
-- core-deps/libcheck.bst
+- gnome-build-meta.bst:core-deps/libcheck.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
@@ -26,7 +26,7 @@ depends:
 - freedesktop-sdk.bst:components/libxkbcommon.bst
 - freedesktop-sdk.bst:components/systemd.bst
 - kde-linux-deps/libtsm.bst
-- sdk/pango.bst
+- gnome-build-meta.bst:sdk/pango.bst
 
 config:
   install-commands:

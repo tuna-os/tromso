@@ -3,7 +3,7 @@ description: kwin
 
 depends:
 - freedesktop-sdk.bst:components/libinput.bst
-- core-deps/libdisplay-info.bst
+- gnome-build-meta.bst:core-deps/libdisplay-info.bst
 - freedesktop-sdk.bst:components/xorg-lib-xcvt.bst
 
 build-depends:
@@ -23,7 +23,7 @@ build-depends:
 - freedesktop-sdk.bst:components/libcap.bst
 - freedesktop-sdk.bst:components/systemd-libs.bst
 - freedesktop-sdk.bst:components/pipewire-daemon.bst
-- core-deps/libdisplay-info.bst
+- gnome-build-meta.bst:core-deps/libdisplay-info.bst
 # Plasma inter-deps
 - kde/qt6/qt6-qt5compat.bst
 - kde/qt6/qt6-qtsvg.bst

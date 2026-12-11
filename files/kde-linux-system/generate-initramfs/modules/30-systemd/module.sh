@@ -156,6 +156,14 @@ install() {
     install_files "${FILES[@]}"
 
     for unit in "${UNITS[@]}"; do
+        # Newer systemd no longer ships some *.wants/ links (for example
+        # sockets.target.wants/systemd-udevd-control.socket, now pulled in
+        # by systemd-udevd.service itself). A missing wants link is not an
+        # error; a missing unit still is.
+        if [[ "${unit}" == *.wants/* ]] && ! [ -e "${system}/${unit}" ]; then
+            echo "Skipping missing wants link ${system}/${unit}" 1>&2
+            continue
+        fi
         install_file "${system}/${unit}"
     done
 

@@ -9,10 +9,10 @@ build-depends:
 - kde/qt6/qt6-qtshadertools.bst
 - kde/qt6/qt6-qttools.bst
 - freedesktop-sdk.bst:components/mesa-headers.bst
-- sdk/glib.bst
+- gnome-build-meta.bst:sdk/glib.bst
 
 depends:
-- core-deps/NetworkManager.bst
+- gnome-build-meta.bst:core-deps/NetworkManager.bst
 
 variables:
   cmake-local: -DBUILD_TESTING=OFF -DBUILD_PYTHON_BINDINGS=OFF -DWITH_NMQT_STATIC=OFF

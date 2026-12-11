@@ -90,7 +90,7 @@ jobs:
       # matrix — chunk names and cache keys still come from core_split alone,
       # so the warm GHCR chunk caches survive this change.
       extra_core_targets: >-
-        sdk/webkitgtk-6.0.bst
+        gnome-build-meta.bst:sdk/webkitgtk-6.0.bst
         kde/frameworks/kio.bst
         kde/qt6/qt6-qtdeclarative.bst
         kde/qt6/qt6-qtquick3d.bst
@@ -135,22 +135,19 @@ jobs:
         kde/plasma/spectacle.bst
         kde/plasma/xdg-desktop-portal-kde.bst
         oci/integration/os-release.bst
-        sdk/adwaita-fonts.bst
-        sdk/blueprint-compiler.bst
-        sdk/gcr-3.bst
-        sdk/gjs.bst
-        sdk/gst-plugin-gtk4.bst
-        sdk/libdex.bst
-        sdk/libgee.bst
-        sdk/libglycin-gtk4.bst
-        sdk/libhandy.bst
-        sdk/libmanette.bst
-        sdk/libportal.bst
-        sdk/librice.bst
-        sdk/mozjs.bst
-        sdk/pinentry.bst
-        sdk/webkit2gtk-4.1.bst
-        sdk/yelp-xsl.bst
+        gnome-build-meta.bst:sdk/adwaita-fonts.bst
+        gnome-build-meta.bst:sdk/blueprint-compiler.bst
+        gnome-build-meta.bst:sdk/gjs.bst
+        gnome-build-meta.bst:sdk/gst-plugin-gtk4.bst
+        gnome-build-meta.bst:sdk/libdex.bst
+        gnome-build-meta.bst:sdk/libgee.bst
+        gnome-build-meta.bst:sdk/libglycin-gtk4.bst
+        gnome-build-meta.bst:sdk/libmanette.bst
+        gnome-build-meta.bst:sdk/libportal.bst
+        gnome-build-meta.bst:sdk/mozjs.bst
+        gnome-build-meta.bst:sdk/pinentry.bst
+        gnome-build-meta.bst:sdk/webkit2gtk-4.1.bst
+        gnome-build-meta.bst:sdk/yelp-xsl.bst
       # Run 46251970695: build_final's 300-minute "Build Final Target" step hit
       # its timeout (cancelled) while still building the elements above (the
       # last, sdk/webkit2gtk-4.1, alone is hours): neither core nor the chunk
@@ -315,7 +312,7 @@ jobs:
       # rather than shared because GitHub Actions does not support YAML
       # anchors; keep the two lists in step.
       extra_core_targets: >-
-        sdk/webkitgtk-6.0.bst
+        gnome-build-meta.bst:sdk/webkitgtk-6.0.bst
         kde/frameworks/kio.bst
         kde/qt6/qt6-qtdeclarative.bst
         kde/qt6/qt6-qtquick3d.bst

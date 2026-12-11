@@ -8,7 +8,7 @@ sources:
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-autotools.bst
-- core-deps/NetworkManager.bst
+- gnome-build-meta.bst:core-deps/NetworkManager.bst
 
 depends:
 - freedesktop-sdk.bst:components/gmp.bst

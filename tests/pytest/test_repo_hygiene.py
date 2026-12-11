@@ -23,8 +23,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 # The org-wide scan in tuna-os/tunaOS#2290 flags blobs over 5 MB, so that is
 # the bar here too. The largest tracked file today is
-# files/mm-common/libstdc++.tag at 4.52 MiB, which leaves real but not
-# generous headroom.
+# files/gocryptfs/vendor.tar.gz at 1.45 MiB.
 #
 # If a legitimate build input crosses the line, add it here with its own
 # ceiling rather than raising LIMIT for everything. A per-file ceiling still

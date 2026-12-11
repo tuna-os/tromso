@@ -79,8 +79,9 @@ Nested junctions made desktop updates more complex:
 - **Nested junctions**: Multiple levels made path resolution and source updates more complex in BuildStream.
 
 ### Current Design: Unified `elements/` Hierarchy
-Tromso consolidated all KDE, Plasma, and desktop elements directly into this repository (`elements/`). Only one external junction remains:
-- **`elements/freedesktop-sdk.bst`**: Points to upstream `freedesktop-sdk` (`gitlab.com/freedesktop-sdk/freedesktop-sdk.git`). This external junction preserves the boundary with an independent upstream project.
+Tromso consolidated all KDE, Plasma, and desktop elements directly into this repository (`elements/`). Two external junctions give the base. Their refs, patch queues and options are the same as in `projectbluefin/dakota`, so their elements come from the Dakota cache:
+- **`elements/freedesktop-sdk.bst`**: Points to upstream `freedesktop-sdk` (`gitlab.com/freedesktop-sdk/freedesktop-sdk.git`).
+- **`elements/gnome-build-meta.bst`**: Points to upstream `gnome-build-meta` (`gitlab.gnome.org/GNOME/gnome-build-meta.git`). It supplies the GNOME SDK libraries, systemd and other shared dependencies, and its nested `freedesktop-sdk-extra` junction.
 
 ---
 
@@ -91,7 +92,8 @@ The repository has definitions of elements for these functional domains:
 ```
 elements/
 ├── freedesktop-sdk.bst      # External upstream junction to freedesktop-sdk
-├── core/ & core-deps/       # Core operating system utilities, accountsservice, PAM
+├── gnome-build-meta.bst     # External upstream junction to gnome-build-meta
+├── core/ & core-deps/       # The few local overrides that the junctions do not supply
 ├── kde/                     # KDE software stack (Qt 6, Frameworks 6, Plasma 6, Apps)
 │   ├── qt6/                 # Qt 6 base libraries and modules (~30 elements)
 │   ├── frameworks/          # KDE Frameworks 6 (~70 elements)
