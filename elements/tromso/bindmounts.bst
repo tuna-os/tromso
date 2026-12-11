@@ -6,9 +6,14 @@
 # Read-only file system") and the screen stayed blank after the login
 # (tunaOS image-installer run 48740689074). Dakota binds /var/home onto its
 # /home directory the same way.
+# runtime-gnu gives the sandbox the sh the install commands run in;
+# runtime-minimal alone stopped the build with "Staged artifacts do not
+# provide command 'sh'" (tromso build 48815260490), as kexec-disable did
+# before #660.
 kind: manual
 
 build-depends:
+- freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 
 variables:
