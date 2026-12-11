@@ -9,8 +9,8 @@
 # before it runs; this repository keeps no copy. To bump: pick a reviewed
 # bst-ci commit and update the rev and both digests together.
 export bst_ci_rev := "20c4aec985acc0452becb63c916236064b7e378d"
-export cas_bootstrap_sha256 := "7763d2b803b8580c5e584ae5bb91af46943af9724adb40287e44ee1ef5e3c8e1"
-export cas_transport_sha256 := "f81c0669d8113f6c289195a9e71dbfdb803992d584f022b5372a183d1b58433b"
+export cas_bootstrap_sha256 := "af846e9a861f96985cd504214c3db532c868486a063115def04905f7934572cd"
+export cas_transport_sha256 := "e56faafe4fbf00755380f9ccb7243e56a0da93992a2712db778df5f9d03330ca"
 
 # GHCR repository and image name of the published cache.
 export cache_repository := "tuna-os/tromso"
