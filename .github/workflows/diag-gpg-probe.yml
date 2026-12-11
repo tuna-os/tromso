@@ -1,0 +1,41 @@
+name: diag gpg probe
+# Temporary diagnostic, not for main: look inside ghcr.io/tuna-os/tromso:latest
+# for why flatpak cannot import a remote's GPG key in the live session.
+on:
+  push:
+    branches: [diag/gpg-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Look inside the image
+        run: |
+          set -x
+          sudo podman pull -q ghcr.io/tuna-os/tromso:latest
+          sudo podman run --rm --network=none ghcr.io/tuna-os/tromso:latest bash -c '
+            set -x
+            command -v gpg gpgconf gpg-agent gpgsm pgrep sudo || true
+            ls -l /usr/bin/gpg* /usr/libexec/*gpg* /usr/libexec/keyboxd /usr/libexec/scdaemon 2>&1
+            gpg --version 2>&1 | head -3
+            gpgconf --list-components 2>&1
+            gpgconf --list-dirs 2>&1
+            ls -la /etc/gnupg /usr/share/gnupg 2>&1 | head -20
+            ldd /usr/bin/gpg 2>&1 | grep -i "not found"
+            ls /usr/share/flatpak/remotes.d /etc/flatpak/remotes.d 2>&1
+            flatpak --version
+            ls -l /usr/lib*/libgpgme* 2>&1
+            # Reproduce: import the flathub key the way ostree does
+            export GNUPGHOME=$(mktemp -d)
+            for f in /usr/share/flatpak/remotes.d/*.flatpakrepo; do
+              echo "== $f"; grep -c GPGKey= "$f"
+              sed -n "s/^GPGKey=//p" "$f" | base64 -d > /tmp/k.gpg; ls -l /tmp/k.gpg
+              gpg --batch --import /tmp/k.gpg 2>&1
+              gpg --batch --export 2>/dev/null | wc -c
+            done
+            mkdir -p /tmp/repo && ostree --repo=/tmp/repo init --mode=bare-user-only
+            ostree --repo=/tmp/repo remote add --gpg-import=/tmp/k.gpg t https://dl.flathub.org/repo/ 2>&1; echo "ostree rc=$?"
+            flatpak remotes --system -d 2>&1 | head
+          ' 2>&1
