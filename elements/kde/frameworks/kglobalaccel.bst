@@ -17,4 +17,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kglobalaccel.git
   track: master
-  ref: v6.33.0-rc1-2-gd6372131be28613244e2a61bb819bb5b55ce9451
+  ref: v6.33.0-rc1-3-g43a16ca869178b45b4369158acdc904a4ce66f5f
