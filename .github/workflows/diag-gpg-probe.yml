@@ -17,25 +17,22 @@ jobs:
           sudo podman pull -q ghcr.io/tuna-os/tromso:latest
           sudo podman run --rm --network=none ghcr.io/tuna-os/tromso:latest bash -c '
             set -x
-            command -v gpg gpgconf gpg-agent gpgsm pgrep sudo || true
-            ls -l /usr/bin/gpg* /usr/libexec/*gpg* /usr/libexec/keyboxd /usr/libexec/scdaemon 2>&1
-            gpg --version 2>&1 | head -3
-            gpgconf --list-components 2>&1
-            gpgconf --list-dirs 2>&1
-            ls -la /etc/gnupg /usr/share/gnupg 2>&1 | head -20
-            ldd /usr/bin/gpg 2>&1 | grep -i "not found"
-            ls /usr/share/flatpak/remotes.d /etc/flatpak/remotes.d 2>&1
-            flatpak --version
-            ls -l /usr/lib*/libgpgme* 2>&1
-            # Reproduce: import the flathub key the way ostree does
-            export GNUPGHOME=$(mktemp -d)
-            for f in /usr/share/flatpak/remotes.d/*.flatpakrepo; do
-              echo "== $f"; grep -c GPGKey= "$f"
-              sed -n "s/^GPGKey=//p" "$f" | base64 -d > /tmp/k.gpg; ls -l /tmp/k.gpg
-              gpg --batch --import /tmp/k.gpg 2>&1
-              gpg --batch --export 2>/dev/null | wc -c
+            for f in /etc/flatpak/remotes.d/*.flatpakrepo /usr/share/flatpak/remotes.d/*.flatpakrepo; do
+              echo "== $f"; sed "s/^GPGKey=\(.\{20\}\).*/GPGKey=\1... (len $(sed -n "s/^GPGKey=//p" "$f" | wc -c))/" "$f"
+              sha256sum "$f"
+              d=$(mktemp -d); sed -n "s/^GPGKey=//p" "$f" | base64 -d > $d/k.gpg
+              GNUPGHOME=$d gpg --batch --import $d/k.gpg 2>&1 | tail -2
             done
-            mkdir -p /tmp/repo && ostree --repo=/tmp/repo init --mode=bare-user-only
-            ostree --repo=/tmp/repo remote add --gpg-import=/tmp/k.gpg t https://dl.flathub.org/repo/ 2>&1; echo "ostree rc=$?"
-            flatpak remotes --system -d 2>&1 | head
+            ls -la /var/lib/flatpak 2>&1 | head
+            id 1000 || useradd -m -u 1000 live 2>&1
+            flatpak remote-add --system --if-not-exists flathub /usr/share/flatpak/remotes.d/flathub.flatpakrepo 2>&1; echo "remote-add rc=$?"
+            flatpak remotes --system -d 2>&1
+            echo "--- as uid 1000"
+            u=$(getent passwd 1000 | cut -d: -f1)
+            setpriv --reuid=1000 --regid=1000 --init-groups env HOME=/tmp G_MESSAGES_DEBUG=all flatpak remotes --system 2>&1 | tail -20
+            setpriv --reuid=1000 --regid=1000 --init-groups env HOME=/tmp flatpak run org.example.Nope 2>&1 | tail -5
+            echo "--- as root again"
+            G_MESSAGES_DEBUG=all flatpak remotes --system 2>&1 | grep -iE "gpg|remote|error" | head -20
+            ls /var/lib/flatpak/repo; grep -A8 "remote" /var/lib/flatpak/repo/config
+            ls -la /var/lib/flatpak/repo/*.trustedkeys.gpg 2>&1
           ' 2>&1
