@@ -38,6 +38,19 @@ jobs:
               -e LD_PRELOAD=/ft.so -e FAKETIME="@2011-11-11 11:11:11" ghcr.io/tuna-os/tromso:latest \
               -c 'date; G_MESSAGES_DEBUG=all flatpak remotes --system -v 2>&1 | grep -vE "GLib-DEBUG|GLib-GIO-DEBUG" | tail -25; echo "rc=$?"; flatpak update --appstream --system 2>&1 | tail -5'
           done
+          echo "--- filter-copy units and what they run"
+          sudo podman run --rm --network=none --entrypoint sh ghcr.io/tuna-os/tromso:latest -c '
+            systemctl cat flatpark-filter-copy.path flatpark-filter-copy.service 2>/dev/null
+            for f in $(systemctl cat flatpark-filter-copy.service 2>/dev/null | sed -n "s/^ExecStart[A-Za-z]*=[-@+!]*\([^ ]*\).*/\1/p"); do echo "=== $f"; file "$f" 2>/dev/null; head -60 "$f"; done
+            grep -vE "^GPGKey=" /usr/share/flatpak/remotes.d/flatpark.flatpakrepo
+            ls -la /usr/share/flatpak/ /var/lib/flatpak 2>&1 | head -30
+            grep -rln "remote-modify\|remote-add" /usr/libexec /usr/lib/systemd/system /usr/bin 2>/dev/null | head -20'
+          echo "--- 2011 clock, run filter-copy's ExecStart as root on the baked store"
+          sudo cp -a /tmp/store /tmp/store2011b
+          sudo podman run --rm --network=none --security-opt label=disable --entrypoint sh \
+            -v /tmp/store2011b:/var/lib/flatpak -v "$lib:/ft.so:ro" \
+            -e LD_PRELOAD=/ft.so -e FAKETIME="@2011-11-11 11:11:11" ghcr.io/tuna-os/tromso:latest \
+            -c 'cmd=$(systemctl cat flatpark-filter-copy.service | sed -n "s/^ExecStart=[-@+!]*//p" | head -1); echo "run: $cmd"; sh -c "$cmd"; echo "rc=$?"; flatpak remotes --system; grep -E "applied|filter" /var/lib/flatpak/repo/config'
           echo "--- 2011 clock, store baked by host only (before #5685)"
           sudo mkdir -p /tmp/storeold
           sudo env FLATPAK_SYSTEM_DIR=/tmp/storeold flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
