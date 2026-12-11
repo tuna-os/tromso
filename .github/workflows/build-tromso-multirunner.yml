@@ -53,7 +53,7 @@ concurrency:
 jobs:
   # ── Phase 1-3: Plan, core, parallel dependency chunks ────────────────
   multirunner:
-    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@ef19ece528e65fb547144b1832718444a68b3b74  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
+    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@20c4aec985acc0452becb63c916236064b7e378d  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
     permissions:
       contents: read
       packages: write
@@ -160,6 +160,11 @@ jobs:
       # error still fails core.
       core_budget_minutes: "300"
       soft_core_budget: true
+      # When core does run out, four jobs split what it left unbuilt before
+      # the chunks start (tuna-os/bst-ci#172). In run 48480773363 the chunks
+      # each built those leftovers themselves: 251 builds of 131 elements,
+      # three chunks out of time, then build_final built 164 elements alone.
+      core_overflow_jobs: "4"
       # Chunks get the same treatment core does, and for the same reason.
       # In run 33167876228 seven of ten chunks exited at exactly 270 minutes —
       # seven budget timeouts, zero build errors — and each one still pushed
@@ -298,7 +303,7 @@ jobs:
   # regress the x86_64 image consumers actually run.
   multirunner_aarch64:
     if: github.event_name == 'workflow_dispatch' && inputs.build_aarch64 == true
-    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@ef19ece528e65fb547144b1832718444a68b3b74  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
+    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@20c4aec985acc0452becb63c916236064b7e378d  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
     permissions:
       contents: read
       packages: write
@@ -326,6 +331,11 @@ jobs:
         freedesktop-sdk.bst:components/glycin.bst
       core_budget_minutes: "300"
       soft_core_budget: true
+      # When core does run out, four jobs split what it left unbuilt before
+      # the chunks start (tuna-os/bst-ci#172). In run 48480773363 the chunks
+      # each built those leftovers themselves: 251 builds of 131 elements,
+      # three chunks out of time, then build_final built 164 elements alone.
+      core_overflow_jobs: "4"
       # Kept in step with the x86_64 call above. This path has never had a
       # warm cache at all, so if it is ever dispatched its chunks will
       # certainly exhaust the budget — the same reasoning applies with more
