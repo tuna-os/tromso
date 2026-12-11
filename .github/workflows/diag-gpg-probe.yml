@@ -1,6 +1,6 @@
 name: diag gpg probe
-# Temporary diagnostic, not for main: does a store baked the #5685 way still
-# make the image's flatpak import a key when the clock reads 2011?
+# Temporary diagnostic, not for main: what the published tromso image ships
+# for /home, user creation, TPM unlock in the initramfs, and kmscon.
 on:
   push:
     branches: [diag/gpg-probe]
@@ -9,52 +9,16 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
-      - name: Bake like #5685, then run with a 2011 clock
+      - name: Inspect tromso:latest
         run: |
-          set -x
           sudo podman pull -q ghcr.io/tuna-os/tromso:latest
-          sudo apt-get -qq update >/dev/null && sudo apt-get -qq install -y flatpak faketime >/dev/null
-          lib=$(dpkg -L libfaketime | grep 'libfaketime.so.1$' | head -1); echo "$lib"
-          sudo mkdir -p /tmp/store
-          sudo env FLATPAK_SYSTEM_DIR=/tmp/store flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          echo "--- bake step (as bake-flatpaks.sh)"
-          sudo podman run --rm --network=none --security-opt label=disable --entrypoint sh \
-            -v /tmp/store:/var/lib/flatpak ghcr.io/tuna-os/tromso:latest \
-            -c 'command -v flatpak >/dev/null || exit 0; flatpak remotes --system --show-disabled'
-          sudo cat /tmp/store/repo/config
-          sudo ls -la /tmp/store/repo
-          echo "--- image remotes.d and tmpfiles"
           sudo podman run --rm --network=none --entrypoint sh ghcr.io/tuna-os/tromso:latest -c '
-            ls -la /etc/flatpak/remotes.d /usr/share/flatpak/remotes.d; grep -rn "flatpak" /usr/lib/tmpfiles.d /etc/tmpfiles.d 2>/dev/null | head -20
-            ls /usr/share/factory/etc/flatpak 2>/dev/null; systemctl cat flatpak-appstream-refresh.service 2>/dev/null | head -30
-            ls /usr/lib/systemd/system | grep -iE "flat" '
-          for who in root; do
-            echo "--- 2011 clock, ${who}"
-            sudo cp -a /tmp/store /tmp/store2011
-            sudo podman run --rm --network=none --security-opt label=disable --entrypoint sh \
-              -v /tmp/store2011:/var/lib/flatpak -v "$lib:/ft.so:ro" \
-              -e LD_PRELOAD=/ft.so -e FAKETIME="@2011-11-11 11:11:11" ghcr.io/tuna-os/tromso:latest \
-              -c 'date; G_MESSAGES_DEBUG=all flatpak remotes --system -v 2>&1 | grep -vE "GLib-DEBUG|GLib-GIO-DEBUG" | tail -25; echo "rc=$?"; flatpak update --appstream --system 2>&1 | tail -5'
-          done
-          echo "--- filter-copy units and what they run"
-          sudo podman run --rm --network=none --entrypoint sh ghcr.io/tuna-os/tromso:latest -c '
-            systemctl cat flatpark-filter-copy.path flatpark-filter-copy.service 2>/dev/null
-            for f in $(systemctl cat flatpark-filter-copy.service 2>/dev/null | sed -n "s/^ExecStart[A-Za-z]*=[-@+!]*\([^ ]*\).*/\1/p"); do echo "=== $f"; file "$f" 2>/dev/null; head -60 "$f"; done
-            grep -vE "^GPGKey=" /usr/share/flatpak/remotes.d/flatpark.flatpakrepo
-            ls -la /usr/share/flatpak/ /var/lib/flatpak 2>&1 | head -30
-            grep -rln "remote-modify\|remote-add" /usr/libexec /usr/lib/systemd/system /usr/bin 2>/dev/null | head -20'
-          echo "--- 2011 clock, run filter-copy's ExecStart as root on the baked store"
-          sudo cp -a /tmp/store /tmp/store2011b
-          sudo podman run --rm --network=none --security-opt label=disable --entrypoint sh \
-            -v /tmp/store2011b:/var/lib/flatpak -v "$lib:/ft.so:ro" \
-            -e LD_PRELOAD=/ft.so -e FAKETIME="@2011-11-11 11:11:11" ghcr.io/tuna-os/tromso:latest \
-            -c 'cmd=$(systemctl cat flatpark-filter-copy.service | sed -n "s/^ExecStart=[-@+!]*//p" | head -1); echo "run: $cmd"; sh -c "$cmd"; echo "rc=$?"; flatpak remotes --system; grep -E "applied|filter" /var/lib/flatpak/repo/config'
-          echo "--- 2011 clock, store baked by host only (before #5685)"
-          sudo mkdir -p /tmp/storeold
-          sudo env FLATPAK_SYSTEM_DIR=/tmp/storeold flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          sudo podman run --rm --network=none --security-opt label=disable --entrypoint sh \
-            -v /tmp/storeold:/var/lib/flatpak -v "$lib:/ft.so:ro" \
-            -e LD_PRELOAD=/ft.so -e FAKETIME="@2011-11-11 11:11:11" ghcr.io/tuna-os/tromso:latest \
-            -c 'date; flatpak remotes --system 2>&1 | tail -8'
+            echo "--- root"; ls -la /
+            echo "--- useradd defaults"; cat /etc/default/useradd 2>&1; grep -E "^(HOME|CREATE_HOME)" /etc/login.defs 2>&1; useradd -D 2>&1
+            echo "--- tmpfiles home"; grep -rn "home" /usr/lib/tmpfiles.d /etc/tmpfiles.d 2>/dev/null | head
+            echo "--- tpm"; ls /usr/bin/tpm2* 2>&1 | head -3; ls -la /usr/lib/x86_64-linux-gnu/cryptsetup/ 2>&1; ls /usr/lib/x86_64-linux-gnu/ | grep -E "libtss2" | head -20
+            ls /usr/lib/dracut/modules.d | grep -iE "tpm|crypt|bootc"
+            echo "--- initramfs"; ls -la /usr/lib/modules/*/initramfs.img 2>&1
+            echo "--- kmscon"; ls /usr/lib/systemd/system | grep -i kmscon; cat /usr/lib/systemd/system-preset/*kmscon* 2>&1; systemctl is-enabled kmsconvt@tty1.service getty@tty1.service sddm.service 2>&1; ls -la /etc/systemd/system/getty.target.wants /usr/lib/systemd/system/getty.target.wants 2>&1; systemctl cat sddm.service 2>&1 | grep -iE "conflict|after|kmscon" ; ls /etc/systemd/system/autovt@.service 2>&1; readlink -f /etc/systemd/system/autovt@.service /usr/lib/systemd/system/autovt@.service 2>&1'
