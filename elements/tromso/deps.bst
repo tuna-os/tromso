@@ -29,6 +29,10 @@ depends:
   # kernel.kexec_load_disabled = 1 (mirrors dakota bluefin/kexec-disable.bst)
   - tromso/kexec-disable.bst
 
+  # /home is a directory on the read-only root: bind /var/home onto it
+  # (mirrors dakota bluefin/bindmounts.bst)
+  - tromso/bindmounts.bst
+
   # Upstream layer parity:
   # Bluefin common shared payload -> common -> Brew -> image overlay.
   - tromso/bluefin-common.bst
