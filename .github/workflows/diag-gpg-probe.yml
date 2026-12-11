@@ -1,6 +1,6 @@
 name: diag gpg probe
-# Temporary diagnostic, not for main: look inside ghcr.io/tuna-os/tromso:latest
-# for why flatpak cannot import a remote's GPG key in the live session.
+# Temporary diagnostic, not for main: does a store baked the #5685 way still
+# make the image's flatpak import a key when the clock reads 2011?
 on:
   push:
     branches: [diag/gpg-probe]
@@ -11,26 +11,37 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - name: Look inside the image
+      - name: Bake like #5685, then run with a 2011 clock
         run: |
           set -x
           sudo podman pull -q ghcr.io/tuna-os/tromso:latest
-          sudo apt-get -qq update >/dev/null && sudo apt-get -qq install -y flatpak >/dev/null
-          flatpak --version
+          sudo apt-get -qq update >/dev/null && sudo apt-get -qq install -y flatpak faketime >/dev/null
+          lib=$(dpkg -L libfaketime | grep 'libfaketime.so.1$' | head -1); echo "$lib"
           sudo mkdir -p /tmp/store
           sudo env FLATPAK_SYSTEM_DIR=/tmp/store flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          sudo grep -A3 -E "core|remote" /tmp/store/repo/config
-          sudo cp -a /tmp/store /tmp/store-user
-          sudo chown -R root:root /tmp/store
-          sudo podman run --rm --network=none -v /tmp/store:/var/lib/flatpak ghcr.io/tuna-os/tromso:latest bash -c '
-            set -x
-            echo "--- root, baked store"
-            G_MESSAGES_DEBUG=all flatpak remotes --system -d 2>&1 | grep -vE "GLib-DEBUG|GLib-GIO-DEBUG" | tail -30
-            grep -A3 -E "core|remote" /var/lib/flatpak/repo/config
-            ls -la /var/lib/flatpak/repo /var/lib/flatpak/repo/tmp
-            echo "--- remove /etc remotes.d"
-            mkdir -p /tmp/e && mv /etc/flatpak/remotes.d/* /tmp/e/
-            flatpak remotes --system -d 2>&1 | tail -5
-            echo "--- flatpark only"
-            ls /usr/share/flatpak/remotes.d/
-          ' 2>&1
+          echo "--- bake step (as bake-flatpaks.sh)"
+          sudo podman run --rm --network=none --security-opt label=disable --entrypoint sh \
+            -v /tmp/store:/var/lib/flatpak ghcr.io/tuna-os/tromso:latest \
+            -c 'command -v flatpak >/dev/null || exit 0; flatpak remotes --system --show-disabled'
+          sudo cat /tmp/store/repo/config
+          sudo ls -la /tmp/store/repo
+          echo "--- image remotes.d and tmpfiles"
+          sudo podman run --rm --network=none --entrypoint sh ghcr.io/tuna-os/tromso:latest -c '
+            ls -la /etc/flatpak/remotes.d /usr/share/flatpak/remotes.d; grep -rn "flatpak" /usr/lib/tmpfiles.d /etc/tmpfiles.d 2>/dev/null | head -20
+            ls /usr/share/factory/etc/flatpak 2>/dev/null; systemctl cat flatpak-appstream-refresh.service 2>/dev/null | head -30
+            ls /usr/lib/systemd/system | grep -iE "flat" '
+          for who in root; do
+            echo "--- 2011 clock, ${who}"
+            sudo cp -a /tmp/store /tmp/store2011
+            sudo podman run --rm --network=none --security-opt label=disable --entrypoint sh \
+              -v /tmp/store2011:/var/lib/flatpak -v "$lib:/ft.so:ro" \
+              -e LD_PRELOAD=/ft.so -e FAKETIME="@2011-11-11 11:11:11" ghcr.io/tuna-os/tromso:latest \
+              -c 'date; G_MESSAGES_DEBUG=all flatpak remotes --system -v 2>&1 | grep -vE "GLib-DEBUG|GLib-GIO-DEBUG" | tail -25; echo "rc=$?"; flatpak update --appstream --system 2>&1 | tail -5'
+          done
+          echo "--- 2011 clock, store baked by host only (before #5685)"
+          sudo mkdir -p /tmp/storeold
+          sudo env FLATPAK_SYSTEM_DIR=/tmp/storeold flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          sudo podman run --rm --network=none --security-opt label=disable --entrypoint sh \
+            -v /tmp/storeold:/var/lib/flatpak -v "$lib:/ft.so:ro" \
+            -e LD_PRELOAD=/ft.so -e FAKETIME="@2011-11-11 11:11:11" ghcr.io/tuna-os/tromso:latest \
+            -c 'date; flatpak remotes --system 2>&1 | tail -8'
