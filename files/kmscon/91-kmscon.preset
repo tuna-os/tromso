@@ -1,1 +1,8 @@
 disable kmscon.service
+# kmsconvt@.service installs itself as the autovt@.service alias. On the
+# installed system it then holds /dev/dri/card0, and SDDM's kwin_wayland
+# fails to open it ("Device or resource busy"): the greeter and the session
+# stay blank (tromso image-installer run 48931992421, stages 5 to 7). The
+# live medium masks it for the same reason (tromso/src/configure-live.sh).
+# Disabled, autovt@ falls back to systemd's getty@ alias.
+disable kmsconvt@.service
