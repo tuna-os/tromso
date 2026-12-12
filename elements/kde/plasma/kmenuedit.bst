@@ -4,7 +4,7 @@ description: kmenuedit - KDE menu editor
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - kde/frameworks/extra-cmake-modules.bst
-- kde/qt6/qt6-qtbase.bst
+- kde-buildstream.bst:qt/qtbase.bst
 - freedesktop-sdk.bst:components/libxslt.bst
 - freedesktop-sdk.bst:components/docbook-xml.bst
 - freedesktop-sdk.bst:components/docbook-xsl.bst

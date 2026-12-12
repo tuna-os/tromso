@@ -4,11 +4,11 @@ description: okular - KDE document viewer
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - kde/frameworks/extra-cmake-modules.bst
-- kde/qt6/qt6-qtbase.bst
-- kde/qt6/qt6-qtdeclarative.bst
-- kde/qt6/qt6-qtsvg.bst
-- kde/qt6/qt6-qtspeech.bst
-- kde/qt6/qt6-qtmultimedia.bst
+- kde-buildstream.bst:qt/qtbase.bst
+- kde-buildstream.bst:qt/qtdeclarative.bst
+- kde-buildstream.bst:qt/qtsvg.bst
+- kde-buildstream.bst:qt/qtspeech.bst
+- kde-buildstream.bst:qt/qtmultimedia.bst
 - freedesktop-sdk.bst:components/mesa-headers.bst
 - freedesktop-sdk.bst:components/python3.bst
 - freedesktop-sdk.bst:components/libtiff.bst

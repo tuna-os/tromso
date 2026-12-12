@@ -7,7 +7,7 @@ build-depends:
 - kde/frameworks/kdoctools.bst
 - kde/frameworks/kuserfeedback.bst
 - kde/libs/qtkeychain-qt6.bst
-- kde/qt6/qt6-qtbase.bst
+- kde-buildstream.bst:qt/qtbase.bst
 - freedesktop-sdk.bst:components/gpgmepp.bst
 - kde/frameworks/ki18n.bst
 - kde/frameworks/kcoreaddons.bst
@@ -38,9 +38,9 @@ build-depends:
 - kde/frameworks/kdbusaddons.bst
 - kde/frameworks/solid.bst
 - kde/frameworks/kitemviews.bst
-- kde/qt6/qt6-qtdeclarative.bst
-- kde/qt6/qt6-qtmultimedia.bst
-- kde/qt6/qt6-qtspeech.bst
+- kde-buildstream.bst:qt/qtdeclarative.bst
+- kde-buildstream.bst:qt/qtmultimedia.bst
+- kde-buildstream.bst:qt/qtspeech.bst
 - freedesktop-sdk.bst:components/mesa-headers.bst
 
 variables:

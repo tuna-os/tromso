@@ -184,7 +184,7 @@ the two projects have a file with the same base name.
 | Item | Tromsø | Upstream |
 |---|---|---|
 | freedesktop-sdk | 25.08.17 | 26.08.4-216 |
-| Qt | 6.10.3 (`elements/kde/qt6/qt6-qtbase.bst`) | 6.12.0 |
+| Qt | 6.12.0 (`kde-buildstream.bst:qt/qtbase.bst`) since step 11 | 6.12.0 |
 | Qt WebEngine, Qt WebView, Qt Graphs, Qt gRPC | Not present | Present in `kde-buildstream:elements/qt/` |
 | Source updates for KDE and Qt | `.github/workflows/track-bst-sources.yml` tracks `elements/tromso` and, since step 2 ([#562](https://github.com/tuna-os/tromso/pull/562)), `elements/kde/frameworks`. Plasma, applications and Qt are not tracked. On 2026-11-25, the files in `elements/kde` last changed on 2026-07-20, and the refs were older. | A bot updates all elements each few days |
 | KDE module versions | Git `master` from March 2026. The kwin ref `v6.5.90-429-g36a51bd` has the commit date 2026-03-26. | Git `master` each night |
@@ -200,7 +200,7 @@ the two projects have a file with the same base name.
 
 | Item | Tromsø | Upstream |
 |---|---|---|
-| Element names | `kde/qt6/qt6-qtbase.bst`, `kde/frameworks/kio.bst`, `kde-linux-deps/zsh.bst` | `qt/qtbase.bst`, `kde/kio.bst`, `components/zsh.bst` |
+| Element names | `kde-buildstream.bst:qt/qtbase.bst`, `kde/frameworks/kio.bst`, `kde-linux-deps/zsh.bst` | `qt/qtbase.bst`, `kde/kio.bst`, `components/zsh.bst` |
 | KDE sources | `git_repo` with `track: master` and a git-describe ref | kde-builder now. Generated elements with a commit ref in `kde-buildstream!68`. |
 | Qt sources | `tar` with a fixed URL | `anitya`, which finds new releases |
 | KDE recipes | Written by hand. Patches make some dependencies optional. | Generated from KDE metadata by `utils/update_kde_element.py` |
@@ -414,6 +414,28 @@ Status of step 1 ([tuna-os/tromso#524](https://github.com/tuna-os/tromso/pull/52
   2.3.0 of `buildstream-plugins-community` has no `anitya` source. Thus,
   step 3 must first update the plugins, and then add the overrides.
 
+Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues/534)):
+
+- Qt comes from `kde-buildstream.bst:qt/` (6.12.0). The 29 local
+  `elements/kde/qt6/qt6-*.bst` modules are gone. The junction now overrides
+  the nested `freedesktop-sdk.bst` with Tromso's, so upstream's kernel and
+  systemd patch queue does not apply.
+- `patches/kde-buildstream` carries the Tromso fixes. The Qt modules install
+  into `/usr/lib`, which the KDE graph and the ldconfig setup expect. The
+  queue turns on the font, Vulkan and xcb features explicitly, and it breaks
+  the qtpaths6, qmake6 and qtdiag6 hardlinks. Each patch gives its removal
+  condition.
+- Three elements stay local. `qt6-qtspeech.bst` needs
+  `freedesktop-sdk-extra.bst:components/speech-dispatcher.bst`, which arrives
+  in step 8. `qt6-pyside6.bst` and `qt6-shiboken6.bst` have no upstream
+  element, so they stay local and move to 6.12.0. PySide 6.12 carries
+  PYSIDE-3286 (clang 22 support), so the two local patches for clang are gone.
+- The kconfig Qt 6.10 compatibility patch is gone. kconfig calls
+  `QQmlPropertyMap::create()`, which needs Qt 6.11 or later.
+- The full build, the boot proof and the Plasma session test are the proof.
+  This step was not built in the contributor environment, which has no
+  BuildStream container.
+
 A local hazard, found in step 1: `pytest` writes `__pycache__` into
 `files/kde-linux-system/generate-initramfs`. That directory is a `local`
 source. Thus, 11 cache keys change in a local checkout after a test run. CI
@@ -421,9 +443,9 @@ does not have this problem. Remove the directory before a local build.
 
 Order rules:
 
-- `plasma/kwin` and `plasma/plasma-workspace` on `master` set
-  `QT_MIN_VERSION` to 6.11.0. Tromsø has Qt 6.10.3. `frameworks/kio` needs
-  only 6.10.0. Thus, step 2 can update Frameworks, but not Plasma.
+- Before step 11, `plasma/kwin` and `plasma/plasma-workspace` on `master`
+  set `QT_MIN_VERSION` to 6.11.0, and Tromso had Qt 6.10.3. Step 11 moved Qt
+  to 6.12. Thus, Plasma can move with the Frameworks in step 12.
 
 - Steps 3 and 4 probably each cause a full rebuild. Do not combine them with other
   changes.

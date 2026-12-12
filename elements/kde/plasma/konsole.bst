@@ -4,9 +4,9 @@ description: konsole
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - kde/frameworks/extra-cmake-modules.bst
-- kde/qt6/qt6-qtbase.bst
-- kde/qt6/qt6-qtmultimedia.bst
-- kde/qt6/qt6-qtspeech.bst
+- kde-buildstream.bst:qt/qtbase.bst
+- kde-buildstream.bst:qt/qtmultimedia.bst
+- kde-buildstream.bst:qt/qtspeech.bst
 - kde/frameworks/kdoctools.bst
 - kde/frameworks/kbookmarks.bst
 - kde/frameworks/kconfig.bst

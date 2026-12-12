@@ -92,9 +92,9 @@ jobs:
       extra_core_targets: >-
         gnome-build-meta.bst:sdk/webkitgtk-6.0.bst
         kde/frameworks/kio.bst
-        kde/qt6/qt6-qtdeclarative.bst
-        kde/qt6/qt6-qtquick3d.bst
-        kde/qt6/qt6-qttools.bst
+        kde-buildstream.bst:qt/qtdeclarative.bst
+        kde-buildstream.bst:qt/qtquick3d.bst
+        kde-buildstream.bst:qt/qttools.bst
         freedesktop-sdk.bst:components/llvm.bst
         freedesktop-sdk.bst:components/rust.bst
         freedesktop-sdk.bst:components/doxygen.bst
@@ -319,9 +319,9 @@ jobs:
       extra_core_targets: >-
         gnome-build-meta.bst:sdk/webkitgtk-6.0.bst
         kde/frameworks/kio.bst
-        kde/qt6/qt6-qtdeclarative.bst
-        kde/qt6/qt6-qtquick3d.bst
-        kde/qt6/qt6-qttools.bst
+        kde-buildstream.bst:qt/qtdeclarative.bst
+        kde-buildstream.bst:qt/qtquick3d.bst
+        kde-buildstream.bst:qt/qttools.bst
         freedesktop-sdk.bst:components/llvm.bst
         freedesktop-sdk.bst:components/rust.bst
         freedesktop-sdk.bst:components/doxygen.bst
