@@ -9,7 +9,7 @@ build-depends:
 - freedesktop-sdk.bst:components/mesa-headers.bst
 - freedesktop-sdk.bst:components/poppler.bst
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
-- kde/qt6/qt6-qtbase.bst
+- kde-buildstream.bst:qt/qtbase.bst
 
 variables:
   cmake-local: >-
@@ -34,7 +34,7 @@ config:
       rm -rf "%{install-root}%{includedir}/poppler/glib"
 
 depends:
-- kde/qt6/qt6-qtbase.bst
+- kde-buildstream.bst:qt/qtbase.bst
 - freedesktop-sdk.bst:components/poppler.bst
 
 sources:

@@ -4,7 +4,7 @@ description: dolphin - KDE file manager
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - kde/frameworks/extra-cmake-modules.bst
-- kde/qt6/qt6-qtbase.bst
+- kde-buildstream.bst:qt/qtbase.bst
 - kde/frameworks/kdoctools.bst
 - freedesktop-sdk.bst:components/docbook-xml.bst
 - freedesktop-sdk.bst:components/docbook-xsl.bst
@@ -45,8 +45,8 @@ build-depends:
 - kde/frameworks/kitemviews.bst
 - kde/frameworks/kitemmodels.bst
 - kde/frameworks/sonnet.bst
-- kde/qt6/qt6-qtspeech.bst
-- kde/qt6/qt6-qtmultimedia.bst
+- kde-buildstream.bst:qt/qtspeech.bst
+- kde-buildstream.bst:qt/qtmultimedia.bst
 - kde/frameworks/kpackage.bst
 
 variables:

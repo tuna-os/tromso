@@ -4,7 +4,7 @@ description: breeze
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - kde/frameworks/extra-cmake-modules.bst
-- kde/qt6/qt6-qtbase.bst
+- kde-buildstream.bst:qt/qtbase.bst
 - kde/frameworks/kirigami.bst
 - freedesktop-sdk.bst:components/mesa-headers.bst
 - kde/frameworks/kcoreaddons.bst
@@ -26,8 +26,8 @@ build-depends:
 - kde/plasma/kwayland.bst
 - kde/frameworks/kwidgetsaddons.bst
 - kde/plasma/kdecoration.bst
-- kde/qt6/qt6-qt5compat.bst
-- kde/qt6/qt6-qtsvg.bst
+- kde-buildstream.bst:qt/qt5compat.bst
+- kde-buildstream.bst:qt/qtsvg.bst
 - kde/frameworks/frameworkintegration.bst
 variables:
   cmake-local: >-

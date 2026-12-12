@@ -5,9 +5,9 @@ build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - freedesktop-sdk.bst:components/libinput.bst
 - kde/frameworks/extra-cmake-modules.bst
-- kde/qt6/qt6-qtbase.bst
-- kde/qt6/qt6-qtsvg.bst
-- kde/qt6/qt6-qt5compat.bst
+- kde-buildstream.bst:qt/qtbase.bst
+- kde-buildstream.bst:qt/qtsvg.bst
+- kde-buildstream.bst:qt/qt5compat.bst
 - freedesktop-sdk.bst:components/wayland-protocols.bst
 - kde/frameworks/kdoctools.bst
 - freedesktop-sdk.bst:components/libpulse.bst
@@ -31,8 +31,8 @@ build-depends:
 - kde/frameworks/kitemmodels.bst
 - kde/frameworks/kded.bst
 - kde/frameworks/baloo.bst
-- kde/qt6/qt6-qtdeclarative.bst
-- kde/qt6/qt6-qtwayland.bst
+- kde-buildstream.bst:qt/qtdeclarative.bst
+- kde-buildstream.bst:qt/qtwayland.bst
 - kde/frameworks/kauth.bst
 - kde/frameworks/kcrash.bst
 - kde/frameworks/kconfig.bst

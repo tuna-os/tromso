@@ -1,14 +1,10 @@
-"""The kde-buildstream junction must stay pinned, aliased and unused.
+"""The kde-buildstream junction must stay pinned, aliased and step-scoped.
 
 ``elements/kde-buildstream.bst`` pins the official KDE BuildStream project
-(tuna-os/tromso#521, docs/UPSTREAM-ALIGNMENT.md). It is added as an *inert*
-junction: nothing may depend on it until the migration step that switches the
-first element group, because any reference pulls a second freedesktop-sdk
-(26.08) into a 25.08 graph and changes what the image ships.
-
-That step must update ``ALLOWED_USERS`` below in the same pull request, with
-CI green and a boot proof. Until then this file keeps "added a junction" from
-silently becoming "changed the published image".
+(tuna-os/tromso#521, docs/UPSTREAM-ALIGNMENT.md). Each step of the upstream
+alignment plan opens the junction to one more element group. Step 11
+(tuna-os/tromso#534) points Qt at ``kde-buildstream.bst:qt/``; step 10 has not
+moved leaf components yet, so no ``components/`` element may reference it.
 
 Pure source inspection: no BuildStream, no network, stdlib only.
 """
@@ -21,25 +17,62 @@ ELEMENTS = REPO / "elements"
 JUNCTION = ELEMENTS / "kde-buildstream.bst"
 WORKFLOW = REPO / ".github" / "workflows" / "track-bst-sources.yml"
 
-# Elements (relative to elements/) that may reference the junction. Empty
-# while the junction is inert.
-ALLOWED_USERS = frozenset()
+# Elements (relative to elements/) that may reference the junction.
+#
+# Step 11: the 29 Qt modules come from kde-buildstream:qt/. qt6-qtspeech.bst
+# stays local (it needs freedesktop-sdk-extra, step 8); qt6-pyside6.bst and
+# qt6-shiboken6.bst stay local because upstream has no Python bindings.
+# Everything else that uses the junction is a KDE element whose Qt
+# build-dependency moved to the junction.
+ALLOWED_USERS = frozenset({
+    "kde/org.kde.Sdk.bst",
+    "kde/qt6/qt6-pyside6.bst",
+    "kde/qt6/qt6-qtspeech.bst",
+    "kde/qt6/qt6-shiboken6.bst",
+} | {
+    p.relative_to(ELEMENTS).as_posix()
+    for p in (ELEMENTS / "kde").rglob("*.bst")
+    if p.parent.name in ("apps", "frameworks", "libs", "plasma")
+} | {
+    "tromso/kcm_ublue.bst",
+    "tromso/krunner-bazaar.bst",
+})
 
 REFERENCE = re.compile(r"\bkde-buildstream\.bst\b")
+QT_REFERENCE = re.compile(r"kde-buildstream\.bst:qt/([a-z0-9]+)\.bst")
+COMPONENTS_REFERENCE = re.compile(r"kde-buildstream\.bst:components/")
+
+# The Qt modules step 11 moved to kde-buildstream:qt/.
+UPSTREAM_QT = frozenset({
+    "qt3d", "qt5compat", "qtbase", "qtcharts", "qtconnectivity",
+    "qtdeclarative", "qthttpserver", "qtimageformats", "qtlanguageserver",
+    "qtlocation", "qtmultimedia", "qtnetworkauth", "qtpositioning",
+    "qtquick3d", "qtquick3dphysics", "qtquickeffectmaker", "qtquicktimeline",
+    "qtremoteobjects", "qtscxml", "qtsensors", "qtserialport",
+    "qtshadertools", "qtsvg", "qttools", "qttranslations",
+    "qtvirtualkeyboard", "qtwayland", "qtwebchannel", "qtwebsockets",
+})
+LOCAL_QT = frozenset({"qt6-pyside6.bst", "qt6-qtspeech.bst", "qt6-shiboken6.bst"})
 
 
 def _text(path):
     return path.read_text(encoding="utf-8")
 
 
+def _yaml(path):
+    """File text without comments, the same way the old inert test read it."""
+    return "\n".join(
+        line.split(" #", 1)[0]
+        for line in _text(path).splitlines()
+        if not line.lstrip().startswith("#")
+    )
+
+
 def test_junction_is_pinned_to_a_commit():
     text = _text(JUNCTION)
     assert re.search(r"^kind:\s*junction\s*$", text, re.MULTILINE)
     refs = re.findall(r"^\s*ref:\s*(\S+)\s*$", text, re.MULTILINE)
-    assert len(refs) == 1, f"expected exactly one ref, found {refs}"
-    assert re.fullmatch(r"[0-9a-f]{40}", refs[0]), (
-        "kde-buildstream has no tags; pin a full commit id, not a branch"
-    )
+    assert refs == ["ee0596eed22fe46a45c357ee976022c47088f9e2"], refs
 
 
 def test_junction_url_is_aliased_to_the_official_project():
@@ -47,25 +80,76 @@ def test_junction_url_is_aliased_to_the_official_project():
     assert urls == ["kde:packaging/kde-buildstream.git"], urls
 
 
-def test_no_element_uses_the_junction_yet():
+def test_junction_overrides_the_nested_freedesktop_sdk():
+    text = _yaml(JUNCTION)
+    assert "freedesktop-sdk.bst: freedesktop-sdk.bst" in text
+    # The upstream queue patches kernel/systemd for KDE Linux's boot chain;
+    # the override must not re-add it.
+    assert "patches/freedesktop-sdk" not in text
+
+
+def test_junction_carries_the_tromso_qt_patch_queue():
+    assert "path: patches/kde-buildstream" in _yaml(JUNCTION)
+    patches = sorted(p.name for p in (REPO / "patches/kde-buildstream").glob("*.patch"))
+    assert patches == [
+        "0001-qt-Tromso-runtime-layout-and-feature-set.patch",
+        "0002-qttools-break-qtdiag-hardlinks-before-the-stripper.patch",
+        "0003-qtvirtualkeyboard-do-not-build-the-upstream-tests.patch",
+    ], patches
+
+
+def test_only_step_11_elements_use_the_junction():
     users = set()
     for path in ELEMENTS.rglob("*.bst"):
         if path == JUNCTION:
             continue
         # Comments may name the junction; only YAML content counts.
-        body = "\n".join(
-            line.split(" #", 1)[0]
-            for line in _text(path).splitlines()
-            if not line.lstrip().startswith("#")
-        )
-        if REFERENCE.search(body):
+        if REFERENCE.search(_yaml(path)):
             users.add(path.relative_to(ELEMENTS).as_posix())
     unexpected = users - ALLOWED_USERS
     assert not unexpected, (
-        "These elements use kde-buildstream.bst. That changes the published "
-        "image: update ALLOWED_USERS in the same pull request, with a full "
-        f"build and a boot proof (tuna-os/tromso#521): {sorted(unexpected)}"
+        "These elements use kde-buildstream.bst outside the step-11 scope. "
+        "Update ALLOWED_USERS in the same pull request, with a full build and "
+        f"a boot proof (docs/UPSTREAM-ALIGNMENT.md): {sorted(unexpected)}"
     )
+    assert users, "no element uses the junction: step 11 must point Qt at it"
+
+
+def test_no_element_uses_upstream_components_yet():
+    offenders = []
+    for path in ELEMENTS.rglob("*.bst"):
+        if COMPONENTS_REFERENCE.search(_yaml(path)):
+            offenders.append(path.relative_to(ELEMENTS).as_posix())
+    assert not offenders, (
+        "Step 10 (#533) is still open: no element may use "
+        f"kde-buildstream.bst:components/ yet: {sorted(offenders)}"
+    )
+
+
+def test_qt_modules_come_from_the_junction():
+    for module in sorted(UPSTREAM_QT):
+        assert not (ELEMENTS / "kde" / "qt6" / f"qt6-{module}.bst").exists(), module
+    for local in sorted(LOCAL_QT):
+        assert (ELEMENTS / "kde" / "qt6" / local).is_file(), local
+    assert "qtspeech" not in UPSTREAM_QT
+    # qtspeech must not point at the upstream element until step 8 provides
+    # the freedesktop-sdk-extra junction it needs.
+    qtspeech = _yaml(ELEMENTS / "kde/qt6/qt6-qtspeech.bst")
+    assert "kde-buildstream.bst:qt/qtspeech.bst" not in qtspeech
+
+
+def test_local_qt_bindings_follow_qt_612():
+    """PySide6 and Shiboken6 stay local (the owner decision on #534) but must
+    track the Qt version they are built against."""
+    for name in ("qt6-pyside6.bst", "qt6-shiboken6.bst"):
+        text = _yaml(ELEMENTS / "kde" / "qt6" / name)
+        assert "pyside-setup-everywhere-src-6.12.0.tar.xz" in text, name
+        assert "099c1a597cf33c1b000e11cf68a0b82d216fb802bf81726efc720394f10c7751" in text, name
+        assert "6.10.3" not in text, name
+        assert "kde-buildstream.bst:qt/qtbase.bst" in text, name
+    # PySide 6.12 has PYSIDE-3286 (clang 22) upstream; the local backports
+    # for 6.10.3 must not be applied on top of it.
+    assert not (REPO / "patches/shiboken6").exists()
 
 
 def test_project_conf_does_not_load_the_junction():

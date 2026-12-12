@@ -1,38 +1,35 @@
 """Qt must find the image's fonts (tuna-os/tromso#600).
 
-qt6-qtbase had no fontconfig in its sandbox, so Qt's configure turned the
-feature off without an error. Qt then read fonts only from QT_QPA_FONTDIR
-(/usr/lib/fonts), which does not exist, and SDDM drew every glyph as an
-empty box. Turning the features on explicitly makes configure fail if a
-dependency goes missing again. build-final.yml asks Qt in the exported
-image for its font families.
+The upstream qt/qtbase.bst (kde-buildstream) had fontconfig, freetype and
+harfbuzz in its dependencies but did not force the features. Tromso's
+patches/kde-buildstream/0001-qt-Tromso-runtime-layout-and-feature-set.patch
+turns QT_FEATURE_fontconfig, QT_FEATURE_system_freetype and
+QT_FEATURE_system_harfbuzz on explicitly, so Qt's configure fails instead of
+silently disabling them. Without the feature, Qt read fonts only from
+QT_QPA_FONTDIR (/usr/lib/fonts), which does not exist, and SDDM drew every
+glyph as an empty box. build-final.yml asks Qt in the exported image for its
+font families.
 
 Pure source inspection: stdlib only.
 """
 
-import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-QTBASE = (REPO / "elements/kde/qt6/qt6-qtbase.bst").read_text()
+PATCH_DIR = REPO / "patches/kde-buildstream"
+QTBASE_PATCH = PATCH_DIR / "0001-qt-Tromso-runtime-layout-and-feature-set.patch"
+JUNCTION = (REPO / "elements/kde-buildstream.bst").read_text()
 BUILD_FINAL = (REPO / ".github/workflows/build-final.yml").read_text()
 CHECK = REPO / "scripts/check-image-qt-fonts.sh"
 
 
-def _depends(text):
-    block = re.search(r"^depends:\n((?:- .*\n|#.*\n)+)", text, re.MULTILINE)[1]
-    return re.findall(r"^- (\S+)", block, re.MULTILINE)
-
-
-def test_qtbase_depends_on_the_font_stack():
-    deps = _depends(QTBASE)
+def test_junction_carries_the_font_feature_patch():
+    assert "path: patches/kde-buildstream" in JUNCTION
+    patch = QTBASE_PATCH.read_text()
     for component in ("fontconfig", "freetype", "harfbuzz"):
-        assert f"freedesktop-sdk.bst:components/{component}.bst" in deps, component
-
-
-def test_qtbase_requires_fontconfig_at_configure_time():
-    for feature in ("fontconfig", "system_freetype", "system_harfbuzz"):
-        assert f"-DQT_FEATURE_{feature}=ON" in QTBASE, feature
+        assert f"QT_FEATURE_system_{component}=ON" in patch or (
+            component == "fontconfig" and "QT_FEATURE_fontconfig=ON" in patch
+        ), component
 
 
 def test_build_final_asks_qt_for_fonts():

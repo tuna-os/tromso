@@ -137,7 +137,7 @@ just log
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - kde/frameworks/extra-cmake-modules.bst
-- kde/qt6/qt6-qtbase.bst   # needed at configure time for Qt6 CMake detection
+- kde-buildstream.bst:qt/qtbase.bst   # needed at configure time for Qt6 CMake detection
 ```
 
 Use `cmake-local` (NOT `cmake-options`) for cmake flags:
