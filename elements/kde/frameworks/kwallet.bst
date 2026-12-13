@@ -31,4 +31,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kwallet.git
   track: master
-  ref: v6.33.0-rc1-7-gef5239048b3ffba1637f0cfa979361ee384abd6e
+  ref: v6.33.0-rc1-8-g1b514a4d0e6dc7a88e86256c9b4b035cd0e56cea
