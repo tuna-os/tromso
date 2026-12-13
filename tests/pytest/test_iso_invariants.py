@@ -87,6 +87,19 @@ def test_gitignore_does_not_swallow_target_containerfile():
         )
 
 
+def test_live_hostname_written_at_build_time():
+    """The live kernel hostname must come from /etc/hostname in the image.
+
+    systemd PID 1 reads /etc/hostname before systemd-tmpfiles-setup runs, so a
+    tmpfiles `f /etc/hostname` rule leaves the kernel hostname at localhost and
+    the branding verifier fails (tromso#667, boot gate red after #661).
+    """
+    assert 'echo "${SIBLING_LIVE_HOSTNAME}" > /etc/hostname' in CONFIGURE_LIVE
+    assert "live-hostname.conf" not in CONFIGURE_LIVE, (
+        "the live hostname must be written at build time, not by tmpfiles"
+    )
+
+
 def test_no_quiet_karg_in_elements():
     """CI serial-log assertions depend on boot messages; a kargs.d drop-in
     adding 'quiet' would blind every boot gate."""

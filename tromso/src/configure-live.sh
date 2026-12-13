@@ -309,6 +309,9 @@ runroot = "/run/containers/storage"
 graphroot = "/var/lib/containers/storage"
 STOREOF
 
-# ── Live network defaults ─────────────────────────────────────────────────────
-mkdir -p /usr/lib/tmpfiles.d
-echo "f /etc/hostname 0644 - - - ${SIBLING_LIVE_HOSTNAME}" > /usr/lib/tmpfiles.d/live-hostname.conf
+# ── Live hostname ─────────────────────────────────────────────────────────────
+# Write /etc/hostname into the image itself, not through tmpfiles: systemd PID 1
+# reads it early in boot, before systemd-tmpfiles-setup runs, so a tmpfiles `f`
+# rule leaves the kernel hostname at localhost and verify-sibling-branding fails
+# (tromso#667). The verifier reads /proc/sys/kernel/hostname.
+echo "${SIBLING_LIVE_HOSTNAME}" > /etc/hostname
