@@ -17,4 +17,4 @@ sources:
 - kind: git_repo
   url: kde:libraries/plasma-wayland-protocols.git
   track: master
-  ref: v1.23.0-3-gcd65734cccdf2c60b2e446b0e6416400e697755d
+  ref: v1.23.0-4-g81f22d75443d225e50d797f3888e2a6a3c308331
