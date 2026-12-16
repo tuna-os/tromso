@@ -28,7 +28,7 @@ CACHE_DIR="${2:-${HOME}/.cache/buildstream}"
 
 # The fetch is by commit, so git checks the content. Keep this commit equal
 # to the multirunner-build.yml pin or newer.
-BST_CI_COMMIT=20c4aec985acc0452becb63c916236064b7e378d
+BST_CI_COMMIT=259a0db34ce2eb83c7dc692ed27a0d0a5cdc3665
 if [ -z "${CAS_TRANSPORT:-}" ]; then
     BST_CI="${HOME}/.cache/bst-ci/restore-${BST_CI_COMMIT}"
     CAS_TRANSPORT="${BST_CI}/scripts/cas_transport.py"
