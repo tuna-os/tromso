@@ -27,4 +27,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/purpose.git
   track: master
-  ref: v6.33.0-rc1-7-gff0aa872fde3fb04d53782f6f1f9b0b633c21fb8
+  ref: v6.33.0-rc1-11-gdf73df717c34fbb3a82523c4ce88346b22e07478

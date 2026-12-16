@@ -17,4 +17,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/attica.git
   track: master
-  ref: v6.33.0-rc1-1-gc9d51a8c8841560b20a79543e93e4e9c4e56ff3f
+  ref: v6.33.0-rc1-2-gadeaf0c73ff93ffa2331b2cc72180e0e7bba0f37
