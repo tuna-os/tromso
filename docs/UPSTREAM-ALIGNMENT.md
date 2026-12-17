@@ -286,8 +286,8 @@ Dakota data is from the `testing` branch at `91e2a21` (2026-11-25). Dakota had
 | Secure Boot signing | Option `secure_boot_signing`. `dakota:elements/bluefin/signed-modules.bst` signs the kernel, modules, systemd-boot and fwupd. | Copies of the gnome-build-meta elements, for example `elements/kde-linux-system/signed-boot.bst`. The work is in [tuna-os/tromso#516](https://github.com/tuna-os/tromso/issues/516). | BEHIND |
 | Signing key safety | Signing runs in a separate job with no push to the cache | Not examined | Unknown |
 | kexec | `dakota:elements/bluefin/kexec-disable.bst` sets `kernel.kexec_load_disabled = 1` | `elements/tromso/kexec-disable.bst`, same sysctl (#532) | ALIGNED, unproven until a boot test |
-| Kernel lockdown | `dakota:elements/bluefin/lockdown-kargs.bst` adds `lockdown=integrity` for signed images | Not present | BEHIND |
-| Boot layer checks | `dakota:include/boot-layer.yml` makes sure that there is one kernel and that depmod ran | Not present | BEHIND |
+| Kernel lockdown | `dakota:elements/bluefin/lockdown-kargs.bst` adds `lockdown=integrity` for signed images | Deliberately not taken: signing runs after BuildStream (#516, `docs/secure-boot.md`) and kernel modules are unsigned, so `lockdown=integrity` would refuse every module (#532) | DIVERGES BY DESIGN |
+| Boot layer checks | `dakota:include/boot-layer.yml` makes sure that there is one kernel and that depmod ran | Deferred to Step 6 (#529), where the gnome-build-meta boot layer arrives (#532) | DEFERRED |
 
 ### 3.3 Updates, image layout, CI and cache
 
