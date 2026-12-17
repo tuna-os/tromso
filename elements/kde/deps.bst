@@ -118,8 +118,8 @@ depends:
 - kde-linux-deps/iio-sensor-proxy.bst
 - kde-linux-deps/nvme-cli.bst
 - kde-linux-deps/uinput.bst
-- kde-linux-deps/switcheroo-control.bst
-- kde-linux-deps/efibootmgr.bst
+- kde-buildstream.bst:components/switcheroo-control.bst
+- kde-buildstream.bst:components/efibootmgr.bst
 - freedesktop-sdk.bst:components/kmod.bst
 - freedesktop-sdk.bst:components/tpm2-tss.bst
 - freedesktop-sdk.bst:components/sbsigntools-maybe.bst
@@ -127,7 +127,7 @@ depends:
 - freedesktop-sdk.bst:components/libva.bst
 - kde-linux-deps/powertop.bst
 - kde-linux-deps/solaar.bst
-- kde-linux-deps/ydotool.bst
+- kde-buildstream.bst:components/ydotool.bst
 - kde-linux-deps/libratbag.bst
 - kde-linux-deps/steam-devices.bst
 - kde-linux-deps/pam-u2f.bst
@@ -177,7 +177,7 @@ depends:
 
 # Network utilities
 - kde-linux-deps/dnsmasq.bst
-- kde-linux-deps/iw.bst
+- kde-buildstream.bst:components/iw.bst
 - kde-linux-deps/nss-mdns.bst
 
 # Bluetooth (BlueDevil, KDE Plasma)
@@ -228,21 +228,21 @@ depends:
 
 # Power management (x86 Intel thermal daemon, tuned PPD proxy)
 - kde-linux-deps/upower.bst
-- kde-linux-deps/thermald.bst
+- kde-buildstream.bst:components/thermald.bst
 - kde-linux-deps/tuned-ppd.bst
 
 # CLI tools (KDE Linux parity)
-- kde-linux-deps/lsof.bst
-- kde-linux-deps/tree.bst
+- kde-buildstream.bst:components/lsof.bst
+- kde-buildstream.bst:components/tree.bst
 - kde-linux-deps/alsa-utils.bst
-- kde-linux-deps/inotify-tools.bst
+- kde-buildstream.bst:components/inotify-tools.bst
 - kde-linux-deps/espeak-ng.bst
-- kde-linux-deps/drm-info.bst
+- kde-buildstream.bst:components/drm-info.bst
 - kde-linux-deps/fastfetch.bst
-- kde-linux-deps/lshw.bst
-- kde-linux-deps/wireguard-tools.bst
-- kde-linux-deps/udftools.bst
-- kde-linux-deps/cpupower.bst
+- kde-buildstream.bst:components/lshw.bst
+- kde-buildstream.bst:components/wireguard-tools.bst
+- kde-buildstream.bst:components/udftools.bst
+- kde-buildstream.bst:components/cpupower.bst
 
 # VM guest integration
 - kde-linux-deps/qemu-guest-agent.bst
@@ -252,15 +252,15 @@ depends:
 
 # Archive format support (Ark)
 # arj disabled: needs 9 Arch security patches + custom build system, low priority
-- kde-linux-deps/lzop.bst
-- kde-linux-deps/lrzip.bst
-- kde-linux-deps/unrar.bst
+- kde-buildstream.bst:components/lzop.bst
+- kde-buildstream.bst:components/lrzip.bst
+- kde-buildstream.bst:components/unrar.bst
 
 # Document conversion
-- kde-linux-deps/catdoc.bst
+- kde-buildstream.bst:components/catdoc.bst
 
 # Backup tools
-- kde-linux-deps/bup.bst
+- kde-buildstream.bst:components/bup.bst
 
 # Encrypted filesystems
 - kde-linux-deps/encfs.bst
@@ -269,8 +269,8 @@ depends:
 
 # Filesystem tools
 - freedesktop-sdk.bst:components/exfat-progs.bst
-- kde-linux-deps/fatresize.bst
-- kde-linux-deps/quota-tools.bst
+- kde-buildstream.bst:components/fatresize.bst
+- kde-buildstream.bst:components/quota-tools.bst
 
 # Android tools (ADB/fastboot)
 - kde-linux-deps/android-tools.bst

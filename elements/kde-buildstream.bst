@@ -1,8 +1,8 @@
 # The official KDE BuildStream project (invent.kde.org/packaging/kde-buildstream).
 # KDE Linux builds its `testing-buildstream` edition from it.
 #
-# INERT ON PURPOSE: no element in this repository depends on this junction,
-# so it does not change any cache key or the published image. It pins the
+# Only the leaf components listed in ALLOWED_USERS' elements (step 10 group 1,
+# tuna-os/tromso#533) are used from it. It pins the
 # upstream state that docs/UPSTREAM-ALIGNMENT.md compares against, and it is
 # the "parallel junction" for trial builds that ADR 0003 asks for.
 #
@@ -19,10 +19,9 @@
 # element that uses it must change that test in the same pull request
 # (tuna-os/tromso#521, steps 10 to 12).
 #
-# The nested freedesktop-sdk.bst junction (release/26.08) is NOT overridden
-# yet. Tromsø is on 25.08, and the upstream elements need 26.08. The override
-# `freedesktop-sdk.bst: freedesktop-sdk.bst` lands with the first real use,
-# after the base update (step 4).
+# The nested freedesktop-sdk.bst junction is overridden with Tromsø's own
+# (below), so the image has one base. Elements from components/ are built
+# against Tromsø's freedesktop-sdk, not the 26.08 one upstream pins.
 #
 # The upstream has no tags, so the ref is a plain commit id. Update it by
 # hand; .github/workflows/track-bst-sources.yml does not track this file.
@@ -41,3 +40,4 @@ config:
 overrides:
   plugins/buildstream-plugins.bst: plugins/buildstream-plugins.bst
   plugins/buildstream-plugins-community.bst: plugins/buildstream-plugins-community.bst
+  freedesktop-sdk.bst: freedesktop-sdk.bst
