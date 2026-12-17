@@ -17,4 +17,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/threadweaver.git
   track: master
-  ref: v6.33.0-rc1-1-g7a9d5ba6e5d9ce33da1e5afefcd99f602bef6638
+  ref: v6.33.0-rc1-2-g6f726ca0d832ee5052305b237ee86bd3fedf64e3
