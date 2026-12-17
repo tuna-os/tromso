@@ -42,19 +42,14 @@ CATCH_ALL_ALIASES = frozenset({"tar_https"})
 GITHUB_TARBALL_GRANDFATHERED = frozenset(
     {
         "elements/kde-linux-deps/ayatana-ido.bst",
-        "elements/kde-linux-deps/cups-browsed.bst",
         "elements/kde-linux-deps/fuse2.bst",
         "elements/kde-linux-deps/imath.bst",
-        "elements/kde-linux-deps/jxrlib.bst",
-        "elements/kde-linux-deps/leptonica.bst",
         "elements/kde-linux-deps/libappimage.bst",
         "elements/kde-linux-deps/libappindicator-gtk3.bst",
         "elements/kde-linux-deps/libayatana-indicator.bst",
         "elements/kde-linux-deps/noto-fonts-emoji.bst",
-        "elements/kde-linux-deps/openexr.bst",
         "elements/kde-linux-deps/squashfuse.bst",
         "elements/kde-linux-deps/tesseract-data-eng.bst",
-        "elements/kde-linux-deps/tesseract.bst",
         "elements/kde-linux-deps/xdg-utils-cxx.bst",
     }
 )
