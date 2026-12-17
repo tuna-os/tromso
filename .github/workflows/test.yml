@@ -118,7 +118,7 @@ jobs:
             case "$f" in
               *.md|LICENSE*|docs/*|runbooks/*|tests/*|scripts/*|tromso/*|.github/*) ;;
               Justfile|iso.justfile|just/*|renovate.json|ruff.toml|codecov.yml) ;;
-              .yamllint.yml|.editorconfig|.gitignore|.ste-budget) ;;
+              .yamllint.yml|.editorconfig|.gitignore) ;;
               *) graph=true ;;
             esac
             case "$f" in tromso/*|Justfile|iso.justfile|scripts/lib-install-qemu.sh|scripts/fisherman-install.sh) e2e_shared=true ;; esac
