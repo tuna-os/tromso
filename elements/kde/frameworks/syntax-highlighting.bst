@@ -18,4 +18,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/syntax-highlighting.git
   track: master
-  ref: v6.33.0-rc1-21-g23c7146168f6e207427c68fda293e341734c55aa
+  ref: v6.33.0-rc1-26-g6a2f3400df5dc56441dc035aca7d90ddc61459c4

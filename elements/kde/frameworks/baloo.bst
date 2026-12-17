@@ -50,4 +50,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/baloo.git
   track: master
-  ref: v6.33.0-rc1-5-ga9449ad6437d289ed3bb1cee7f9ca072d05eafde
+  ref: v6.33.0-rc1-19-ga542a719460c5fe0294ffad052f446eeadedb0e3

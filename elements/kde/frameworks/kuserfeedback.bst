@@ -20,4 +20,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kuserfeedback.git
   track: master
-  ref: v6.33.0-rc1-4-g7d4fab3ac0e4fb1a8560047804660b79c4b5c02d
+  ref: v6.33.0-rc1-11-g3e61bd282f1d8f01482ff9f8e08a21180415a332
