@@ -45,4 +45,4 @@ sources:
 - kind: git_repo
   url: github:LizardByte/Sunshine.git
   track: v[0-9]*
-  ref: v2026.1213.143913-0-g070831821d7a96145ccaf2a9874c783e900b085b
+  ref: v2026.1216.54335-0-g62e42f6f6ba3c4c25d4f5e0f6f402f6bec11f67c
