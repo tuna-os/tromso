@@ -87,17 +87,56 @@ def test_gitignore_does_not_swallow_target_containerfile():
         )
 
 
-def test_live_hostname_written_at_build_time():
-    """The live kernel hostname must come from /etc/hostname in the image.
+def test_live_hostname_written_at_build_time(tmp_path):
+    """The live kernel hostname must come from /etc/hostname copied into the image.
 
     systemd PID 1 reads /etc/hostname before systemd-tmpfiles-setup runs, so a
     tmpfiles `f /etc/hostname` rule leaves the kernel hostname at localhost and
     the branding verifier fails (tromso#667, boot gate red after #661).
+
+    Writing /etc/hostname inside a Containerfile RUN step (such as
+    configure-live.sh) also fails in Podman/Buildah because RUN bind-mounts
+    /etc/hostname and discards writes on commit; the file must be staged into
+    the build context and committed with COPY.
     """
-    assert 'echo "${SIBLING_LIVE_HOSTNAME}" > /etc/hostname' in CONFIGURE_LIVE
-    assert "live-hostname.conf" not in CONFIGURE_LIVE, (
-        "the live hostname must be written at build time, not by tmpfiles"
+    import subprocess
+
+    stage = tmp_path / "rootfs"
+    subprocess.run(
+        ["bash", str(REPO / "scripts/stage-iso-branding.sh"), str(stage)],
+        check=True,
+        capture_output=True,
+        text=True,
     )
+    expected = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'set -a; . "{REPO / "files/branding/generated/branding.env"}"; printf "%s" "$SIBLING_LIVE_HOSTNAME"',
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    assert expected
+    hostname_file = stage / "etc/hostname"
+    assert hostname_file.is_file(), "stage-iso-branding.sh must stage etc/hostname"
+    assert hostname_file.read_text() == f"{expected}\n"
+
+    assert "scripts/stage-iso-branding.sh" in (REPO / "iso.justfile").read_text()
+    assert "COPY .iso-branding-rootfs/ /" in CONTAINERFILE
+    for line in CONTAINERFILE.splitlines():
+        code = line.split("#", 1)[0].strip()
+        if code.startswith("RUN "):
+            assert "/etc/hostname" not in code
+    for line in CONFIGURE_LIVE.splitlines():
+        code = line.split("#", 1)[0]
+        assert "/etc/hostname" not in code, (
+            "configure-live.sh runs in Containerfile RUN where Podman bind-mounts /etc/hostname"
+        )
+        assert "live-hostname.conf" not in code, (
+            "the live hostname must be staged for COPY, not created by tmpfiles"
+        )
 
 
 def test_no_quiet_karg_in_elements():

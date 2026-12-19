@@ -310,8 +310,7 @@ graphroot = "/var/lib/containers/storage"
 STOREOF
 
 # ── Live hostname ─────────────────────────────────────────────────────────────
-# Write /etc/hostname into the image itself, not through tmpfiles: systemd PID 1
-# reads it early in boot, before systemd-tmpfiles-setup runs, so a tmpfiles `f`
-# rule leaves the kernel hostname at localhost and verify-sibling-branding fails
-# (tromso#667). The verifier reads /proc/sys/kernel/hostname.
-echo "${SIBLING_LIVE_HOSTNAME}" > /etc/hostname
+# /etc/hostname is staged by scripts/stage-iso-branding.sh and copied into the
+# image by Containerfile COPY (not written here in RUN, where Podman
+# bind-mounts /etc/hostname and discards writes, and not via tmpfiles, which
+# runs after systemd PID 1 reads /etc/hostname; tromso#667).
