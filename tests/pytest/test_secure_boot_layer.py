@@ -5,7 +5,7 @@ build-final.yml adds it as one layer with the tunaOS installer-medium/
 secure-boot tooling, at a pinned commit, and then checks it with sbverify
 and no key. These tests keep that wiring honest:
 
-- only the publish condition (main or stable, push_image) reaches the key;
+- only a publish run on main reaches the key; a branch named `stable` does not;
 - the key is in the environment of exactly one step;
 - the layer goes on before the push, so cosign and promotion name the
   digest that has it;
@@ -24,7 +24,7 @@ WORKFLOWS = REPO / ".github" / "workflows"
 CALLEE = WORKFLOWS / "build-final.yml"
 INSTALLER = WORKFLOWS / "image-installer.yml"
 SECRETS = ("TUNAOS_SB_KEY", "TUNAOS_SB_CERT")
-PUBLISH = "(github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable') && inputs.push_image"
+PUBLISH = "github.ref == 'refs/heads/main' && inputs.push_image"
 SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -34,6 +34,15 @@ def _steps():
 
 def _index(steps, name):
     return next(i for i, step in enumerate(steps) if step.get("name") == name)
+
+
+def _runs(condition, ref, **inputs):
+    """Evaluate a step `if:` of build-final.yml for one ref and one set of inputs."""
+    expression = condition.strip().removeprefix("${{").removesuffix("}}")
+    expression = expression.replace("&&", " and ").replace("||", " or ")
+    expression = re.sub(r"!(?!=)", " not ", expression)
+    expression = re.sub(r"\b(github|inputs)\.(\w+)", r"\1['\2']", expression)
+    return bool(eval(expression, {"__builtins__": {}}, {"github": {"ref": ref}, "inputs": inputs}))
 
 
 def test_only_one_step_gets_the_key_and_only_on_the_publish_path():
@@ -65,6 +74,30 @@ def test_only_one_step_gets_the_key_and_only_on_the_publish_path():
             ), (path.name, uses)
             if uses:
                 assert path.name == "build-tromso-multirunner.yml"
+
+
+def test_a_branch_named_stable_gets_no_key_and_no_bare_channel_tag():
+    """`:stable` is a copy of a main digest (promote-stable.yml).
+
+    Nothing protects the branch name `stable`, so a build on it must not get
+    the Secure Boot key and must not push the tags of the channel owner.
+    """
+    steps = _steps()
+    signing = ("Checkout the Secure Boot tooling", "Add the Secure Boot layer", "Verify the Secure Boot layer")
+    publishing = ("Login to GHCR (podman)", "Push to GHCR", "Trivy image scan", "Upload Trivy scan results")
+    x86_64 = {"push_image": True, "architecture": "x86_64", "channel_ownership": True}
+    aarch64 = {"push_image": True, "architecture": "aarch64", "channel_ownership": False}
+
+    def ran(ref, inputs):
+        return {name for name in signing + publishing if _runs(steps[_index(steps, name)]["if"], ref, **inputs)}
+
+    assert ran("refs/heads/main", x86_64) == set(signing + publishing)
+    assert ran("refs/heads/stable", x86_64) == set()
+    assert ran("refs/heads/feature", x86_64) == set()
+    # Another architecture keeps its suffixed stable tags and never gets the key.
+    assert ran("refs/heads/stable", aarch64) == set(publishing)
+    assert ran("refs/heads/main", aarch64) == set(publishing)
+    assert ran("refs/heads/main", {**x86_64, "push_image": False}) == set()
 
 
 def test_the_layer_goes_on_after_the_export_and_before_the_push():

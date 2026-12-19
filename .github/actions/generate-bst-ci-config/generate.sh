@@ -30,6 +30,7 @@ CONF="$WORKSPACE_ROOT/buildstream-ci.conf"
 
 CACHE_ENDPOINT="https://cache.projectbluefin.io:11002"
 ANON_ENDPOINT="https://cache.freedesktop-sdk.io:11001"
+PUBLIC_ENDPOINTS="https://cache.projectbluefin.io:11001 https://gbm.gnome.org:11003 ${ANON_ENDPOINT}"
 
 ENABLE_REMOTE_EXECUTION="${ENABLE_REMOTE_EXECUTION:-false}"
 ENABLE_PUSH="${ENABLE_PUSH:-true}"
@@ -111,22 +112,26 @@ build:
   retry-failed: True
 EOF
 
-    # Anonymous reads of cache.freedesktop-sdk.io already come from
-    # project.conf; these entries add the mTLS endpoint that can also be
-    # written to, and repeat the anonymous one so ordering is explicit.
-    if [ "$have_creds" = "true" ]; then
-        for section in artifacts source-caches; do
-            echo "${section}:"
-            echo "  servers:"
+    # Read-only public caches, listed here and not only in project.conf:
+    # project.conf remotes reach this project's own elements, not junction
+    # elements (tuna-os/bst-ci#142; ohio's buildstream-ci.conf has the same
+    # list). Dakota's cache serves only elements whose keys match Dakota's.
+    # With credentials, the mTLS endpoint comes first and can be written to.
+    for section in artifacts source-caches; do
+        echo "${section}:"
+        echo "  servers:"
+        if [ "$have_creds" = "true" ]; then
             echo "  - url: ${CACHE_ENDPOINT}"
             echo "    push: ${push_flag}"
             connection_config
             client_auth
-            echo "  - url: ${ANON_ENDPOINT}"
+        fi
+        for url in ${PUBLIC_ENDPOINTS}; do
+            echo "  - url: ${url}"
             echo "    push: false"
             connection_config
         done
-    fi
+    done
 
     echo "cache:"
     echo "  cache-buildtrees: never"

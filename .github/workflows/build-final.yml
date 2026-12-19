@@ -63,8 +63,16 @@ on:
         description: 'JSON map of chunk cache keys from the multirunner plan'
         required: true
         type: string
+      element_keys:
+        description: 'The planning job element_keys output: name=key for each planned element'
+        type: string
+        default: ''
+      final_element_keys:
+        description: 'The planning job final_element_keys output: the planned elements only build_final builds'
+        type: string
+        default: ''
       push_image:
-        description: 'Push and scan the image (main and stable only)'
+        description: 'Push and scan the image (main; on stable only the suffixed tags of a non-owner architecture)'
         required: false
         default: true
         type: boolean
@@ -78,9 +86,9 @@ on:
         description: 'mTLS client key for the CASD cache and executor'
         required: false
       # Secure Boot signing (docs/secure-boot.md). Only the publish step that
-      # adds the Secure Boot layer reads them, on main and stable. The
-      # build_final job is in the `secure-boot-signing` environment on those
-      # branches, and an environment secret has priority over a value that
+      # adds the Secure Boot layer reads them, on main only. The
+      # build_final job is in the `secure-boot-signing` environment on that
+      # branch, and an environment secret has priority over a value that
       # the caller passes. So these two inputs carry the organisation secrets
       # only until the owner moves the key into the environment. After that
       # the caller passes nothing and the job reads the environment secrets.
@@ -115,13 +123,14 @@ jobs:
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 360
     # The Secure Boot key is a secret of this environment. Its branch policy
-    # admits main and stable only, so GitHub gives the key to no other ref.
+    # admits main only, so GitHub gives the key to no other ref. A branch
+    # named stable is not protected by any rule, so it gets no key.
     # The name is empty on every other ref: a branch dispatch still builds,
     # with no environment and, after the organisation secrets are gone, with
     # no key. Do not make the name a fixed string: GitHub then rejects this
     # job on a branch. tests/pytest/test_secure_boot_environment.py holds
     # this expression.
-    environment: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable') && 'secure-boot-signing' || '' }}
+    environment: ${{ github.ref == 'refs/heads/main' && 'secure-boot-signing' || '' }}
     permissions:
       contents: read
       packages: write
@@ -154,7 +163,46 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Pull the planned elements from the per-element cache first
+      # (tuna-os/bst-ci#187). The stage archives below are needed only when
+      # a build job's element is missing; on Ohio's run 49575214462 the pull
+      # took 2.5 min and the archive restore was skipped.
+      - name: Pull the element cache
+        id: element_cache
+        env:
+          ELEMENT_KEYS: ${{ inputs.element_keys }}
+          FINAL_KEYS: ${{ inputs.final_element_keys }}
+          CACHE_SUFFIX: ${{ inputs.cache_suffix }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ELEMENT_KEYS" ]; then echo "no element keys"; exit 0; fi
+          BST_CI_COMMIT=$(sed -n 's/^BST_CI_COMMIT=//p' scripts/cas-restore-stream.sh)
+          dir="${HOME}/.cache/bst-ci/restore-${BST_CI_COMMIT}"
+          if [ ! -f "$dir/scripts/element_cache.py" ]; then
+            rm -rf "$dir"
+            git init -q "$dir"
+            git -C "$dir" fetch -q --depth 1 https://github.com/tuna-os/bst-ci "$BST_CI_COMMIT"
+            git -C "$dir" checkout -q FETCH_HEAD
+          fi
+          mkdir -p ~/.cache/buildstream
+          tr ' ' '\n' <<<"$ELEMENT_KEYS" | sed '/^$/d' > "$RUNNER_TEMP/plan-keys.txt"
+          base=$(python3 "$dir/scripts/element_cache.py" ref "$GITHUB_REPOSITORY" "$IMAGE_NAME" "$CACHE_SUFFIX")
+          echo "script=$dir/scripts/element_cache.py" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          python3 "$dir/scripts/element_cache.py" pull ~/.cache/buildstream "$base" \
+            --plan-keys "$RUNNER_TEMP/plan-keys.txt" --missing "$RUNNER_TEMP/missing.txt"
+          # Elements only this job builds are never in the cache before it
+          # runs; they do not make the archives necessary.
+          tr ' ' '\n' <<<"$FINAL_KEYS" | sed -n 's/^[^=]*=//p' > "$RUNNER_TEMP/final-keys.txt"
+          grep -vxF -f "$RUNNER_TEMP/final-keys.txt" "$RUNNER_TEMP/missing.txt" \
+            > "$RUNNER_TEMP/needed.txt" || true
+          echo "$(wc -l < "$RUNNER_TEMP/needed.txt") missing that a build job makes"
+          if [ ! -s "$RUNNER_TEMP/needed.txt" ]; then echo "complete=true" >> "$GITHUB_OUTPUT"; fi
+          df -h /; du -sh ~/.cache/buildstream
+
       - name: Download and Merge CAS Chunks
+        id: merge
+        if: steps.element_cache.outputs.complete != 'true'
         env:
           MATRIX_KEYS: ${{ inputs.matrix_keys }}
           CACHE_KEYS: ${{ inputs.cache_keys }}
@@ -185,6 +233,15 @@ jobs:
             fi
             df -h /
           done
+
+          # What build_final itself built last time on main: the elements no
+          # chunk finished (207 of them, 159 min, in run 46425989670). They
+          # were thrown away with the CAS after checkout. The list is taken
+          # first, so the final archive below holds only build_final's work.
+          CAS_TRANSPORT="${HOME}/.cache/bst-ci/restore-$(sed -n 's/^BST_CI_COMMIT=//p' scripts/cas-restore-stream.sh)/scripts/cas_transport.py"
+          python3 "$CAS_TRANSPORT" snapshot ~/.cache/buildstream "$RUNNER_TEMP/merged-objects.list"
+          scripts/cas-restore-stream.sh "${BASE}-final:latest" \
+            || echo "no build_final CAS yet — it starts with the next main build"
           du -sh ~/.cache/buildstream
 
       - name: Download the CAS artifacts of this run
@@ -253,9 +310,45 @@ jobs:
               || { echo "::error::remote execution requested but not engaged"; exit 1; }
           fi
 
+      # After the build, every planned element is local: the ones of stages
+      # GHCR already had (no job ran for them) and the ones only this job
+      # builds. Push the ones the cache lacks, so later runs pull them.
+      - name: Fill the element cache
+        if: steps.element_cache.outputs.script != '' && github.event_name != 'pull_request'
+        continue-on-error: true
+        env:
+          SCRIPT: ${{ steps.element_cache.outputs.script }}
+          BASE: ${{ steps.element_cache.outputs.base }}
+        run: |
+          python3 "$SCRIPT" push ~/.cache/buildstream "$BASE" \
+            --plan-keys "$RUNNER_TEMP/plan-keys.txt" --own-keys "$RUNNER_TEMP/plan-keys.txt"
+
       - name: Remove CASD client credentials
         if: always()
         run: rm -f client.key client.crt
+
+      # Best effort, main only: a cache, never a deliverable. A failed or
+      # skipped push costs the next run rebuild time, not correctness.
+      - name: Push build_final CAS
+        if: always() && github.ref == 'refs/heads/main' && steps.merge.outcome == 'success'
+        continue-on-error: true
+        env:
+          CACHE_SUFFIX: ${{ inputs.cache_suffix }}
+        run: |
+          set -euo pipefail
+          CAS_TRANSPORT="${HOME}/.cache/bst-ci/restore-$(sed -n 's/^BST_CI_COMMIT=//p' scripts/cas-restore-stream.sh)/scripts/cas_transport.py"
+          REPO_LOWER=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          python3 "$CAS_TRANSPORT" stop-builders "$BST2_IMAGE" "$GITHUB_WORKSPACE"
+          if python3 "$CAS_TRANSPORT" archive "$BST2_IMAGE" "$HOME/.cache/buildstream" \
+              "$GITHUB_WORKSPACE" cas-final.tar.zst \
+              --reserve-bytes $((2 * 1024 * 1024 * 1024)) \
+              --base-list "$RUNNER_TEMP/merged-objects.list"; then
+            ls -l cas-final.tar.zst
+            python3 "$CAS_TRANSPORT" push \
+              "ghcr.io/${REPO_LOWER}/cache-${IMAGE_NAME}${CACHE_SUFFIX}-final:latest" \
+              cas-final.tar.zst --best-effort
+          fi
+          rm -f cas-final.tar.zst
 
       - name: Check out the artifact and free the CAS
         env:
@@ -304,30 +397,16 @@ jobs:
         if: inputs.architecture == 'x86_64'
         env:
           IMAGE_REF: ${{ steps.export.outputs.image_ref }}
+        run: sudo scripts/check-image-invariants.sh "localhost/${IMAGE_REF}"
+
+      - name: Verify Qt finds fonts
+        if: inputs.architecture == 'x86_64'
+        env:
+          IMAGE_REF: ${{ steps.export.outputs.image_ref }}
         run: |
-          # kwin_wayland's cap_sys_nice is set under fakecap during OCI
-          # assembly (the bst sandbox cannot setcap). Fail if it did not
-          # survive build-oci, the podman import and the export re-tag.
-          ref="localhost/${IMAGE_REF}"
-          mnt=$(sudo podman image mount "$ref")
-          caps=$(sudo getcap "$mnt/usr/bin/kwin_wayland" || true)
-          # A whiteout that build-oci emits under a directory a lower layer
-          # already whited out surfaces in the merged tree as a character
-          # device that cannot be stat'ed, and buildah commit (the ISO
-          # pipeline's squash) dies on it. The image ships no device nodes,
-          # so any character device here is one of those.
-          leaked=$(sudo find "$mnt" -xdev -type c 2>/dev/null | sed "s|^$mnt||" || true)
-          sudo podman image umount "$ref" >/dev/null
-          if [ -n "$leaked" ]; then
-            echo "$leaked" | head -50
-            echo "::error::$(echo "$leaked" | wc -l) leaked overlay whiteouts in the exported image"
-            exit 1
-          fi
-          echo "getcap: ${caps:-<none>}"
-          case "$caps" in
-            *cap_sys_nice*) ;;
-            *) echo "::error::/usr/bin/kwin_wayland lacks cap_sys_nice in the exported image"; exit 1 ;;
-          esac
+          # A Qt without fontconfig has an empty font database, and SDDM and
+          # Plasma draw every glyph as an empty box (tuna-os/tromso#600).
+          sudo scripts/check-image-qt-fonts.sh "localhost/${IMAGE_REF}"
 
       - name: Verify the OGC parts
         if: inputs.image_name == 'tromso-ogc'
@@ -363,11 +442,14 @@ jobs:
       # not enter BuildStream: the CAS archives are public. So the publish
       # path adds the signed files as one layer, after the build and before
       # the push, and every later step (push, cosign, promotion) sees the
-      # digest that has the layer. Same condition as the push: a pull request
-      # and a branch run never reach these steps. x86_64 only: the shim pin
-      # has no aarch64 row, and aarch64 images are dispatch-only (#88).
+      # digest that has the layer. main only: a pull request and a branch run
+      # never reach these steps, and that includes a branch named `stable`.
+      # `:stable` is a copy of a main digest (promote-stable.yml), so a build
+      # on `stable` needs no key, and nothing protects that branch name.
+      # x86_64 only: the shim pin has no aarch64 row, and aarch64 images are
+      # dispatch-only (#88).
       - name: Checkout the Secure Boot tooling
-        if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable') && inputs.push_image && inputs.architecture == 'x86_64' }}
+        if: ${{ github.ref == 'refs/heads/main' && inputs.push_image && inputs.architecture == 'x86_64' }}
         uses: actions/checkout@v7.0.1
         with:
           repository: tuna-os/tunaOS
@@ -385,7 +467,7 @@ jobs:
             scripts/lib
 
       - name: Add the Secure Boot layer
-        if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable') && inputs.push_image && inputs.architecture == 'x86_64' }}
+        if: ${{ github.ref == 'refs/heads/main' && inputs.push_image && inputs.architecture == 'x86_64' }}
         env:
           IMAGE_REF: ${{ steps.export.outputs.image_ref }}
           TUNAOS_SB_KEY: ${{ secrets.TUNAOS_SB_KEY }}
@@ -401,7 +483,7 @@ jobs:
             "localhost/${IMAGE_REF}" "localhost/${IMAGE_REF}"
 
       - name: Verify the Secure Boot layer
-        if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable') && inputs.push_image && inputs.architecture == 'x86_64' }}
+        if: ${{ github.ref == 'refs/heads/main' && inputs.push_image && inputs.architecture == 'x86_64' }}
         env:
           IMAGE_REF: ${{ steps.export.outputs.image_ref }}
         run: |
@@ -410,8 +492,21 @@ jobs:
           sudo .tunaos-secure-boot/installer-medium/secure-boot/image/verify-image.sh \
             "localhost/${IMAGE_REF}"
 
+      - name: Verify every layer ends with the tar end marker
+        env:
+          IMAGE_REF: ${{ steps.export.outputs.image_ref }}
+        run: |
+          # bootc's composefs importer stops on a layer with no tar
+          # end-of-archive marker ("Unexpected EOF in splitstream"), so
+          # `bootc switch`/`upgrade` from this image would fail
+          # (tuna-os/tromso#600). After the Secure Boot layer: these are the
+          # layers that ship. The archive streams through, nothing hits disk.
+          set -o pipefail
+          sudo podman save --format docker-archive "localhost/${IMAGE_REF}" \
+            | python3 -I scripts/check-layer-tar-eof.py
+
       - name: Login to GHCR (podman)
-        if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable') && inputs.push_image }}
+        if: ${{ (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/stable' && !inputs.channel_ownership)) && inputs.push_image }}
         run: |
           echo "$GITHUB_TOKEN" | \
             sudo podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
@@ -420,7 +515,7 @@ jobs:
 
       - name: Push to GHCR
         id: push
-        if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable') && inputs.push_image }}
+        if: ${{ (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/stable' && !inputs.channel_ownership)) && inputs.push_image }}
         env:
           IMAGE_REF: ${{ steps.export.outputs.image_ref }}
           CHANNEL_OWNER: ${{ inputs.channel_ownership }}
@@ -450,7 +545,7 @@ jobs:
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
       - name: Trivy image scan
-        if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable') && inputs.push_image }}
+        if: ${{ (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/stable' && !inputs.channel_ownership)) && inputs.push_image }}
         continue-on-error: true
         # The scan aquasecurity/trivy-action v0.36.0 ran: Trivy v0.70.0, SARIF
         # to trivy-results.sarif. The aquasecurity org's IP allow list rejects
@@ -467,9 +562,9 @@ jobs:
             image "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
 
       - name: Upload Trivy scan results
-        if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable') && inputs.push_image }}
+        if: ${{ (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/stable' && !inputs.channel_ownership)) && inputs.push_image }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v4.39.3
+        uses: github/codeql-action/upload-sarif@v4.39.5
         with:
           sarif_file: trivy-results.sarif
 

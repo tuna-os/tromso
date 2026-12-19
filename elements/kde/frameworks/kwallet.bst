@@ -22,7 +22,7 @@ build-depends:
 - kde/libs/libcanberra.bst
 - kde/frameworks/kcrash.bst
 - kde/frameworks/kcolorscheme.bst
-- sdk/libsecret.bst
+- gnome-build-meta.bst:sdk/libsecret.bst
 
 variables:
   cmake-local: -DBUILD_TESTING=OFF -DBUILD_PYTHON_BINDINGS=OFF -DCMAKE_DISABLE_FIND_PACKAGE_KF6DocTools=ON -DBUILD_KSECRETD=OFF
@@ -31,4 +31,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kwallet.git
   track: master
-  ref: v6.25.0-rc1-4-gf474fc4b08bd6d2c4dfeb7c631e86df7c320f1bf
+  ref: v6.33.0-rc1-14-g9aee33827f180493827461e9a2fcec2d28a866d5

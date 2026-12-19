@@ -1,0 +1,16 @@
+Backport of upstream plasma-desktop 92c11e72 ("Add missing KSharedConfig
+include"). The pinned plasma-desktop predates it; newer KDE Frameworks no
+longer include KSharedConfig through KConfig, so dtime.cpp fails to compile.
+Drop this patch when the pin moves past 92c11e72.
+
+diff --git a/kcms/dateandtime/dtime.cpp b/kcms/dateandtime/dtime.cpp
+--- a/kcms/dateandtime/dtime.cpp
++++ b/kcms/dateandtime/dtime.cpp
+@@ -25,6 +25,7 @@
+ #include <KConfigGroup>
+ #include <KMessageBox>
+ #include <KProcess>
++#include <KSharedConfig>
+ #include <KTreeWidgetSearchLine>
+ #include <QDebug>
+ #include <QGridLayout>

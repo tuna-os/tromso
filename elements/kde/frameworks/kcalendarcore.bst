@@ -19,4 +19,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kcalendarcore.git
   track: master
-  ref: v6.25.0-rc1-17-g2fd89a39b57fe1fe32c3eb5bf9ca85decc35ea17
+  ref: v6.33.0-rc1-23-g7765f711a700e035a9c157c30a49f3e7bf50d421

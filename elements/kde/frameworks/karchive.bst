@@ -17,4 +17,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/karchive.git
   track: master
-  ref: v6.25.0-rc1-5-gb653d0f1904d86837b7fe50cf551013d8a624462
+  ref: v6.33.0-rc1-6-g381140f0a527d676d57b9fecef50bcfdc2c41b2c

@@ -1,0 +1,28 @@
+From: Claude <noreply@anthropic.com>
+Subject: [PATCH] kcms/xwayland: include qqml.h and link Qt::Qml
+
+Same break as the virtual keyboard KCM (0002): newer KDE Frameworks
+headers no longer pull in qqml.h, so the build stops with
+"qmlRegisterAnonymousType was not declared in this scope". kwin master
+includes qqml.h here and links Qt::Qml.
+---
+--- a/src/kcms/xwayland/kcmkwinxwayland.cpp
++++ b/src/kcms/xwayland/kcmkwinxwayland.cpp
+@@ -6,6 +6,8 @@
+ 
+ #include "kcmkwinxwayland.h"
+ 
++#include <qqml.h>
++
+ #include <KConfigGroup>
+ #include <KDesktopFile>
+ #include <KLocalizedString>
+--- a/src/kcms/xwayland/CMakeLists.txt
++++ b/src/kcms/xwayland/CMakeLists.txt
+@@ -19,5 +19,6 @@
+     KF6::KCMUtils
+     KF6::KCMUtilsQuick
+     Qt::DBus
++    Qt::Qml
+     Wayland::Client
+ )

@@ -72,7 +72,7 @@ build-depends:
 - freedesktop-sdk.bst:components/xorg-lib-xi.bst
 - freedesktop-sdk.bst:components/xcb-util-keysyms.bst
 - freedesktop-sdk.bst:components/xdg-user-dirs.bst
-- core-deps/xvfb.bst
+- gnome-build-meta.bst:core-deps/xvfb.bst
 variables:
   cmake-local: >-
     -DCMAKE_DISABLE_FIND_PACKAGE_KF6DocTools=ON
@@ -98,3 +98,5 @@ sources:
   ref: v6.5.90-330-gdaa8621dfef57ea2a187ef6fc006f6d577322ff8
 - kind: patch
   path: patches/plasma-desktop/0001-fix-libinput-pkgconfig.patch
+- kind: patch
+  path: patches/plasma-desktop/0002-add-missing-ksharedconfig-include.patch

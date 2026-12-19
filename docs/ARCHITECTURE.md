@@ -79,8 +79,9 @@ Nested junctions made desktop updates more complex:
 - **Nested junctions**: Multiple levels made path resolution and source updates more complex in BuildStream.
 
 ### Current Design: Unified `elements/` Hierarchy
-Tromso consolidated all KDE, Plasma, and desktop elements directly into this repository (`elements/`). Only one external junction remains:
-- **`elements/freedesktop-sdk.bst`**: Points to upstream `freedesktop-sdk` (`gitlab.com/freedesktop-sdk/freedesktop-sdk.git`). This external junction preserves the boundary with an independent upstream project.
+Tromso consolidated all KDE, Plasma, and desktop elements directly into this repository (`elements/`). Two external junctions give the base. Their refs, patch queues and options are the same as in `projectbluefin/dakota`, so their elements come from the Dakota cache:
+- **`elements/freedesktop-sdk.bst`**: Points to upstream `freedesktop-sdk` (`gitlab.com/freedesktop-sdk/freedesktop-sdk.git`).
+- **`elements/gnome-build-meta.bst`**: Points to upstream `gnome-build-meta` (`gitlab.gnome.org/GNOME/gnome-build-meta.git`). It supplies the GNOME SDK libraries, systemd and other shared dependencies, and its nested `freedesktop-sdk-extra` junction.
 
 ---
 
@@ -91,7 +92,8 @@ The repository has definitions of elements for these functional domains:
 ```
 elements/
 ├── freedesktop-sdk.bst      # External upstream junction to freedesktop-sdk
-├── core/ & core-deps/       # Core operating system utilities, accountsservice, PAM
+├── gnome-build-meta.bst     # External upstream junction to gnome-build-meta
+├── core/ & core-deps/       # The few local overrides that the junctions do not supply
 ├── kde/                     # KDE software stack (Qt 6, Frameworks 6, Plasma 6, Apps)
 │   ├── qt6/                 # Qt 6 base libraries and modules (~30 elements)
 │   ├── frameworks/          # KDE Frameworks 6 (~70 elements)
@@ -151,9 +153,9 @@ Tromso builds bootable OCI images. It does not assemble disk partitions with too
 
 A full KDE Plasma build has over 200 elements, plus SDK dependencies. This exceeds the compute and time limits of free CI runners. Tromso uses a multi-runner pipeline (`.github/workflows/build-tromso-multirunner.yml`):
 
-1. **Plan**: The job runs `bst show` to analyze the graph. It separates core dependencies and divides the remaining elements into deterministic chunks.
+1. **Plan**: The job runs `bst artifact show --deps all` with `buildstream-ci.conf`. It plans only the elements that no remote cache has (`plan_from_remotes`). With `plan_strategy: single_owner`, core gets the elements that two or more chunks need. Each other element goes to the one chunk that needs it.
 2. **Core**: The job builds the bootstrap SDK and core dependencies. It pushes the CAS archive to GHCR as an ORAS artifact.
-3. **Chunks**: Matrix jobs fetch the core CAS and build their assigned elements in parallel. Each job publishes a CAS tarball with a composite cache key.
+3. **Chunks**: Matrix jobs fetch the core CAS and build their assigned elements in parallel. Each job publishes a CAS tarball with a composite cache key. The tarball does not contain the objects that the job restored from core (`delta_chunk_archives`), so restore core before a chunk.
 4. **Final Assembly**: The final runner downloads and merges the CAS archives. It builds `oci/tromso.bst`, exports the OCI container, and signs the image with Cosign.
 
 ---
@@ -162,7 +164,8 @@ A full KDE Plasma build has over 200 elements, plus SDK dependencies. This excee
 
 Tromso checks integrity from source to distribution:
 - **Reproducible Elements**: All elements use pinned Git revisions or SHA256 checksums for tarballs.
-- **Keyless Signatures**: Cosign signs the OCI images and live ISOs for publication through GitHub Actions OIDC (`https://token.actions.githubusercontent.com`). It records provenance in the Rekor transparency log.
+- **Image Signatures**: Cosign signs each published OCI image without a key through GitHub Actions OIDC (`https://token.actions.githubusercontent.com`). It records provenance in the Rekor transparency log. When the `release` environment has the `COSIGN_PRIVATE_KEY` secret, `sign_final` also signs the image with the key that matches `cosign.pub`.
+- **Live ISO Signatures**: A manual run of `build-iso.yml` on `main` signs the ISO without a key. The ISO and its signature stay in the run artifacts for tests. No workflow uploads the ISO to R2.
 
 The [README](../README.md#verifying-signatures) contains verification instructions.
 

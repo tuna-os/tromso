@@ -25,4 +25,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/solid.git
   track: master
-  ref: v6.25.0-rc1-12-gb14223e16316814ebad61c1f1bd88aa28dac36e9
+  ref: v6.33.0-rc1-8-gaa99f92b6ad3f5bd70a92404904d43b0e5d1eab9

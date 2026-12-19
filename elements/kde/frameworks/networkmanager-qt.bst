@@ -9,10 +9,10 @@ build-depends:
 - kde/qt6/qt6-qtshadertools.bst
 - kde/qt6/qt6-qttools.bst
 - freedesktop-sdk.bst:components/mesa-headers.bst
-- sdk/glib.bst
+- gnome-build-meta.bst:sdk/glib.bst
 
 depends:
-- core-deps/NetworkManager.bst
+- gnome-build-meta.bst:core-deps/NetworkManager.bst
 
 variables:
   cmake-local: -DBUILD_TESTING=OFF -DBUILD_PYTHON_BINDINGS=OFF -DWITH_NMQT_STATIC=OFF
@@ -21,4 +21,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/networkmanager-qt.git
   track: master
-  ref: v6.25.0-rc1-1-g0d82c49f01cf34cd4c654b2f56139fcf1db2cd92
+  ref: v6.33.0-rc1-2-g160974736fc009a7290c4f422da83f8088a2de30

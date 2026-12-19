@@ -42,4 +42,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kio.git
   track: master
-  ref: v6.25.0-rc1-45-gbc1189a3aef92bbabfeef27f4cacbb6802e92aa3
+  ref: v6.33.0-rc1-23-g508f9ef87c12380bd17e4387b988330846ebb5a0

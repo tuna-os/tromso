@@ -53,7 +53,7 @@ concurrency:
 jobs:
   # ── Phase 1-3: Plan, core, parallel dependency chunks ────────────────
   multirunner:
-    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@a3face86dff4d4c82260b5bc59b4fa8fb8cfdd1d  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
+    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@259a0db34ce2eb83c7dc692ed27a0d0a5cdc3665  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
     permissions:
       contents: read
       packages: write
@@ -90,7 +90,7 @@ jobs:
       # matrix — chunk names and cache keys still come from core_split alone,
       # so the warm GHCR chunk caches survive this change.
       extra_core_targets: >-
-        sdk/webkitgtk-6.0.bst
+        gnome-build-meta.bst:sdk/webkitgtk-6.0.bst
         kde/frameworks/kio.bst
         kde/qt6/qt6-qtdeclarative.bst
         kde/qt6/qt6-qtquick3d.bst
@@ -101,7 +101,57 @@ jobs:
         freedesktop-sdk.bst:components/cargo-c.bst
         freedesktop-sdk.bst:components/gdb.bst
         freedesktop-sdk.bst:components/_private/systemd-stage1.bst
-        sdk/glycin.bst
+        freedesktop-sdk.bst:components/glycin.bst
+        freedesktop-sdk.bst:components/desktop-file-utils.bst
+        kde-linux-deps/libtpms.bst
+        kde-linux-deps/pyscard.bst
+        kde-linux-deps/python-fido2.bst
+        kde-linux-deps/python-keyring.bst
+        kde-linux-deps/tesseract-data-eng.bst
+        kde-linux-deps/upower.bst
+        kde/apps/ark.bst
+        kde/apps/dolphin.bst
+        kde/apps/elisa.bst
+        kde/apps/gwenview.bst
+        kde/apps/kate.bst
+        kde/apps/kcalc.bst
+        kde/apps/kdeconnect.bst
+        kde/apps/okular.bst
+        kde/plasma/bluedevil.bst
+        kde/plasma/kactivitymanagerd.bst
+        kde/plasma/kdeplasma-addons.bst
+        kde/plasma/kinfocenter.bst
+        kde/plasma/kio-admin.bst
+        kde/plasma/konsole.bst
+        kde/plasma/kscreen.bst
+        kde/plasma/ksshaskpass.bst
+        kde/plasma/milou.bst
+        kde/plasma/plasma-integration.bst
+        kde/plasma/plasma-nm.bst
+        kde/plasma/plasma-pa.bst
+        kde/plasma/plasma-systemmonitor.bst
+        kde/plasma/qqc2-breeze-style.bst
+        kde/plasma/sddm.bst
+        kde/plasma/spectacle.bst
+        kde/plasma/xdg-desktop-portal-kde.bst
+        oci/integration/os-release.bst
+        gnome-build-meta.bst:sdk/adwaita-fonts.bst
+        gnome-build-meta.bst:sdk/blueprint-compiler.bst
+        gnome-build-meta.bst:sdk/gjs.bst
+        gnome-build-meta.bst:sdk/gst-plugin-gtk4.bst
+        gnome-build-meta.bst:sdk/libdex.bst
+        gnome-build-meta.bst:sdk/libgee.bst
+        gnome-build-meta.bst:sdk/libglycin-gtk4.bst
+        gnome-build-meta.bst:sdk/libmanette.bst
+        gnome-build-meta.bst:sdk/libportal.bst
+        gnome-build-meta.bst:sdk/mozjs.bst
+        gnome-build-meta.bst:sdk/pinentry.bst
+        gnome-build-meta.bst:sdk/webkit2gtk-4.1.bst
+        gnome-build-meta.bst:sdk/yelp-xsl.bst
+      # Run 46251970695: build_final's 300-minute "Build Final Target" step hit
+      # its timeout (cancelled) while still building the elements above (the
+      # last, sdk/webkit2gtk-4.1, alone is hours): neither core nor the chunk
+      # CAS contained them. In core they are built once, resumed across runs.
       # That spine is well over a single job's worth of serial work at 2 cores,
       # so core will exhaust its budget for the first few runs. Its CAS is
       # pushed regardless (the push step is if: always()), so each run resumes
@@ -110,6 +160,11 @@ jobs:
       # error still fails core.
       core_budget_minutes: "300"
       soft_core_budget: true
+      # When core does run out, four jobs split what it left unbuilt before
+      # the chunks start (tuna-os/bst-ci#172). In run 48480773363 the chunks
+      # each built those leftovers themselves: 251 builds of 131 elements,
+      # three chunks out of time, then build_final built 164 elements alone.
+      core_overflow_jobs: "4"
       # Chunks get the same treatment core does, and for the same reason.
       # In run 33167876228 seven of ten chunks exited at exactly 270 minutes —
       # seven budget timeouts, zero build errors — and each one still pushed
@@ -121,6 +176,22 @@ jobs:
       # A timed-out chunk still publishes only `:latest`, never its exact-key
       # tag, so nothing is ever marked complete that isn't.
       soft_chunk_budget: true
+      # Chunk archives leave out the objects they restored from core (bst-ci
+      # #135). Each one was a ~30 GB copy of core plus ~3 GB of chunk work,
+      # and build_final downloaded ~322 GB to merge a 98 GB cache: 80-168 min
+      # of "Download and Merge CAS Chunks" on every green nightly.
+      delta_chunk_archives: true
+      # Plan only the elements that no remote cache in buildstream-ci.conf
+      # has, and give each one a single owner: core builds only what two
+      # chunks share, and every other element goes to the one chunk that
+      # needs it (tuna-os/bst-ci#154, tuna-os/bst-ci#155). On tuna-os/ohio
+      # this cut a green build from 142 min to 67 min (run 47627285247).
+      plan_from_remotes: true
+      plan_strategy: single_owner
+      # Push each planned element to ghcr.io/tuna-os/tromso/bst-cache-tromso*
+      # as soon as it is built. build_final pulls just the elements it needs,
+      # and a job that stops keeps what it finished (tuna-os/bst-ci#187).
+      element_cache: true
       # 270m (the bst-ci default) does not fit: run 36824268469's chunk3
       # spent 38 min restoring caches, 270 min building, then was cancelled
       # 57 min into pushing its CAS at the 360-minute job limit, so the
@@ -149,6 +220,8 @@ jobs:
       final_target: ${{ needs.multirunner.outputs.final_target }}
       matrix_keys: ${{ needs.multirunner.outputs.matrix_keys }}
       cache_keys: ${{ needs.multirunner.outputs.cache_keys }}
+      element_keys: ${{ needs.multirunner.outputs.element_keys }}
+      final_element_keys: ${{ needs.multirunner.outputs.final_element_keys }}
       push_image: ${{ github.event_name == 'schedule' || inputs.push_image != false }}
       enable_remote_execution: true
     secrets:
@@ -166,6 +239,7 @@ jobs:
     needs: build_final
     if: ${{ !cancelled() && needs.build_final.result == 'success' && needs.build_final.outputs.digest != '' }}
     runs-on: ubuntu-24.04
+    environment: release # branch-limited to main by the owner (#478)
     timeout-minutes: 30
     permissions:
       contents: read
@@ -181,13 +255,28 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@v4.1.3
+        uses: sigstore/cosign-installer@v4.1.4
 
       - name: Sign image (cosign keyless)
         env:
           IMAGE_DIGEST: ${{ needs.build_final.outputs.digest }}
         run: |
           cosign sign --yes \
+            "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
+
+      - name: Sign image (cosign key)
+        # Skipped while the key secrets are unset. The installed policy
+        # (tuna-os/tromso#478) will verify this signature, not the keyless one.
+        env:
+          IMAGE_DIGEST: ${{ needs.build_final.outputs.digest }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          if [ -z "$COSIGN_PRIVATE_KEY" ]; then
+            echo "::notice::COSIGN_PRIVATE_KEY is unset; key signature skipped"
+            exit 0
+          fi
+          cosign sign --yes --key env://COSIGN_PRIVATE_KEY \
             "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
 
       # promote-stable.yml promotes exactly this pushed and signed digest.
@@ -220,7 +309,7 @@ jobs:
   # regress the x86_64 image consumers actually run.
   multirunner_aarch64:
     if: github.event_name == 'workflow_dispatch' && inputs.build_aarch64 == true
-    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@a3face86dff4d4c82260b5bc59b4fa8fb8cfdd1d  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
+    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@259a0db34ce2eb83c7dc692ed27a0d0a5cdc3665  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
     permissions:
       contents: read
       packages: write
@@ -234,7 +323,7 @@ jobs:
       # rather than shared because GitHub Actions does not support YAML
       # anchors; keep the two lists in step.
       extra_core_targets: >-
-        sdk/webkitgtk-6.0.bst
+        gnome-build-meta.bst:sdk/webkitgtk-6.0.bst
         kde/frameworks/kio.bst
         kde/qt6/qt6-qtdeclarative.bst
         kde/qt6/qt6-qtquick3d.bst
@@ -245,14 +334,35 @@ jobs:
         freedesktop-sdk.bst:components/cargo-c.bst
         freedesktop-sdk.bst:components/gdb.bst
         freedesktop-sdk.bst:components/_private/systemd-stage1.bst
-        sdk/glycin.bst
+        freedesktop-sdk.bst:components/glycin.bst
       core_budget_minutes: "300"
       soft_core_budget: true
+      # When core does run out, four jobs split what it left unbuilt before
+      # the chunks start (tuna-os/bst-ci#172). In run 48480773363 the chunks
+      # each built those leftovers themselves: 251 builds of 131 elements,
+      # three chunks out of time, then build_final built 164 elements alone.
+      core_overflow_jobs: "4"
       # Kept in step with the x86_64 call above. This path has never had a
       # warm cache at all, so if it is ever dispatched its chunks will
       # certainly exhaust the budget — the same reasoning applies with more
       # force, and it still cannot publish an unsuffixed tag either way.
       soft_chunk_budget: true
+      # Chunk archives leave out the objects they restored from core (bst-ci
+      # #135). Each one was a ~30 GB copy of core plus ~3 GB of chunk work,
+      # and build_final downloaded ~322 GB to merge a 98 GB cache: 80-168 min
+      # of "Download and Merge CAS Chunks" on every green nightly.
+      delta_chunk_archives: true
+      # Plan only the elements that no remote cache in buildstream-ci.conf
+      # has, and give each one a single owner: core builds only what two
+      # chunks share, and every other element goes to the one chunk that
+      # needs it (tuna-os/bst-ci#154, tuna-os/bst-ci#155). On tuna-os/ohio
+      # this cut a green build from 142 min to 67 min (run 47627285247).
+      plan_from_remotes: true
+      plan_strategy: single_owner
+      # Push each planned element to ghcr.io/tuna-os/tromso/bst-cache-tromso*
+      # as soon as it is built. build_final pulls just the elements it needs,
+      # and a job that stops keeps what it finished (tuna-os/bst-ci#187).
+      element_cache: true
       # 270m (the bst-ci default) does not fit: run 36824268469's chunk3
       # spent 38 min restoring caches, 270 min building, then was cancelled
       # 57 min into pushing its CAS at the 360-minute job limit, so the
@@ -278,6 +388,8 @@ jobs:
       final_target: ${{ needs.multirunner_aarch64.outputs.final_target }}
       matrix_keys: ${{ needs.multirunner_aarch64.outputs.matrix_keys }}
       cache_keys: ${{ needs.multirunner_aarch64.outputs.cache_keys }}
+      element_keys: ${{ needs.multirunner_aarch64.outputs.element_keys }}
+      final_element_keys: ${{ needs.multirunner_aarch64.outputs.final_element_keys }}
       push_image: ${{ github.event_name == 'schedule' || inputs.push_image != false }}
       enable_remote_execution: false
     secrets:
@@ -289,6 +401,7 @@ jobs:
     needs: build_final_aarch64
     if: ${{ !cancelled() && needs.build_final_aarch64.result == 'success' && needs.build_final_aarch64.outputs.digest != '' }}
     runs-on: ubuntu-24.04
+    environment: release # branch-limited to main by the owner (#478)
     timeout-minutes: 30
     permissions:
       contents: read
@@ -304,11 +417,26 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@v4.1.3
+        uses: sigstore/cosign-installer@v4.1.4
 
       - name: Sign image (cosign keyless)
         env:
           IMAGE_DIGEST: ${{ needs.build_final_aarch64.outputs.digest }}
         run: |
           cosign sign --yes \
+            "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
+
+      - name: Sign image (cosign key)
+        # Skipped while the key secrets are unset. The installed policy
+        # (tuna-os/tromso#478) will verify this signature, not the keyless one.
+        env:
+          IMAGE_DIGEST: ${{ needs.build_final_aarch64.outputs.digest }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          if [ -z "$COSIGN_PRIVATE_KEY" ]; then
+            echo "::notice::COSIGN_PRIVATE_KEY is unset; key signature skipped"
+            exit 0
+          fi
+          cosign sign --yes --key env://COSIGN_PRIVATE_KEY \
             "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"

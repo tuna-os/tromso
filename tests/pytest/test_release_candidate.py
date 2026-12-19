@@ -172,7 +172,7 @@ def test_only_promotion_holds_write_authority():
             assert not writes, name
         if name in ("candidate", "iso", "plain", "luks"):
             assert "secrets" not in job, name
-    assert data["jobs"]["publish-stable-iso"]["secrets"] != "inherit"
+    assert "secrets" not in data["jobs"]["publish-stable-iso"]  # no R2 or other secrets
 
 
 def test_candidate_execution_has_no_write_or_signing_authority():
@@ -192,11 +192,11 @@ def test_candidate_execution_has_no_write_or_signing_authority():
 
 
 def test_failed_iso_boot_prevents_publication():
-    """Every R2 writer depends on the job that boots the ISO, without bypass."""
+    """The only signer depends on the job that boots the ISO, without bypass."""
     jobs = workflow("build-iso.yml")["jobs"]
-    writers = [name for name, job in jobs.items()
-               if any("rclone copyto" in s.get("run", "") for s in job["steps"])]
-    assert writers == ["publish"]
+    signers = [name for name, job in jobs.items()
+               if any("cosign sign-blob" in s.get("run", "") for s in job["steps"])]
+    assert signers == ["publish"]
     publish = jobs["publish"]
     assert publish["needs"] == "build-and-publish"
     assert any("qemu-system-x86_64" in s.get("run", "") for s in jobs["build-and-publish"]["steps"])

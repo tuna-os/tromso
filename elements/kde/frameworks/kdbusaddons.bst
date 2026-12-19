@@ -17,4 +17,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kdbusaddons.git
   track: master
-  ref: v6.25.0-rc1-1-g08f4204a5eab0bfedbf7d7adcc3f520cdb403dee
+  ref: v6.33.0-rc1-7-g08b83c5223f778fb3f6a1b7366c3e4261ab98eb7

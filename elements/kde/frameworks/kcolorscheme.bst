@@ -21,4 +21,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kcolorscheme.git
   track: master
-  ref: v6.25.0-rc1-1-gc8474b10f5d5be2cbade6d3e633e9934753abe9f
+  ref: v6.33.0-rc1-4-ge3c47d0b4258d34a46600eefb90fba007af1c651

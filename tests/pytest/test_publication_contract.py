@@ -171,7 +171,8 @@ def test_x86_only_checks_stay_x86_only():
     steps = _load(CALLEE)["jobs"]["build_final"]["steps"]
     for step in steps:
         run = step.get("run", "")
-        if "getcap" in run or "leaked overlay whiteouts" in run:
+        if ("getcap" in run or "leaked overlay whiteouts" in run
+                or "check-image-invariants.sh" in run):
             assert step["if"] == "inputs.architecture == 'x86_64'"
 
 
@@ -199,6 +200,8 @@ def test_signing_stays_in_existing_identity_workflow():
         for step in job.get("steps", []):
             if "cosign sign" not in step.get("run", ""):
                 continue
+            if "--key" in step["run"]:
+                continue  # key signature: checked by test_container_policy.py
             assert job["permissions"]["id-token"] == "write"
             # No checkout: the signing jobs run no repository code.
             assert not any(s.get("uses", "").startswith("actions/checkout@") for s in job["steps"])

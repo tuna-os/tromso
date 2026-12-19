@@ -1,7 +1,10 @@
 # Runbook: roll back a bad `stable` release
 
-**Applies to:** `ghcr.io/tuna-os/tromso` stable tags, the R2 `tromso/stable/`
-ISO surface, and the `stable` git branch.
+**Applies to:** `ghcr.io/tuna-os/tromso` stable tags and the `stable` git
+branch. This repository publishes no ISO: `build-iso.yml` keeps it only as a
+run artifact. User media is the signed `ghcr.io/tuna-os/tromso-installer`
+image, which the tunaOS `image-installer.yml` workflow publishes by digest
+(tunaOS ADR 0018).
 
 **Scope note:** as of this writing the stable channel has never been cut —
 there is no `stable` branch, `Build and Publish Tromsø Live ISO` has no
@@ -18,12 +21,11 @@ rebuild the image. It copies the digest of one tested main build to `:stable`.
 | --- | --- | --- |
 | x86_64 image | `ghcr.io/tuna-os/tromso:stable` (same digest as the main build's `:<sha>`) | `promote-stable.yml` `promote` job |
 | aarch64 image | `:stable-aarch64`, `:stable-YYYYMMDD-aarch64`, `:<sha>-aarch64` | multirunner aarch64 job (manual dispatch only) |
-| Live ISO | R2 `tromso/stable/tromso-live-latest.iso` + `tromso-live-<date>-<sha7>-<run>-<attempt>.iso` (+ `-CHECKSUM`, `.sig`, `.cert`) | `build-iso.yml`, called by a manually dispatched `promote-stable.yml` |
+| Live ISO | Run artifact only (ISO, `-CHECKSUM`, `.sig`, `.cert`); nothing is uploaded | `build-iso.yml`, called by a manually dispatched `promote-stable.yml` |
 | Git bookmark | branch `stable` | `promote-stable.yml` `promote` job |
 
 `rollback-stable.yml` restores **only the x86_64 `:stable` tag and the git
-branch**. The aarch64 tags and the whole ISO surface must be restored by
-hand — sections 4 and 5.
+branch**. The aarch64 tags must be restored by hand — section 4.
 
 ## 2. Decide what is actually broken
 
@@ -36,7 +38,7 @@ failure modes need different responses:
   working because it resolves `:stable` at install time.
 - **Live environment is bad** (ISO does not boot, installer does not launch,
   no `TROMSO_LIVE_READY` marker): the image rollback fixes nothing for
-  downloaders. You must restore the ISO objects — section 5.
+  installer media. See section 5.
 
 ## 3. Contain first
 
@@ -94,43 +96,13 @@ skopeo copy --preserve-digests \
   docker://ghcr.io/tuna-os/tromso:stable-aarch64
 ```
 
-## 5. Restore the ISO surface (manual)
+## 5. Installer media
 
-Nothing in CI restores R2. Dated ISOs are never deleted, so the previous good
-build is still there under its own name.
-
-```
-export RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare \
-       RCLONE_CONFIG_R2_REGION=auto
-export RCLONE_CONFIG_R2_ACCESS_KEY_ID=... RCLONE_CONFIG_R2_SECRET_ACCESS_KEY=... \
-       RCLONE_CONFIG_R2_ENDPOINT=... R2_BUCKET=...
-
-# 1. List what is there and pick the last known-good dated ISO.
-rclone lsl "R2:${R2_BUCKET}/tromso/stable/"
-
-# 2. Promote it back over the mutable "latest" name, with its signature.
-GOOD=tromso-live-<date>-<sha7>.iso
-rclone copyto "R2:${R2_BUCKET}/tromso/stable/${GOOD}" \
-              "R2:${R2_BUCKET}/tromso/stable/tromso-live-latest.iso"
-rclone copyto "R2:${R2_BUCKET}/tromso/stable/${GOOD}.sig" \
-              "R2:${R2_BUCKET}/tromso/stable/tromso-live-latest.iso.sig"
-rclone copyto "R2:${R2_BUCKET}/tromso/stable/${GOOD}.cert" \
-              "R2:${R2_BUCKET}/tromso/stable/tromso-live-latest.iso.cert"
-```
-
-Do not delete the bad dated ISO: keep it for the postmortem, and its dated
-name is not what anyone downloads.
-
-**Caveat on identifying the good ISO by name.** The dated filename is built
-from `github.sha` (`build-iso.yml`, "Compute ISO name"), but the ISO build's
-usual trigger is `workflow_run`, where `GITHUB_SHA` is documented as the last
-commit on the *default* branch — not the commit that was built. (The checkout
-step in the same workflow compensates with
-`github.event.workflow_run.head_sha || github.sha`; the naming step does
-not.) So for stable ISOs the `<sha7>` in the filename generally names a
-`main` commit, not the stable commit inside the image. Confirm the candidate
-by run timestamp and by the `Build and Publish Tromsø Live ISO` run's
-artifacts, not by the SHA in the name.
+This repository does not publish an ISO, so it has no ISO to restore. User
+media is the `ghcr.io/tuna-os/tromso-installer` image. The tunaOS
+`image-installer.yml` workflow builds it, tests it and publishes it by digest.
+The browser builder and Escape Hatch fetch it by digest. To withdraw a bad
+installer image, open an issue in tuna-os/tunaOS.
 
 ## 6. Verify the rollback
 
@@ -138,18 +110,9 @@ artifacts, not by the SHA in the name.
 skopeo inspect docker://ghcr.io/tuna-os/tromso:stable --format '{{.Digest}}'
 skopeo inspect docker://ghcr.io/tuna-os/tromso:stable-aarch64 --format '{{.Digest}}'
 git ls-remote --heads https://github.com/tuna-os/tromso stable
-curl -sI https://download.tunaos.org/tromso/stable/tromso-live-latest.iso
-cosign verify-blob --signature tromso-live-latest.iso.sig \
-  --certificate tromso-live-latest.iso.cert \
-  --certificate-identity-regexp '^https://github\.com/tuna-os/tromso/\.github/workflows/build-iso\.yml@refs/heads/main$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  tromso-live-latest.iso
 ```
 
-All four digests/refs must name the target commit, the ISO URL must return
-`200`, and the blob signature must verify. Nothing in CI checks the ISO URL,
-so this `curl` is the only thing that catches a rollback that left the
-download surface broken.
+All three digests/refs must name the target commit.
 
 An existing user's machine only picks up the rolled-back image on its next
 `bootc upgrade`; `bootc rollback` on the host is the per-machine lever and is

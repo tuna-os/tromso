@@ -9,9 +9,9 @@ description: >-
   - sysctl drop-in: disable IPv6 autoconf on non-loopback interfaces
   - unix_chkpwd setuid so KDE screen locker PAM auth works as non-root
   - KDE PAM service configs (kde, kde-fingerprint, kde-smartcard)
-  - kscreenlockerrc: screen lock disabled by default (auto-lock off)
 
 build-depends:
+- freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - freedesktop-sdk.bst:components/linux-pam.bst
 
@@ -108,10 +108,23 @@ config:
     WantedBy=multi-user.target
     EOF
 
-  # Enable sshd in multi-user.target
+  # ── dracut: opt in to bootc's module ────────────────────────────────
+  # bootc's 51bootc dracut module is opt-in: its check() returns 255, and a
+  # base image opts in with bootc's baseimage 10-bootc-base.conf, copied
+  # here. Tromso's own initramfs is not a dracut one (generate-initramfs
+  # adds bootc-root-setup.service in modules/50-bootc). Without this file a
+  # dracut run in the image, such as the tunaOS live medium, made an
+  # initramfs with no bootc-root-setup.service, and switch-root stopped
+  # with "/sysroot does not seem to be an OS tree" (tuna-os/tromso#600,
+  # tunaOS run 46837591854).
   - |
-    install -d "%{install-root}/usr/lib/systemd/system/multi-user.target.wants"
-    ln -sf ../sshd.service "%{install-root}/usr/lib/systemd/system/multi-user.target.wants/sshd.service"
+    install -Dm644 /dev/stdin "%{install-root}%{indep-libdir}/dracut/dracut.conf.d/10-bootc-base.conf" <<'EOF'
+    # From bootc (baseimage/dracut/usr/lib/dracut.conf.d/10-bootc-base.conf).
+    # A generic image: hostonly makes no sense in a server-side build.
+    hostonly=no
+    # The initramfs needs ostree and bootc's own module.
+    add_dracutmodules+=" ostree bootc "
+    EOF
 
   # ── ld.so.conf ───────────────────────────────────────────────────────
   # Without /etc/ld.so.conf, ldconfig ignores /etc/ld.so.conf.d/*.conf
@@ -170,10 +183,10 @@ config:
   - |
     install -Dm644 /dev/stdin "%{install-root}/etc/pam.d/sshd" <<'EOF'
     auth       required    pam_env.so
-    auth       required    pam_unix.so shadow nullok
+    auth       required    pam_unix.so shadow
     account    required    pam_nologin.so
     account    required    pam_unix.so
-    password   required    pam_unix.so shadow nullok
+    password   required    pam_unix.so shadow
     session    required    pam_loginuid.so
     session    optional    pam_keyinit.so force revoke
     session    required    pam_unix.so
@@ -182,11 +195,22 @@ config:
 
   # ── sshd_config ──────────────────────────────────────────────────────
   # A minimal default sshd_config.  Without this sshd refuses to start.
-  # PermitRootLogin is enabled for the initial image; users should
-  # create a regular account and disable root SSH in production.
+  # Root may log in with a key only. Ordinary users keep password auth
+  # when an administrator enables sshd on an installed system.
+  #
+  # The Include comes first, as in Fedora's and Debian's sshd_config: sshd
+  # keeps the first value it reads for an option, so drop-ins must be read
+  # before the defaults below. Without it no drop-in applies, including
+  # systemd's 20-systemd-userdb.conf and the ones the image-installer e2e
+  # harness writes through the tmpfiles.extra credential; the harness then
+  # got "Permission denied (publickey,password)" (tuna-os/tromso#600, run
+  # 46883887467). No GSSAPIAuthentication: freedesktop-sdk's OpenSSH has no
+  # GSSAPI support, and sshd logs "Unsupported option" for it at every start.
   - |
     install -Dm644 /dev/stdin "%{install-root}/etc/ssh/sshd_config" <<'EOF'
     # Default sshd configuration
+    Include /etc/ssh/sshd_config.d/*.conf
+
     HostKey /etc/ssh/ssh_host_rsa_key
     HostKey /etc/ssh/ssh_host_ecdsa_key
     HostKey /etc/ssh/ssh_host_ed25519_key
@@ -194,9 +218,8 @@ config:
     SyslogFacility AUTHPRIV
     AuthorizedKeysFile .ssh/authorized_keys
     PasswordAuthentication yes
-    PermitRootLogin yes
+    PermitRootLogin prohibit-password
     ChallengeResponseAuthentication no
-    GSSAPIAuthentication no
     UsePAM yes
     X11Forwarding no
     PrintMotd no
@@ -311,7 +334,6 @@ config:
     session  include  system-auth
     EOF
 
-  # ── KDE screen locker default: auto-lock disabled ────────────────────
   # ── kde-settings profile activation ────────────────────────────────────
   # On Fedora, the kde-settings RPM ships /etc/xdg/plasma-workspace/env/env.sh
   # which adds /usr/share/kde-settings/kde-profile/default/xdg to XDG_CONFIG_DIRS,
@@ -340,18 +362,6 @@ config:
     smallestReadableFont=Noto Sans,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
     toolBarFont=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
     menuFont=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
-    EOF
-
-  # Ship a system-wide default kscreenlockerrc that disables the auto-lock
-  # timer.  Users can override this in their own ~/.config/kscreenlockerrc.
-  # Without this the screen locks after 5 minutes by default, which breaks
-  # first-boot experience since unix_chkpwd requires a known password.
-  - |
-    install -Dm644 /dev/stdin "%{install-root}/etc/xdg/kscreenlockerrc" <<'EOF'
-    [Daemon]
-    Autolock=false
-    LockOnResume=false
-    Timeout=0
     EOF
 
   # ── Mask unused services ────────────────────────────────────────────
@@ -435,7 +445,6 @@ public:
         - '%{indep-libdir}/systemd/system/dbus.service'
         - '%{indep-libdir}/systemd/system/sockets.target.wants/dbus.socket'
         - '%{indep-libdir}/systemd/system/sshd.service'
-        - '%{indep-libdir}/systemd/system/multi-user.target.wants/sshd.service'
         - '%{sysconfdir}/ssh/sshd_config'
         - '%{sysconfdir}/pam.d/sshd'
         - '%{indep-libdir}/sysusers.d/tromso-system.conf'
@@ -452,6 +461,7 @@ public:
         - '%{sysconfdir}/systemd/system/systemd-homed.service'
         - '%{sysconfdir}/systemd/system/debug-shell.service'
         - '%{sysconfdir}/ld.so.conf'
+        - '%{indep-libdir}/dracut/dracut.conf.d/10-bootc-base.conf'
         - '%{datadir}/flatpak/preinstall.d'
         - '%{indep-libdir}/systemd/system/sddm.service.d/debug.conf'
         - '%{sysconfdir}/sddm.conf.d/wayland.conf'
@@ -462,6 +472,5 @@ public:
         - '%{sysconfdir}/pam.d/kde'
         - '%{sysconfdir}/pam.d/kde-fingerprint'
         - '%{sysconfdir}/pam.d/kde-smartcard'
-        - '%{sysconfdir}/xdg/kscreenlockerrc'
         - '%{sysconfdir}/xdg/plasma-workspace/env/kde-settings.sh'
         - '%{datadir}/kde-settings/kde-profile/default/xdg/kdeglobals'

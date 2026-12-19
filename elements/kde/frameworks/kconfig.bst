@@ -17,4 +17,11 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kconfig.git
   track: master
-  ref: v6.25.0-rc1-9-g81140ab8533d078d289d9fd28b567e6ab3fa7e0e
+  ref: v6.33.0-rc1-9-g932fedaae5609bd19f901bbb7efd05e9e6b0983b
+# kconfig master (since 1a24c0c4, "Expose choices as Enum map") calls
+# QQmlPropertyMap::create(), which is new in Qt 6.11. It still declares
+# REQUIRED_QT_VERSION 6.10.0, and Tromso pins Qt 6.10.3, so the nightly
+# failed in build_core (run 46978908522). Drop the patch with the Qt 6.11
+# bump; tests/pytest/test_kconfig_qt_compat.py says when.
+- kind: patch
+  path: patches/kconfig/0001-kconfigpropertymap-build-with-qt-6.10.patch

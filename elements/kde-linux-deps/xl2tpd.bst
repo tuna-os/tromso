@@ -10,7 +10,7 @@ build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
 
 depends:
-- core-deps/ppp.bst
+- gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/ppp.bst
 - freedesktop-sdk.bst:components/openssl.bst
 
 variables:

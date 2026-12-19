@@ -3,7 +3,7 @@ description: kwin
 
 depends:
 - freedesktop-sdk.bst:components/libinput.bst
-- core-deps/libdisplay-info.bst
+- gnome-build-meta.bst:core-deps/libdisplay-info.bst
 - freedesktop-sdk.bst:components/xorg-lib-xcvt.bst
 
 build-depends:
@@ -23,7 +23,7 @@ build-depends:
 - freedesktop-sdk.bst:components/libcap.bst
 - freedesktop-sdk.bst:components/systemd-libs.bst
 - freedesktop-sdk.bst:components/pipewire-daemon.bst
-- core-deps/libdisplay-info.bst
+- gnome-build-meta.bst:core-deps/libdisplay-info.bst
 # Plasma inter-deps
 - kde/qt6/qt6-qt5compat.bst
 - kde/qt6/qt6-qtsvg.bst
@@ -102,3 +102,7 @@ sources:
   url: kde:plasma/kwin.git
   track: master
   ref: v6.5.90-429-g36a51bdf68aa263a4871d9128ff976ea04e7e70f
+- kind: patch
+  path: patches/kwin/0002-kcm-virtualkeyboard-include-qqml.patch
+- kind: patch
+  path: patches/kwin/0003-kcm-xwayland-include-qqml.patch

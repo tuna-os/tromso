@@ -21,9 +21,10 @@ ELEMENTS = REPO / "elements"
 JUNCTION = ELEMENTS / "kde-buildstream.bst"
 WORKFLOW = REPO / ".github" / "workflows" / "track-bst-sources.yml"
 
-# Elements (relative to elements/) that may reference the junction. Empty
-# while the junction is inert.
-ALLOWED_USERS = frozenset()
+# Elements (relative to elements/) that may reference the junction. Step 10
+# group 1 (tuna-os/tromso#533) switched 20 Qt-free leaf components, all
+# referenced from kde/deps.bst.
+ALLOWED_USERS = frozenset({"kde/deps.bst"})
 
 REFERENCE = re.compile(r"\bkde-buildstream\.bst\b")
 
@@ -47,7 +48,7 @@ def test_junction_url_is_aliased_to_the_official_project():
     assert urls == ["kde:packaging/kde-buildstream.git"], urls
 
 
-def test_no_element_uses_the_junction_yet():
+def test_only_allowed_elements_use_the_junction():
     users = set()
     for path in ELEMENTS.rglob("*.bst"):
         if path == JUNCTION:
@@ -92,3 +93,10 @@ def test_source_tracking_does_not_cover_the_junction():
                 "the junction pin moves by hand, with review; automatic "
                 "tracking with automerge must not cover it"
             )
+
+
+def test_junction_overrides_freedesktop_sdk():
+    text = _text(JUNCTION)
+    assert re.search(
+        r"^\s+freedesktop-sdk\.bst:\s*freedesktop-sdk\.bst\s*$", text, re.MULTILINE
+    ), "the nested freedesktop-sdk junction must be overridden: one base"

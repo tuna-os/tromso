@@ -11,7 +11,7 @@ and namespace cleanup.
 ### Status and release gate
 
 The release pipeline for Tromso needs these gates before the first stable
-release and publication of its OCI and R2 ISO artifacts:
+release and publication of its OCI images:
 
 1. **Multi-runner nightly build (`build-tromso-multirunner.yml`)**: The build
    must complete through `build_final`. It must produce

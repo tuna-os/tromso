@@ -43,9 +43,9 @@ tuna-os/tromso
 │   ├── kde/                  qt6 (~30), frameworks (~70), libs (~17), plasma (~41), apps (~9)
 │   ├── kde-linux-deps/       KDE-Linux-specific system dependencies
 │   ├── kde-linux-system/     image/initramfs/repart config
-│   ├── core-deps/, core/     shared core OS dependencies
-│   ├── freedesktop-sdk.bst   external junction (still a real junction — freedesktop-sdk
-│   │                         is genuinely upstream, unlike the retired kde-build-meta one)
+│   ├── core-deps/, core/     the few local dependencies the junctions do not supply
+│   ├── freedesktop-sdk.bst   external junction, same pin as projectbluefin/dakota
+│   ├── gnome-build-meta.bst  external junction, same pin as projectbluefin/dakota
 │   ├── tromso/                Tromso-specific layers (theming, apps, overlays)
 │   └── oci/tromso.bst        top-level build target → ghcr.io/tuna-os/tromso
 └── Justfile
@@ -107,8 +107,8 @@ just generate-bootable-image
 # Boot the image in QEMU
 just boot-vm
 
-# SSH in (password: tromso)
-ssh -p 2222 root@localhost
+# SSH in with the key used to build the disk image
+ssh -p 2222 -i ~/.ssh/id_ed25519 root@localhost
 ```
 
 ### Useful Justfile recipes
@@ -122,6 +122,7 @@ ssh -p 2222 root@localhost
 | `just boot-vm` | Boot the raw image in QEMU (SSH on port 2222, serial on 4444) |
 | `just test` | Run local BATS and Pytest unit test suites |
 | `just lint` | Run bootc container lint on the built OCI image |
+| `just verify-image` | Run every check CI runs on the built OCI image before a push |
 | `just bst <args>` | Run any arbitrary `bst` command inside the build container |
 | `just bootstrap-cache [stages]` | Copy the published CI cache to the local BuildStream cache |
 | `just cache-status [target]` | Count the elements of a target that are in the local cache |
@@ -159,8 +160,13 @@ See `AGENTS.md` for full conventions and workflows.
 ## Verifying Signatures
 
 GitHub Actions OIDC uses [cosign](https://github.com/sigstore/cosign) to sign OCI
-images and live ISOs without a key. Thus, no long-lived signer key can leak or
-need rotation.
+images and live ISOs without a key. The commands below check these keyless
+signatures.
+
+The `sign_final` jobs also sign each OCI image with the private key that
+matches `cosign.pub`, when the `COSIGN_PRIVATE_KEY` secret is set. The jobs get
+that secret from the `release` environment. Installed machines do not check
+this signature yet; #478 tracks a container policy that checks it.
 
 Each identity pattern ends with `@refs/heads/main$`. The certificate records
 the branch that ran the workflow, and `main` is the only protected branch. A
@@ -174,8 +180,8 @@ cosign verify ghcr.io/tuna-os/tromso:latest \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-**Live ISOs** (the workflow publishes `.sig` and `.cert` beside each dated ISO,
-for example `tromso-live-<date>-<sha>.iso.sig`):
+**Live ISOs** (a manual run on `main` keeps `.sig` and `.cert` beside the ISO
+in its run artifacts, for example `tromso-live-<date>-<sha>.iso.sig`):
 
 ```bash
 cosign verify-blob tromso-live-<date>-<sha>.iso \

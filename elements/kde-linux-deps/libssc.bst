@@ -10,6 +10,6 @@ build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
 
 depends:
-- sdk/glib.bst
-- core-deps/libqmi.bst
-- core-deps/protobuf-c.bst
+- gnome-build-meta.bst:sdk/glib.bst
+- freedesktop-sdk.bst:components/libqmi.bst
+- gnome-build-meta.bst:core-deps/protobuf-c.bst

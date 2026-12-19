@@ -2,6 +2,7 @@ kind: manual
 description: uupd payload built from upstream source
 
 build-depends:
+- freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
 - freedesktop-sdk.bst:components/go.bst
 
 depends:
@@ -11,7 +12,7 @@ sources:
 - kind: git_repo
   url: github:ublue-os/uupd.git
   track: v[0-9]*
-  ref: v1.5.9-0-g85f18951a2a8a8dbabf35d8fb157d7106813302e
+  ref: v1.5.10-0-g63f97b0a61b06b39e683993f03c7a096775ede13
 
 variables:
   strip-binaries: ""

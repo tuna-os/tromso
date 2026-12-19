@@ -23,4 +23,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/knotifyconfig.git
   track: master
-  ref: v6.25.0-rc1-2-gac2ecf3c0bbe8d561218176f54b201dbbeba8257
+  ref: v6.33.0-rc1-6-g316fc2ea14758bfc35787694c8f0cf233f88a319

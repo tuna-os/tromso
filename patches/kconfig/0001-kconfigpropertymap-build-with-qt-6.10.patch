@@ -1,0 +1,34 @@
+From a796194e99005c9bfc896d2eb2129066a9b86352 Mon Sep 17 00:00:00 2001
+From: Tromso <noreply@tunaos.org>
+Date: Thu, 3 Dec 2026 04:44:45 +0000
+Subject: [PATCH] KConfigPropertyMap: build with Qt 6.10
+
+QQmlPropertyMap::create() was added in Qt 6.11, but kconfig still
+declares REQUIRED_QT_VERSION 6.10.0. Fall back to the constructor on
+Qt 6.10.
+
+---
+ src/qml/kconfigpropertymap.cpp | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/src/qml/kconfigpropertymap.cpp b/src/qml/kconfigpropertymap.cpp
+index 3bad1534..222f3f02 100644
+--- a/src/qml/kconfigpropertymap.cpp
++++ b/src/qml/kconfigpropertymap.cpp
+@@ -129,7 +129,13 @@ void KConfigPropertyMapPrivate::loadConfig(KConfigPropertyMapPrivate::LoadConfig
+             }
+ 
+             if (!enumMap) {
++#if QT_VERSION >= QT_VERSION_CHECK(6, 11, 0)
+                 enumMap = QQmlPropertyMap::create(q);
++#else
++                // QQmlPropertyMap::create() is new in Qt 6.11; the project
++                // still declares REQUIRED_QT_VERSION 6.10.0.
++                enumMap = new QQmlPropertyMap(q);
++#endif
+                 enumMap->insert(enumHash);
+                 enumMap->freeze();
+                 q->insert(enumKey, QVariant::fromValue(enumMap));
+-- 
+2.43.0
+

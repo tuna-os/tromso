@@ -118,6 +118,26 @@ that merges the reviewed heads without change, and resolve the conflicts
 there. Merge that branch with a merge commit. GitHub then marks each original
 pull request as merged. Pull request #515 is an example.
 
+## Pull requests from the junction tracker
+
+`track-junctions.yml` runs only on manual dispatch. It runs `bst source
+track` for `kde-buildstream.bst` and opens a pull request if there is a new
+pin. The branch is `auto/track-junction-<name>`.
+
+The workflow does not track `freedesktop-sdk.bst` and `gnome-build-meta.bst`.
+These pins, patch queues and options follow `projectbluefin/dakota`, so that
+the junction elements have the cache keys of Dakota. Then they come from
+`cache.projectbluefin.io`. The `follow-junctions.yml` workflow of
+`tuna-os/bst-ci` sets these pins.
+
+- The workflow never merges a pull request. A maintainer must review it.
+- The pull request build is the test. Tromsø has no `next` branch. The build
+  on the pull request builds the new pin against the current `main`. A `next`
+  branch would add a second place to keep in sync. Revisit this if a pin
+  needs more than one pull request to land.
+- Merge only after the full build passes. If the junction supplies the
+  kernel, systemd, bootc or Secure Boot elements, also do the boot proof.
+
 ## Pull requests from the source tracker
 
 Renovate cannot read `.bst` files. `track-bst-sources.yml` runs
@@ -143,16 +163,27 @@ open from the `auto/track-elements` branch. The title is
 ## Who owns what
 
 `.github/CODEOWNERS` gives @hanthor the paths with security risk: `.github/`,
-container files, sudoers, polkit rules, `sshd_config`, and cosign files. Pull
-request #514 made this list small on purpose. All other paths have no code
-owner, so a maintainer or the hive can review them.
+`keys/`, container files, sudoers, polkit rules, `sshd_config`, and cosign
+files. Since issue #545, @hanthor also owns login policy and trust material:
+PAM files (`pam.d/`, `*.pam`), polkit actions (`*.policy`), the container
+signature policy (`policy.json`, `registries.d/`), and key and certificate
+files (`*.gpg`, `*.asc`, `*.pub`, `*.pem`, `*.crt`, `*.cer`). Pull request
+#514 made this list small on purpose.
+
+@SohamG owns the distribution paths `elements/`, `files/`, `patches/` and
+`include/` (issue #541). The risky-path lines come after those in the file, so
+the last match keeps a risky file, such as a sudoers file under `files/`, with
+@hanthor. All other paths have no code owner, so a maintainer or the hive can review them.
+Branch protection on `main` does not need code-owner review, so these
+entries request a review but do not block a merge.
 
 | Area | Owner today |
 |---|---|
-| Signing keys, repository secrets, R2 bucket, branch protection | @hanthor |
+| Signing keys, repository secrets, branch protection | @hanthor |
 | Release decisions: promotion to stable, rollback | @hanthor |
 | Shared build workflow | `tuna-os/bst-ci`. Its pin in `build-tromso-multirunner.yml` moves by Renovate. |
-| Elements, live ISO, install tests, docs | open; tell us what you want to own |
+| Elements, `files/`, `patches/`, `include/` | @SohamG |
+| Live ISO, install tests, docs | open; tell us what you want to own |
 
 ## Where the hive agents fit
 

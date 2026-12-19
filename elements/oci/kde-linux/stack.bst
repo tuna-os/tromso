@@ -7,6 +7,13 @@ depends:
 - freedesktop-sdk.bst:components/composefs.bst
 - kde/deps.bst
 
+# bash and coreutils: freedesktop-sdk 26.08 runtime-minimal has neither, and the
+# compose integration commands (ln, rm, ...) need them in the sandbox
+- freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
+- freedesktop-sdk.bst:components/findutils.bst
+- freedesktop-sdk.bst:components/grep.bst
+- freedesktop-sdk.bst:components/sed.bst
+
 # OS-related config (reused from gnomeos, not KDE-specific)
 - kde-linux-system/fwupd-efi-signed-maybe.bst
 - kde-linux-system/import-deployment-pub-key.bst
@@ -29,7 +36,7 @@ depends:
 - freedesktop-sdk.bst:components/ostree.bst
 - freedesktop-sdk.bst:components/composefs.bst
 
-- oci/integration/lvm2-enable-activation.bst
+- gnome-build-meta.bst:oci/integration/lvm2-enable-activation.bst
 
 public:
   bst:

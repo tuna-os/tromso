@@ -44,6 +44,13 @@ ALLOWLIST = {
     "elements/kde/qt6/pyside6.bst",
     "elements/kde/qt6/shiboken6.bst",
     "patches/freedesktop-sdk/0012",
+    # Vendored gnome-build-meta copies, replaced by the gnome-build-meta
+    # junction. docs/UPSTREAM-ALIGNMENT.md records the state before that.
+    "elements/sdk",
+    "elements/sdk-deps",
+    "elements/core-deps/systemd.bst",
+    "elements/core/sysprof-app.bst",
+    "elements/sdk/webkitgtk-6.0.bst",
     # Generated or gitignored (see docs/adr/0005-fakecap-manifest-is-generated.md).
     "files/fakecap-manifest.tsv",
     "files/fakecap/fakecap-restore.c",

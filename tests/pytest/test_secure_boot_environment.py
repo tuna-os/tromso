@@ -1,15 +1,15 @@
 """The Secure Boot key is readable only in the `secure-boot-signing` environment.
 
 GitHub gives an environment secret only to a job that names the environment,
-and the environment admits only the branches in its branch policy (main and
-stable). A workflow on any other branch gets no key. That holds only while
+and the environment admits only the branches in its branch policy (main
+only). A workflow on any other branch gets no key. That holds only while
 each job that reads the key names the environment, so this test fails when a
 workflow reads `TUNAOS_SB_KEY` or `TUNAOS_SB_CERT` in any other place.
 
 Accepted forms:
 
 - a job with steps whose `environment` is the fixed name, or the expression
-  below (the name on main and stable, empty on every other ref, so that a
+  below (the name on main only, empty on every other ref, so that a
   branch dispatch still builds, with no environment);
 - a `uses:` job that passes the secret by name to a local reusable workflow
   in which each job that reads the secret names the environment. A `uses:`
@@ -26,7 +26,7 @@ WORKFLOWS = REPO / ".github" / "workflows"
 ENVIRONMENT = "secure-boot-signing"
 SECRETS = ("TUNAOS_SB_KEY", "TUNAOS_SB_CERT")
 CONDITIONAL = (
-    "${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stable')"
+    "${{ github.ref == 'refs/heads/main'"
     " && 'secure-boot-signing' || '' }}"
 )
 # GitHub ignores the case of a secret name.

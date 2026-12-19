@@ -17,4 +17,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kitemmodels.git
   track: master
-  ref: v6.25.0-rc1-1-gbd7122922894a6dbff2fb50e1b458107a78de696
+  ref: v6.33.0-rc1-1-g127e0f143a8d9378dec0b85e373cbe1584f207eb

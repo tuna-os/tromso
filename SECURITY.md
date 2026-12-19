@@ -33,6 +33,15 @@ Tromso images are:
 - Built in CI from fixed BuildStream elements with a content-addressed cache
 - Published as OCI images to `ghcr.io/tuna-os/tromso`
 - Built inside a pinned `bst2` container with local CASD
+- Installed with sshd off and Plasma's screen lock on. An administrator can
+  enable sshd locally; root login then needs a key.
+
+Installed machines do not verify the cosign signature on `bootc upgrade`.
+The shipped `/etc/containers/policy.json` uses `insecureAcceptAnything`, so
+GHCR over TLS is the only authentication on the update path. The keyless
+signature supports the manual `cosign verify` command in `README.md`.
+Anyone who can write the `:latest` tag can serve a root filesystem that
+machines install.
 
 ## Supply Chain Security
 

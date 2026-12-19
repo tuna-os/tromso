@@ -59,8 +59,16 @@ If bootc build fails in the containerized BuildStream environment:
 All KDE/Plasma/freedesktop-sdk package definitions live directly in this
 repo's `elements/` tree — edit them in place, same as any other element.
 No separate repo, no junction, no tarball-ref update dance. `freedesktop-sdk`
-itself remains a real external junction (`elements/freedesktop-sdk.bst`) and
-is tracked/updated the normal way (`bst source track`).
+and `gnome-build-meta` remain real external junctions
+(`elements/freedesktop-sdk.bst`, `elements/gnome-build-meta.bst`). Their
+refs, patch queues (`patches/freedesktop-sdk`, `patches/freedesktop-sdk-dakota`,
+`patches/gnome-build-meta`) and options (`x86_64_v3`) are the same as in
+`projectbluefin/dakota`, so junction elements get Dakota's cache keys and come
+from `cache.projectbluefin.io`. Do not track or bump these two junctions on
+their own; follow Dakota (tuna-os/bst-ci `follow-junctions.yml`). Do not copy
+a junction element into `elements/` to change it: a local element never
+shares Dakota's cache key, and neither does anything above it. Tromso's own
+freedesktop-sdk patches go in `patches/freedesktop-sdk-tromso`.
 
 ---
 
@@ -179,7 +187,7 @@ If the VM hangs or boots to an emergency shell with "Ordering cycle found" messa
 To ensure the system boots to a KDE login:
 1. **Explicit Enablement**: SDDM must be explicitly enabled in `elements/tromso/system-config.bst` by creating symlinks for `display-manager.service` and adding `sddm.service` to `graphical.target.wants`.
 2. **Default Target**: The default systemd target should be symlinked to `graphical.target`.
-3. **Dependencies**: SDDM requires `accountsservice` (`core-deps/accountsservice.bst`) to list users and manage sessions. Ensure it is in `elements/tromso/deps.bst`.
+3. **Dependencies**: SDDM requires `accountsservice` (`gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/accountsservice.bst`) to list users and manage sessions. Ensure it is in `elements/tromso/deps.bst`.
 4. **Software Rendering**: In virtualized environments (libvirt/QEMU), SDDM may fail to start with GPU errors. Add a systemd drop-in for `sddm.service` setting `Environment=QT_QUICK_BACKEND=software` to use the software rasterizer.
 
 ### Linker Cache (`ldconfig`)
@@ -273,3 +281,30 @@ CI troubleshooting log (append to it while debugging CI).
   official KDE BuildStream project — not a migration target yet, revisit
   later (issue #85). Note official KDE Linux itself (`invent.kde.org/kde-linux/kde-linux`)
   uses mkosi+Arch, not BuildStream at all.
+
+## Working alongside Hive
+
+This repository is worked by Hive, an automated agent fleet that claims
+issues labelled `stage/010-actionable` + `approved-direction`. If you are
+an agent that is not Hive, feed and unblock that pipeline rather than
+running a parallel one. Canonical guidance:
+<https://github.com/tuna-os/.github/blob/main/AGENTS.md#working-alongside-hive>
+
+- Don't implement or open a PR covering a `stage/010-actionable` +
+  `approved-direction` issue unless James explicitly directs you to;
+  skip anything with a live `hive:claim`, `stage/020-claimed`, or
+  `stage/030-pr-in-progress`.
+- Shape Hive-ready issues (problem, evidence, scope, acceptance
+  checklist) instead of writing parallel PRs, and never add
+  `approved-direction` to your own filings — that is a human signal.
+- An open PR covering an issue locks Hive out of it
+  (`stage/040-covered-by-pr`), even if red or abandoned: land promptly
+  or close it and release the issue. Resolve review threads promptly.
+- Be CI-light: never re-run a full suite to check greenness (cancelled
+  ≠ failed), don't push no-op branch updates, batch related changes.
+- Label honestly (`epic` is never-claim; `stage/045-needs-decision`
+  parks for a maintainer ruling) and don't strip Hive's `stage/*`,
+  `agent/*`, or `hive/*` labels.
+- Security-sensitive work (auth, crypto, canonicalisation,
+  account-recovery, sec-check findings) stays human-gated: shape the
+  issue, flag the risk, and stop.
