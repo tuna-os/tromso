@@ -120,3 +120,6 @@ files/fakecap-manifest.tsv
 
 # Compiled by `just chunkify` from files/fakecap/fakecap-restore.c
 files/fakecap/fakecap-restore
+
+# pip --user installs into a worktree HOME
+.local/

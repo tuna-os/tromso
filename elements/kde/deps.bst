@@ -77,7 +77,7 @@ depends:
 # Firewall
 - kde-linux-deps/nftables.bst
 - kde-linux-deps/firewalld.bst
-- kde-linux-deps/ufw.bst
+- kde-buildstream.bst:components/ufw.bst
 
 # VPN plugins (NetworkManager)
 - kde-linux-deps/NetworkManager-openvpn.bst
@@ -125,17 +125,17 @@ depends:
 - freedesktop-sdk.bst:components/sbsigntools-maybe.bst
 - freedesktop-sdk.bst:components/ccid.bst
 - freedesktop-sdk.bst:components/libva.bst
-- kde-linux-deps/powertop.bst
+- kde-buildstream.bst:components/powertop.bst
 - kde-linux-deps/solaar.bst
 - kde-buildstream.bst:components/ydotool.bst
-- kde-linux-deps/libratbag.bst
+- kde-buildstream.bst:components/libratbag.bst
 - kde-linux-deps/steam-devices.bst
-- kde-linux-deps/pam-u2f.bst
-- kde-linux-deps/yubikey-manager.bst
-- kde-linux-deps/acsccid.bst
+- kde-buildstream.bst:components/pam-u2f.bst
+- kde-buildstream.bst:components/yubikey-manager.bst
+- kde-buildstream.bst:components/acsccid.bst
 - kde-linux-deps/usb-modeswitch.bst
 - kde-linux-deps/usbmuxd.bst
-- kde-linux-deps/udev-hid-bpf.bst
+- kde-buildstream.bst:components/udev-hid-bpf.bst
 # Intel GPU media/video acceleration
 - kde-linux-deps/libvpl.bst
 - kde-linux-deps/vpl-gpu-rt.bst
@@ -152,7 +152,7 @@ depends:
 
 # Filesystem support
 # ntfs-3g omitted: modern kernels have ntfs3 built-in (5.15+)
-- kde-linux-deps/btrfsmaintenance.bst
+- kde-buildstream.bst:components/btrfsmaintenance.bst
 - freedesktop-sdk.bst:components/e2fsprogs.bst
 - freedesktop-sdk.bst:components/dosfstools.bst
 - freedesktop-sdk.bst:components/xfsprogs.bst
@@ -164,9 +164,9 @@ depends:
 # Printing and scanning
 - kde-linux-deps/sane-backends.bst
 - kde-linux-deps/sane-airscan.bst
-- kde-linux-deps/cups-browsed.bst
-- kde-linux-deps/ipp-usb.bst
-- kde-linux-deps/gutenprint.bst
+- kde-buildstream.bst:components/cups-browsed.bst
+- kde-buildstream.bst:components/ipp-usb.bst
+- kde-buildstream.bst:components/gutenprint.bst
 - kde-linux-deps/hplip.bst
 
 # VM support
@@ -198,13 +198,13 @@ depends:
 
 # Shell
 - kde-linux-deps/fish.bst
-- kde-linux-deps/zsh.bst
+- kde-buildstream.bst:components/zsh.bst
 
 # Zsh plugins
-- kde-linux-deps/zsh-autosuggestions.bst
-- kde-linux-deps/zsh-syntax-highlighting.bst
-- kde-linux-deps/zsh-history-substring-search.bst
-- kde-linux-deps/zsh-completions.bst
+- kde-buildstream.bst:components/zsh-autosuggestions.bst
+- kde-buildstream.bst:components/zsh-syntax-highlighting.bst
+- kde-buildstream.bst:components/zsh-history-substring-search.bst
+- kde-buildstream.bst:components/zsh-completions.bst
 
 # Flathub
 - kde-linux-deps/flathub-config.bst
@@ -248,7 +248,7 @@ depends:
 - kde-linux-deps/qemu-guest-agent.bst
 
 # XDG portal backends
-- kde-linux-deps/xdg-desktop-portal-gtk.bst
+- kde-buildstream.bst:components/xdg-desktop-portal-gtk.bst
 
 # Archive format support (Ark)
 # arj disabled: needs 9 Arch security patches + custom build system, low priority
@@ -265,7 +265,7 @@ depends:
 # Encrypted filesystems
 - kde-linux-deps/encfs.bst
 - kde-linux-deps/cryfs.bst
-- kde-linux-deps/gocryptfs.bst
+- kde-buildstream.bst:components/gocryptfs.bst
 
 # Filesystem tools
 - freedesktop-sdk.bst:components/exfat-progs.bst
@@ -273,11 +273,11 @@ depends:
 - kde-buildstream.bst:components/quota-tools.bst
 
 # Android tools (ADB/fastboot)
-- kde-linux-deps/android-tools.bst
+- kde-buildstream.bst:components/android-tools.bst
 
 # Audio encoding/decoding
-- kde-linux-deps/libopusenc.bst
-- kde-linux-deps/opus-tools.bst
+- kde-buildstream.bst:components/libopusenc.bst
+- kde-buildstream.bst:components/opus-tools.bst
 
 # Spell checking and location
 - freedesktop-sdk.bst:components/hunspell.bst
@@ -288,13 +288,13 @@ depends:
 
 # Image codecs (HDR/JPEG XR)
 - kde-linux-deps/imath.bst
-- kde-linux-deps/openexr.bst
-- kde-linux-deps/jxrlib.bst
+- kde-buildstream.bst:components/openexr.bst
+- kde-buildstream.bst:components/jxrlib.bst
 
 # OCR support (Tesseract)
-- kde-linux-deps/leptonica.bst
+- kde-buildstream.bst:components/leptonica.bst
 - kde-linux-deps/tesseract-data-eng.bst
-- kde-linux-deps/tesseract.bst
+- kde-buildstream.bst:components/tesseract.bst
 
 # Fonts
 - kde-linux-deps/noto-fonts-emoji.bst
@@ -306,7 +306,7 @@ depends:
 - kde-linux-deps/libdbusmenu-gtk3.bst
 - kde-linux-deps/ayatana-ido.bst
 - kde-linux-deps/libayatana-indicator.bst
-- kde-linux-deps/appmenu-gtk-module.bst
+- kde-buildstream.bst:components/appmenu-gtk-module.bst
 - kde-linux-deps/libappindicator-gtk3.bst
 
 # AppImage support
