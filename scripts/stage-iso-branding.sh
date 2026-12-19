@@ -5,9 +5,10 @@
 # (<target>/payload_ref), which can predate the branding in this checkout.
 # The live ISO must still show the brand in files/branding/generated/, so
 # the build copies that tree over the payload. This script stages the tree
-# in the container build context and writes the live /usr/lib/os-release:
-# the generated branding keys plus the technical keys the image's
-# include/branding-os-release.yml adds.
+# in the container build context and writes the live /usr/lib/os-release (the
+# generated branding keys plus the technical keys the image's
+# include/branding-os-release.yml adds) and /etc/hostname (staged here for COPY
+# because Podman bind-mounts /etc/hostname during RUN and discards writes).
 #
 # Usage: stage-iso-branding.sh <destination>
 set -euo pipefail
@@ -18,7 +19,7 @@ GENERATED="${REPO_ROOT}/files/branding/generated"
 
 # shellcheck source=../files/branding/generated/branding.env
 . "${GENERATED}/branding.env"
-: "${SIBLING_ID:?}" "${SIBLING_IMAGE:?}" "${SIBLING_IMAGE_VENDOR:?}"
+: "${SIBLING_ID:?}" "${SIBLING_IMAGE:?}" "${SIBLING_IMAGE_VENDOR:?}" "${SIBLING_LIVE_HOSTNAME:?}"
 
 rm -rf "${DEST}"
 mkdir -p "${DEST}/usr/lib" "${DEST}/etc"
@@ -42,3 +43,5 @@ IMAGE_VERSION="latest"
 EOS
 } >"${DEST}/usr/lib/os-release"
 ln -sfn ../usr/lib/os-release "${DEST}/etc/os-release"
+printf '%s\n' "${SIBLING_LIVE_HOSTNAME}" >"${DEST}/etc/hostname"
+chmod 0644 "${DEST}/etc/hostname"
