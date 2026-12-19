@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tromso <tromso@tunaos.org>
+Date: Sat, 12 Dec 2026 04:56:42 +0000
+Subject: [PATCH 1/3] qt: Tromso runtime layout and feature set
+
+Upstream-Status: Tromso
+Exit: Drop each hunk when kde-buildstream adopts it.
+
+- Install the Qt modules into /usr/lib. Tromso's KDE elements, the OCI
+  ldconfig setup and /etc/ld.so.conf.d expect /usr/lib, not a multiarch
+  libdir.
+- Turn on vulkan, xcb, xcb_xlib, fontconfig, system_freetype and
+  system_harfbuzz explicitly. Without fontconfig in the sandbox Qt silently
+  disabled the feature and SDDM and Plasma drew every glyph as an empty box
+  (tuna-os/tromso#600). An explicit feature makes configure fail instead.
+- Break the qtpaths6, androiddeployqt6 and qmake6 hardlinks. The
+  freedesktop-sdk stripper refuses files with multiple hardlinks.
+---
+ elements/qt/qtbase.bst | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
+
+diff --git a/elements/qt/qtbase.bst b/elements/qt/qtbase.bst
+index 440be51..7b6cfde 100644
+--- a/elements/qt/qtbase.bst
++++ b/elements/qt/qtbase.bst
+@@ -49,17 +49,35 @@ depends:
+ - freedesktop-sdk.bst:components/zlib.bst
+ variables:
+   arch-cmake-local: ''
+-  cmake-local: -DINSTALL_ARCHDATADIR=lib -DQT_CREATE_VERSIONED_HARD_LINK=OFF -DQT_DISABLE_RPATH=ON -DBUILD_WITH_PCH=FALSE -DQT_FEATURE_openssl_linked=ON -DQT_FEATURE_system_sqlite=ON %{arch-cmake-local}
++  cmake-local: -DINSTALL_ARCHDATADIR=lib -DQT_CREATE_VERSIONED_HARD_LINK=OFF -DQT_DISABLE_RPATH=ON -DBUILD_WITH_PCH=FALSE -DQT_FEATURE_openssl_linked=ON -DQT_FEATURE_system_sqlite=ON -DQT_FEATURE_vulkan=ON -DQT_FEATURE_xcb=ON -DQT_FEATURE_xcb_xlib=ON -DQT_FEATURE_fontconfig=ON -DQT_FEATURE_system_freetype=ON -DQT_FEATURE_system_harfbuzz=ON %{arch-cmake-local}
+ (?):
+ - arch == 'x86_64':
+     variables:
+-      arch-cmake-local: -DINSTALL_LIBDIR=/usr/lib/x86_64-linux-gnu
++      # Tromso installs the whole graph into /usr/lib; keep Qt there.
++      arch-cmake-local: -DINSTALL_LIBDIR=/usr/lib
+ - arch == 'aarch64':
+     variables:
+-      arch-cmake-local: -DINSTALL_LIBDIR=/usr/lib/aarch64-linux-gnu
++      arch-cmake-local: -DINSTALL_LIBDIR=/usr/lib
+ environment:
+   INSTALL_ROOT: '%{install-root}'
+   FLATPAK_DEST: '%{prefix}'
++config:
++  install-commands:
++    (>):
++    - |
++      # Break hardlinks that confuse freedesktop-sdk-stripper. Qt installs
++      # qtpaths/qtpaths6, androiddeployqt/androiddeployqt6 and qmake/qmake6
++      # as hardlinks to the same inode. Re-copy each through a temp.
++      for f in "%{install-root}"/usr/bin/qtpaths6 \
++                "%{install-root}"/usr/bin/androiddeployqt6 \
++                "%{install-root}"/usr/bin/qmake6; do
++        base="${f%6}"
++        if [ -f "$f" ] && [ -f "$base" ]; then
++          cp "$f" "${f}.tmp" && mv "${f}.tmp" "$f"
++          cp "$base" "${base}.tmp" && mv "${base}.tmp" "$base"
++        fi
++      done
++
+ public:
+   bst:
+     split-rules:

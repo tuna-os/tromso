@@ -15,10 +15,10 @@ build-depends:
 - kde/frameworks/extra-cmake-modules.bst
 - kde/frameworks/kpackage.bst
 - kde/frameworks/karchive.bst
-- kde/qt6/qt6-qtbase.bst
-- kde/qt6/qt6-qtconnectivity.bst
-- kde/qt6/qt6-qtdeclarative.bst
-- kde/qt6/qt6-qtshadertools.bst
+- kde-buildstream.bst:qt/qtbase.bst
+- kde-buildstream.bst:qt/qtconnectivity.bst
+- kde-buildstream.bst:qt/qtdeclarative.bst
+- kde-buildstream.bst:qt/qtshadertools.bst
 - freedesktop-sdk.bst:components/mesa-headers.bst
 - kde/libs/kirigami-addons.bst
 - kde/frameworks/kirigami.bst
@@ -37,7 +37,7 @@ build-depends:
 - kde/frameworks/knotifications.bst
 - kde/frameworks/qqc2-desktop-style.bst
 - freedesktop-sdk.bst:components/dbus.bst
-- kde/qt6/qt6-qtmultimedia.bst
+- kde-buildstream.bst:qt/qtmultimedia.bst
 
 variables:
   cmake-local: >-

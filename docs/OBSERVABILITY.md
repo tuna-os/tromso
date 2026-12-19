@@ -87,8 +87,8 @@ To measure cache efficiency and find slow elements:
 2. **Slow Elements**: Monitor durations of the heavy elements from `build-tromso-multirunner.yml`:
    - `gnome-build-meta.bst:sdk/webkitgtk-6.0.bst` (~249 min before it came from the Dakota cache)
    - `freedesktop-sdk.bst:components/llvm.bst` (~126 min)
-   - `kde/qt6/qt6-qtdeclarative.bst` (~57 min)
-   - `kde/qt6/qt6-qtbase.bst` (~43 min)
+   - `kde-buildstream.bst:qt/qtdeclarative.bst` (~57 min)
+   - `kde-buildstream.bst:qt/qtbase.bst` (~43 min)
    - `freedesktop-sdk.bst:components/rust.bst` (~35 min)
    Move elements that take over 30 minutes into `extra_core_targets` if multiple chunks build them. Then `build_core` builds them once and shares them through CAS.
 3. **Remote Execution**: After operators configure `CASD_CLIENT_CERT` and `CASD_CLIENT_KEY` (tromso#311), record remote execution and local fallback. This helps to detect unexpected builds on local runners.

@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tromso <tromso@tunaos.org>
+Date: Sat, 12 Dec 2026 04:56:42 +0000
+Subject: [PATCH 2/3] qttools: break qtdiag hardlinks before the stripper
+
+Upstream-Status: Tromso
+Exit: Drop when kde-buildstream breaks the qtdiag hardlinks itself.
+
+qtdiag and qtdiag6 are installed as hardlinks to the same inode. The
+freedesktop-sdk stripper refuses files with multiple hardlinks.
+---
+ elements/qt/qttools.bst | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/elements/qt/qttools.bst b/elements/qt/qttools.bst
+index 98902b6..6701813 100644
+--- a/elements/qt/qttools.bst
++++ b/elements/qt/qttools.bst
+@@ -16,6 +16,18 @@ depends:
+ environment:
+   INSTALL_ROOT: '%{install-root}'
+   FLATPAK_DEST: '%{prefix}'
++config:
++  install-commands:
++    (>):
++    - |
++      # qtdiag/qtdiag6 are hard-linked; break them before the
++      # freedesktop-sdk stripper runs (it refuses files with multiple links).
++      find /buildstream-install/usr/bin -type f -links +1 | while IFS= read -r f; do
++        tmp=$(mktemp "${f}.XXXXXX")
++        cp -a "$f" "$tmp"
++        mv -f "$tmp" "$f"
++      done
++
+ public:
+   bst:
+     split-rules:

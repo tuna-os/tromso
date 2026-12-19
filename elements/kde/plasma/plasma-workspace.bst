@@ -9,10 +9,10 @@ build-depends:
 - kde/frameworks/networkmanager-qt.bst
 - kde/frameworks/plasma-wayland-protocols.bst
 - kde/libs/qcoro.bst
-- kde/qt6/qt6-qtbase.bst
-- kde/qt6/qt6-qtlocation.bst
-- kde/qt6/qt6-qtpositioning.bst
-- kde/qt6/qt6-qtsvg.bst
+- kde-buildstream.bst:qt/qtbase.bst
+- kde-buildstream.bst:qt/qtlocation.bst
+- kde-buildstream.bst:qt/qtpositioning.bst
+- kde-buildstream.bst:qt/qtsvg.bst
 # X11 libs needed by ksmserver (ICE/SM for session management)
 - freedesktop-sdk.bst:components/xorg-lib-ice.bst
 - freedesktop-sdk.bst:components/xorg-lib-sm.bst
@@ -45,9 +45,9 @@ build-depends:
 - kde/libs/kirigami-addons.bst
 - kde/frameworks/kquickcharts.bst
 - kde/frameworks/kuserfeedback.bst
-- kde/qt6/qt6-qtdeclarative.bst
-- kde/qt6/qt6-qtshadertools.bst
-- kde/qt6/qt6-qtwayland.bst
+- kde-buildstream.bst:qt/qtdeclarative.bst
+- kde-buildstream.bst:qt/qtshadertools.bst
+- kde-buildstream.bst:qt/qtwayland.bst
 - freedesktop-sdk.bst:components/mesa-headers.bst
 - kde/frameworks/karchive.bst
 - kde/frameworks/kauth.bst

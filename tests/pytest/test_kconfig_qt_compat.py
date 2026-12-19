@@ -1,42 +1,34 @@
-"""kconfig master vs. Tromso's pinned Qt (nightly run 46978908522).
+"""The kconfig Qt 6.10 compatibility patch is gone with the Qt 6.12 switch.
 
-kconfig tracks master. Since 1a24c0c4 it calls QQmlPropertyMap::create(),
-which Qt added in 6.11, but it still declares REQUIRED_QT_VERSION 6.10.0.
-Tromso pins Qt 6.10.3, so kconfig.bst carries a patch that falls back to
-the constructor. The patch is guarded by QT_VERSION, so it is harmless on
-6.11; this test asks for its removal once Qt is bumped.
+kconfig master (since 1a24c0c4, "Expose choices as Enum map") calls
+QQmlPropertyMap::create(), which Qt added in 6.11. It still declared
+REQUIRED_QT_VERSION 6.10.0, so Tromso carried
+patches/kconfig/0001-kconfigpropertymap-build-with-qt-6.10.patch while it
+pinned Qt 6.10.3. Step 11 of docs/UPSTREAM-ALIGNMENT.md moved Qt to 6.12
+(tuna-os/tromso#534), and the patch was removed with it.
 
 Pure source inspection: stdlib only.
 """
 
-import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 KCONFIG = (REPO / "elements/kde/frameworks/kconfig.bst").read_text()
-QTDECLARATIVE = (REPO / "elements/kde/qt6/qt6-qtdeclarative.bst").read_text()
+JUNCTION = (REPO / "elements/kde-buildstream.bst").read_text()
 PATCH = "patches/kconfig/0001-kconfigpropertymap-build-with-qt-6.10.patch"
 
 
-def _qt_version():
-    match = re.search(r"qtdeclarative-everywhere-src-(\d+)\.(\d+)\.(\d+)\.tar", QTDECLARATIVE)
-    assert match, "cannot read the Qt Declarative version"
-    return tuple(int(part) for part in match.groups())
+def test_kconfig_uses_the_upstream_qt6_elements():
+    for module in ("qtbase", "qtdeclarative", "qtshadertools", "qttools"):
+        assert f"kde-buildstream.bst:qt/{module}.bst" in KCONFIG, module
+    assert "kde/qt6/qt6-" not in KCONFIG
 
 
-def test_kconfig_builds_against_the_pinned_qt():
-    if _qt_version() >= (6, 11, 0):
-        assert PATCH not in KCONFIG, "Qt is 6.11 or later: drop the kconfig patch"
-        return
-    assert f"path: {PATCH}" in KCONFIG
-    patch = (REPO / PATCH).read_text()
-    assert "QQmlPropertyMap::create(q)" in patch
-    assert "#if QT_VERSION >= QT_VERSION_CHECK(6, 11, 0)" in patch
-    assert "new QQmlPropertyMap(q)" in patch
+def test_obsolete_qt610_patch_is_gone():
+    assert PATCH not in KCONFIG
+    assert not (REPO / PATCH).exists()
 
 
-def test_patch_follows_the_tracked_source():
-    """The patch source must come after the git_repo source it patches."""
-    sources = KCONFIG[KCONFIG.index("sources:"):]
-    if PATCH in sources:
-        assert sources.index("kind: git_repo") < sources.index(PATCH)
+def test_junction_serves_qt_612():
+    assert "version: 6.12.0" not in JUNCTION  # pins are in the upstream repo
+    assert "qt/qtbase.bst" in KCONFIG

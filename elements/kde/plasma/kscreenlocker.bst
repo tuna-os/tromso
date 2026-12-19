@@ -4,7 +4,7 @@ description: kscreenlocker
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - kde/frameworks/extra-cmake-modules.bst
-- kde/qt6/qt6-qtbase.bst
+- kde-buildstream.bst:qt/qtbase.bst
 - kde/frameworks/kcmutils.bst
 - kde/frameworks/kconfigwidgets.bst
 - kde/frameworks/kpackage.bst
@@ -30,9 +30,9 @@ build-depends:
 - kde/frameworks/kwindowsystem.bst
 - kde/frameworks/kxmlgui.bst
 - kde/frameworks/ksvg.bst
-- kde/qt6/qt6-qtsvg.bst
-- kde/qt6/qt6-qtdeclarative.bst
-- kde/qt6/qt6-qtwayland.bst
+- kde-buildstream.bst:qt/qtsvg.bst
+- kde-buildstream.bst:qt/qtdeclarative.bst
+- kde-buildstream.bst:qt/qtwayland.bst
 - kde/frameworks/karchive.bst
 - kde/plasma/plasma-activities.bst
 - kde/frameworks/breeze-icons.bst

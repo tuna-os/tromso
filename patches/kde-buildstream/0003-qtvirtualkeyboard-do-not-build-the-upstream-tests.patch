@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tromso <tromso@tunaos.org>
+Date: Sat, 12 Dec 2026 04:56:42 +0000
+Subject: [PATCH 3/3] qtvirtualkeyboard: do not build the upstream tests
+
+Upstream-Status: Tromso
+Exit: Drop when the tests pass in the Tromso sandbox.
+
+Tromso does not run Qt module test suites; the virtual keyboard tests are
+not part of the image.
+---
+ elements/qt/qtvirtualkeyboard.bst | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/elements/qt/qtvirtualkeyboard.bst b/elements/qt/qtvirtualkeyboard.bst
+index 9ef6cbc..a47e94e 100644
+--- a/elements/qt/qtvirtualkeyboard.bst
++++ b/elements/qt/qtvirtualkeyboard.bst
+@@ -13,6 +13,9 @@ depends:
+ - qt/qtdeclarative.bst
+ - qt/qtmultimedia.bst
+ - qt/qtsvg.bst
++variables:
++  cmake-local: -DBUILD_TESTING=OFF
++
+ public:
+   bst:
+     split-rules:
