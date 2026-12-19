@@ -83,7 +83,9 @@ def test_the_iso_reads_the_generated_names():
     assert "files/branding/generated/branding.env" in build_iso
     assert 'LABEL="${SIBLING_ISO_LABEL}_LIVE"' in build_iso
     live = (REPO / "tromso/src/configure-live.sh").read_text()
-    assert "sibling-branding.env" in live and "${SIBLING_LIVE_HOSTNAME}" in live
+    assert "sibling-branding.env" in live
+    stage_script = (REPO / "scripts/stage-iso-branding.sh").read_text()
+    assert "${SIBLING_LIVE_HOSTNAME" in stage_script
     for name in ("images.json", "recipe.json"):
         text = (REPO / "tromso/src/etc/bootc-installer" / name).read_text()
         assert "@SIBLING_NAME@" in text, name
@@ -106,6 +108,7 @@ def test_the_iso_build_stages_the_checkouts_brand(tmp_path):
     assert f'NAME="{env["SIBLING_NAME"]}"' in os_release
     assert 'ID_LIKE=fedora' in os_release  # technical keys follow the branding keys
     assert (stage / "etc/os-release").is_symlink()
+    assert (stage / "etc/hostname").read_text().strip() == env["SIBLING_LIVE_HOSTNAME"]
 
     containerfile = (REPO / "tromso/Containerfile").read_text()
     assert "COPY .iso-branding-rootfs/ /" in containerfile

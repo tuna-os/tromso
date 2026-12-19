@@ -309,6 +309,8 @@ runroot = "/run/containers/storage"
 graphroot = "/var/lib/containers/storage"
 STOREOF
 
-# ── Live network defaults ─────────────────────────────────────────────────────
-mkdir -p /usr/lib/tmpfiles.d
-echo "f /etc/hostname 0644 - - - ${SIBLING_LIVE_HOSTNAME}" > /usr/lib/tmpfiles.d/live-hostname.conf
+# ── Live hostname ─────────────────────────────────────────────────────────────
+# /etc/hostname is staged by scripts/stage-iso-branding.sh and copied into the
+# image by Containerfile COPY (not written here in RUN, where Podman
+# bind-mounts /etc/hostname and discards writes, and not via tmpfiles, which
+# runs after systemd PID 1 reads /etc/hostname; tromso#667).
