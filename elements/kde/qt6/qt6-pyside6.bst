@@ -1,3 +1,5 @@
+# No image element depends on this element now: its Qt 6.12 configure failure
+# is tracked in tuna-os/tromso#725 (fix or drop). Kept local, not deleted.
 kind: cmake
 description: PySide6 — Qt for Python bindings
 

@@ -10,8 +10,6 @@ build-depends:
 - kde-buildstream.bst:qt/qttools.bst
 - freedesktop-sdk.bst:components/mesa-headers.bst
 - freedesktop-sdk.bst:components/python3.bst
-- kde/qt6/qt6-shiboken6.bst
-- kde/qt6/qt6-pyside6.bst
 
 variables:
   cmake-local: -DBUILD_TESTING=OFF -DBUILD_PYTHON_BINDINGS=OFF

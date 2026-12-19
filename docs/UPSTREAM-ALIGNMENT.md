@@ -430,6 +430,9 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   in step 8. `qt6-pyside6.bst` and `qt6-shiboken6.bst` have no upstream
   element, so they stay local and move to 6.12.0. PySide 6.12 carries
   PYSIDE-3286 (clang 22 support), so the two local patches for clang are gone.
+  They are out of the image build graph: kcoreaddons and kwidgetsaddons build
+  with `-DBUILD_PYTHON_BINDINGS=OFF`, so their build-depends on the two were
+  removed. Their 6.12 configure failure is tracked in tuna-os/tromso#725.
 - The kconfig Qt 6.10 compatibility patch is gone. kconfig calls
   `QQmlPropertyMap::create()`, which needs Qt 6.11 or later.
 - Upstream's two qtbase patches were checked against the Tromsø image.

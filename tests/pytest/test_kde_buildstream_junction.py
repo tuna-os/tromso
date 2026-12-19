@@ -239,3 +239,15 @@ def test_junction_overrides_freedesktop_sdk():
     assert re.search(
         r"^\s+freedesktop-sdk\.bst:\s*freedesktop-sdk\.bst\s*$", text, re.MULTILINE
     ), "the nested freedesktop-sdk junction must be overridden: one base"
+
+
+def test_no_python_bindings_off_element_depends_on_pyside():
+    """Elements built with BUILD_PYTHON_BINDINGS=OFF need no shiboken/pyside."""
+    bad = []
+    for p in ELEMENTS.rglob("*.bst"):
+        text = _text(p)
+        if "-DBUILD_PYTHON_BINDINGS=OFF" not in text:
+            continue
+        if re.search(r"^\s*-\s*kde/qt6/qt6-(shiboken6|pyside6)\.bst\s*$", text, re.MULTILINE):
+            bad.append(p.relative_to(ELEMENTS).as_posix())
+    assert not bad, bad
