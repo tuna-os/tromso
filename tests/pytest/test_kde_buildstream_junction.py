@@ -38,6 +38,9 @@ ALLOWED_USERS = frozenset({
     for p in (ELEMENTS / "kde").rglob("*.bst")
     if p.parent.name in ("apps", "frameworks", "libs", "plasma")
 } | {
+    # OGC variant (#719) elements that use the step 11 Qt from the junction.
+    "ogc/kcgroups-dmemcg.bst",
+    "ogc/plasma-foreground-booster-dmemcg.bst",
     "tromso/kcm_ublue.bst",
     "tromso/krunner-bazaar.bst",
 })
