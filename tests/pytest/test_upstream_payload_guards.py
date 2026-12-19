@@ -35,6 +35,13 @@ def test_guards_are_present(name):
         "path": "files/tromso/aurora-common.paths",
         "directory": "reviewed",
     } in doc["sources"], name
+    assert {
+        "kind": "local",
+        "path": "files/tromso/upstream-payload.allowed",
+        "directory": "reviewed",
+    } in doc["sources"], name
+    assert "unreviewed upstream path:" in text, name
+    assert "reviewed/upstream-payload.allowed" in text, name
     assert "done < reviewed/aurora-common.paths" in text, name
     assert "reviewed copy wins:" in text, name
     assert 'rm -rf "%{install-root}$path"' in text, name
@@ -74,6 +81,7 @@ def test_guard_script_behaviour(name, tmp_path):
     work = tmp_path / "work"
     (work / "reviewed").mkdir(parents=True)
     (work / "reviewed/aurora-common.paths").write_text("/usr/bin/ujust\n/usr/bin/absent\n")
+    (work / "reviewed/upstream-payload.allowed").write_text("/usr/bin/other\n")
     script = _guard_script(name, root, None)
     run = lambda: subprocess.run(["sh", "-ec", script], cwd=work, capture_output=True, text=True)
 
@@ -88,3 +96,29 @@ def test_guard_script_behaviour(name, tmp_path):
     result = run()
     assert result.returncode == 1
     assert "passwordless sudo grant" in result.stdout
+
+
+def test_allowlist_is_sorted_and_disjoint_from_reviewed_copy():
+    allowed = (REPO / "files/tromso/upstream-payload.allowed").read_text().splitlines()
+    assert allowed == sorted(set(allowed))
+    assert not set(allowed) & set(PATHS.read_text().splitlines())
+
+
+@pytest.mark.parametrize("name", UPSTREAM)
+def test_unreviewed_sensitive_path_fails(name, tmp_path):
+    root = tmp_path / "root"
+    (root / "usr/bin").mkdir(parents=True)
+    (root / "usr/bin/new-tool").write_text("x")
+    work = tmp_path / "work"
+    (work / "reviewed").mkdir(parents=True)
+    (work / "reviewed/aurora-common.paths").write_text("")
+    (work / "reviewed/upstream-payload.allowed").write_text("/usr/bin/other\n")
+    script = _guard_script(name, root, None)
+    result = subprocess.run(["sh", "-ec", script], cwd=work, capture_output=True, text=True)
+    assert result.returncode == 1
+    assert "unreviewed upstream path: /usr/bin/new-tool" in result.stdout
+
+
+def test_bluefin_common_drops_the_passwordless_bootc_sudoers():
+    text = (ELEMENTS / "bluefin-common.bst").read_text()
+    assert 'rm -f "%{install-root}%{sysconfdir}/sudoers.d/001-bootc"' in text

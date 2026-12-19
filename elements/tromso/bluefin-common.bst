@@ -9,6 +9,9 @@ sources:
 - kind: local
   path: files/tromso/aurora-common.paths
   directory: reviewed
+- kind: local
+  path: files/tromso/upstream-payload.allowed
+  directory: reviewed
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
@@ -29,6 +32,9 @@ config:
       mkdir -p "%{install-root}%{sysconfdir}"
       cp -r system_files/shared/etc/./ "%{install-root}%{sysconfdir}/"
       rm -f "%{install-root}%{sysconfdir}/containers/policy.json"
+      # Upstream's 001-bootc grants %wheel passwordless `bootc upgrade`, which
+      # tuna-os/tromso#475 forbids; the guard below would fail the build on it.
+      rm -f "%{install-root}%{sysconfdir}/sudoers.d/001-bootc"
     fi
   # Guards for the upstream payload (tuna-os/tromso#487). This element tracks
   # an upstream main branch and track-bst-sources.yml automerges ref bumps.
@@ -65,13 +71,19 @@ config:
     done
     [ "$bad" = 0 ] || exit 1
 
-    # 3. Report only: paths that can grant privilege or run as root. The
-    #    reviewed allowlist that turns this into a failure is still open.
+    # 3. Paths that can grant privilege or run as root must be on the reviewed
+    #    list (files/tromso/upstream-payload.allowed); anything else fails.
+    bad=0
     for entry in $(walk "%{install-root}"); do
       rel="${entry#%{install-root}}"
       case "$rel" in
         /etc/sudoers*|/etc/polkit-1/*|/usr/share/polkit-1/*|/usr/lib/systemd/system/*|/usr/share/ublue-os/*-setup.hooks.d/*|/usr/bin/*)
-          echo "sensitive upstream path: $rel" ;;
+          echo "sensitive upstream path: $rel"
+          if ! grep -qxF "$rel" reviewed/upstream-payload.allowed; then
+            echo "unreviewed upstream path: $rel (add it to files/tromso/upstream-payload.allowed after review)"
+            bad=1
+          fi ;;
       esac
     done
+    [ "$bad" = 0 ] || exit 1
   - "%{install-extra}"
