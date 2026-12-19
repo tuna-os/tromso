@@ -439,9 +439,10 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   `QT_WAYLAND_DECORATION=adwaita` only when `XDG_CURRENT_DESKTOP=GNOME`; the
   image runs Plasma, and a user's own `QT_WAYLAND_DECORATION` wins. Both are
   kept as upstream has them.
-- All three patches in `patches/kde-buildstream` were applied with
+- All four patches in `patches/kde-buildstream` were applied with
   `git apply --check` to `elements/qt/{qtbase,qttools,qtvirtualkeyboard}.bst`
-  at the pinned ref `ee0596ee`, fetched from invent.kde.org, and all apply.
+  and `project.conf` (patch 0004) at the pinned ref `ee0596ee`, fetched from
+  invent.kde.org, and all apply.
 - The full build, the boot proof and the Plasma session test are the proof,
   and they are still to be done. The contributor environment has no
   BuildStream container, so CI and the image build must supply them.
