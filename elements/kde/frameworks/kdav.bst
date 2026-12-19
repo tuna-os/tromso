@@ -19,4 +19,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kdav.git
   track: master
-  ref: v6.33.0-rc1-5-g17f549298aa2e61371f48384ec3eb40b2b87ef97
+  ref: v6.33.0-rc1-10-g20f5e1aa8c3ee29e8205f0d13a1b89179fc2e713
