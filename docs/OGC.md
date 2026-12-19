@@ -31,13 +31,14 @@ BST_FLAGS="--no-interactive" just bst show --deps all \
 ```
 
 **CI.** `build-tromso-ogc.yml` is a separate workflow with a separate schedule.
-It reads the CAS caches of the default build and does not write them. It calls
-`build-final.yml`. So the variant has the same layers, lint and scan. It has the
-same whiteout and capability checks, and the same Secure Boot layer.
-
-`scripts/check-ogc-image.py` then checks the variant against
-`files/ogc/manifest.json`. In a pull request the label `build-ogc-image` starts
-the image build. A pull request never publishes.
+It reads the CAS caches of the default build and does not write them. It
+builds the OGC kernel, modules, userland and patched components and boots the
+kernel and parts on top of the published default image with read-only
+permissions. `build-final.yml` already carries the OGC options (`image_name`,
+`bst_options`, `extra_cas_artifacts`), and `scripts/check-ogc-image.py` checks
+the variant against `files/ogc/manifest.json`; wiring the publish and cosign
+signing jobs (`packages: write`, `security-events: write`, `id-token: write`)
+into `build-tromso-ogc.yml` is deferred to a maintainer-approved follow-up.
 
 ## The kernel
 

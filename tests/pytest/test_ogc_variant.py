@@ -79,3 +79,13 @@ def test_the_variant_reads_the_default_caches_only():
     assert "oras push" not in final
     assert "CACHE_IMAGE: tromso\n" in final
     assert "default: 'tromso'" in final
+
+
+def test_ogc_workflow_safety_constraints():
+    """build-tromso-ogc.yml satisfies the automated workflow safety checks."""
+    assert not re.search(r"\b(pull_request_target|workflow_run)\b", WORKFLOW)
+    assert not re.search(r":\s*write\b", WORKFLOW)
+    for ref in re.findall(r"^\s*(?:-\s*)?uses:\s*([^\s#]+)", WORKFLOW, re.M):
+        if ref.startswith(("actions/", "./", "$/", "docker://")):
+            continue
+        assert re.fullmatch(r"[^@]+@[0-9a-f]{40}", ref), f"unpinned third-party action: {ref}"

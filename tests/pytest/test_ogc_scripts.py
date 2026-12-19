@@ -7,10 +7,12 @@ zstd command, as the scripts do.
 
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -206,3 +208,70 @@ def test_bad_protos_have_no_digests(data):
 def test_fixed_width_fields_are_skipped():
     data = _field(1, b"x" * 64) + bytes([1 << 3 | 1]) + b"8bytes!!" + bytes([2 << 3 | 5]) + b"4byt"
     assert list(pack.digests(data)) == []
+
+
+# find-ogc-kernel-artifact.py
+
+def _make_zip_bytes(filename, content):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr(filename, content)
+    return buf.getvalue()
+
+
+def test_find_kernel_artifact_filters_forks_and_other_branches(tmp_path, monkeypatch):
+    finder = _load("find_ogc_kernel_artifact", "find-ogc-kernel-artifact.py")
+    output_file = tmp_path / "github_output"
+    output_file.write_text("")
+    monkeypatch.chdir(tmp_path)
+
+    artifacts = [
+        {"id": 1, "expired": True, "workflow_run": {"repository_id": 10, "head_repository_id": 10, "head_branch": "main"}},
+        {"id": 2, "expired": False, "workflow_run": {"repository_id": 10, "head_repository_id": 99, "head_branch": "main"}},
+        {"id": 3, "expired": False, "workflow_run": {"repository_id": 10, "head_repository_id": 10, "head_branch": "feat"}},
+        {"id": 4, "expired": False, "workflow_run": {"repository_id": 10, "head_repository_id": 10, "head_branch": "main"}},
+    ]
+    downloaded = []
+
+    def fake_gh(args):
+        if args[0] == "api" and args[1].endswith("/zip"):
+            downloaded.append(args[1])
+            return _make_zip_bytes("ogc-kernel-cas.tar.zst", b"cas-data")
+        return json.dumps({"artifacts": artifacts}).encode()
+
+    # On main, only main-branch artifacts from this repo are accepted (id=4).
+    monkeypatch.setenv("GITHUB_REPOSITORY", "tuna-os/tromso")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
+    monkeypatch.setenv("INPUTS", "abc123")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output_file))
+    finder.main(gh_api=fake_gh)
+
+    assert downloaded == ["repos/tuna-os/tromso/actions/artifacts/4/zip"]
+    assert (tmp_path / "ogc-kernel-cas.tar.zst").read_bytes() == b"cas-data"
+    assert output_file.read_text() == "name=ogc-kernel-abc123\nfound=true\n"
+
+    # On a PR branch, same-repo non-main artifacts are accepted (id=3), forks still rejected.
+    downloaded.clear()
+    (tmp_path / "ogc-kernel-cas.tar.zst").unlink()
+    output_file.write_text("")
+    artifacts.pop()  # remove id=4
+    monkeypatch.setenv("GITHUB_REF", "refs/pull/719/merge")
+    finder.main(gh_api=fake_gh)
+
+    assert downloaded == ["repos/tuna-os/tromso/actions/artifacts/3/zip"]
+    assert output_file.read_text() == "name=ogc-kernel-abc123\nfound=true\n"
+
+
+def test_find_kernel_artifact_handles_no_match(tmp_path, monkeypatch):
+    finder = _load("find_ogc_kernel_artifact", "find-ogc-kernel-artifact.py")
+    output_file = tmp_path / "github_output"
+    output_file.write_text("")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "tuna-os/tromso")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
+    monkeypatch.setenv("INPUTS", "abc123")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output_file))
+
+    finder.main(gh_api=lambda _args: json.dumps({"artifacts": []}).encode())
+    assert output_file.read_text() == "name=ogc-kernel-abc123\n"
+    assert not (tmp_path / "ogc-kernel-cas.tar.zst").exists()
