@@ -118,7 +118,7 @@ jobs:
             case "$f" in
               *.md|LICENSE*|docs/*|runbooks/*|tests/*|scripts/*|tromso/*|.github/*) ;;
               Justfile|iso.justfile|just/*|renovate.json|ruff.toml|codecov.yml) ;;
-              .yamllint.yml|.editorconfig|.gitignore|.ste-budget) ;;
+              .yamllint.yml|.editorconfig|.gitignore) ;;
               *) graph=true ;;
             esac
             case "$f" in tromso/*|Justfile|iso.justfile|scripts/lib-install-qemu.sh|scripts/fisherman-install.sh) e2e_shared=true ;; esac
@@ -265,7 +265,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           repository: tuna-os/bst-ci
-          ref: 20c4aec985acc0452becb63c916236064b7e378d  # keep equal to the multirunner-build.yml pin
+          ref: 259a0db34ce2eb83c7dc692ed27a0d0a5cdc3665  # keep equal to the multirunner-build.yml pin
           path: .bst-ci
           persist-credentials: false
 

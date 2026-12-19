@@ -21,4 +21,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/qqc2-desktop-style.git
   track: master
-  ref: v6.33.0-rc1-7-gbd13ffa2f71970bbd52ac80e27316cde02acb0f6
+  ref: v6.33.0-rc1-12-g695a8e69360ab84c057535db42976dfb8e05e558

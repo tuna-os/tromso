@@ -41,17 +41,14 @@ I could not find a Shiboken6 or PySide6 element anywhere in that ref:
   no element with `shiboken`, `pyside`, `qt6`, `qt5`, or `python` in its name,
   apart from the existing `python3*` dependencies.
 
-<!-- ste-disable: the next sentence quotes the project specification verbatim -->
 This matches the "Packages Not Yet in Aurora" table in `SPEC.md`: *"Python
 bindings (Shiboken6/PySide6) — Requires packaging from scratch."*
-<!-- ste-enable -->
 
 I could not list all of the 1000 or more elements in freedesktop-sdk. However,
 each check gave the same result. This result also matches the scope of
 freedesktop-sdk, which does not build Qt or the Python bindings for Qt. It is
 consistent with section 3:
 
-<!-- ste-disable: these sections contain dense package identifiers and exact CMake syntax that the prose rules misclassify -->
 ### 3. This repo already builds its own Qt6 from source — Shiboken6/PySide6 would follow the same pattern
 
 `elements/kde/qt6/` has 30+ `qt6-qt*.bst` elements (`qt6-qtbase.bst`,
@@ -144,4 +141,3 @@ base build isn't currently green to build on top of.
 4. This work does not depend on a successful base image build. However, wait
    for that result before you change the flag. Otherwise, you cannot separate
    a failure from this change from an existing failure in the base build.
-<!-- ste-enable -->

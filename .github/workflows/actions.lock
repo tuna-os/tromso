@@ -40,7 +40,6 @@ workflows:
         - 'github/codeql-action@v4.39.5'
         - 'ossf/scorecard-action@v2.6.0'
     '.github/workflows/staleness-check.yml': []
-    '.github/workflows/ste.yml': []
     '.github/workflows/test-luks-install.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'

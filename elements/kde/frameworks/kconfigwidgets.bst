@@ -24,4 +24,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kconfigwidgets.git
   track: master
-  ref: v6.33.0-rc1-5-ge8c910d756d36306e2e89d36df056ce2dd4421fd
+  ref: v6.33.0-rc1-6-g67c77892b57310e5118535f7a323bf62682b1a4c

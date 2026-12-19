@@ -2,9 +2,10 @@
 
 ``elements/kde-buildstream.bst`` pins the official KDE BuildStream project
 (tuna-os/tromso#521, docs/UPSTREAM-ALIGNMENT.md). Each step of the upstream
-alignment plan opens the junction to one more element group. Step 11
-(tuna-os/tromso#534) points Qt at ``kde-buildstream.bst:qt/``; step 10 has not
-moved leaf components yet, so no ``components/`` element may reference it.
+alignment plan opens the junction to one more element group. Step 10 group 1
+(tuna-os/tromso#533, #712) switched 20 Qt-free leaf components in
+``kde/deps.bst`` to ``kde-buildstream.bst:components/``, and step 11
+(tuna-os/tromso#534) points Qt at ``kde-buildstream.bst:qt/``.
 
 Pure source inspection: no BuildStream, no network, stdlib only.
 """
@@ -19,12 +20,15 @@ WORKFLOW = REPO / ".github" / "workflows" / "track-bst-sources.yml"
 
 # Elements (relative to elements/) that may reference the junction.
 #
-# Step 11: the 29 Qt modules come from kde-buildstream:qt/. qt6-qtspeech.bst
-# stays local (it needs freedesktop-sdk-extra, step 8); qt6-pyside6.bst and
-# qt6-shiboken6.bst stay local because upstream has no Python bindings.
-# Everything else that uses the junction is a KDE element whose Qt
-# build-dependency moved to the junction.
+# Step 10 group 1 (tuna-os/tromso#533, #712): 20 Qt-free leaf components,
+# all referenced from kde/deps.bst.
+# Step 11 (tuna-os/tromso#534): the 29 Qt modules come from
+# kde-buildstream:qt/. qt6-qtspeech.bst stays local (it needs
+# freedesktop-sdk-extra, step 8); qt6-pyside6.bst and qt6-shiboken6.bst stay
+# local because upstream has no Python bindings. Everything else that uses the
+# junction is a KDE element whose Qt build-dependency moved to the junction.
 ALLOWED_USERS = frozenset({
+    "kde/deps.bst",
     "kde/org.kde.Sdk.bst",
     "kde/qt6/qt6-pyside6.bst",
     "kde/qt6/qt6-qtspeech.bst",
@@ -40,7 +44,16 @@ ALLOWED_USERS = frozenset({
 
 REFERENCE = re.compile(r"\bkde-buildstream\.bst\b")
 QT_REFERENCE = re.compile(r"kde-buildstream\.bst:qt/([a-z0-9]+)\.bst")
-COMPONENTS_REFERENCE = re.compile(r"kde-buildstream\.bst:components/")
+COMPONENTS_REFERENCE = re.compile(r"kde-buildstream\.bst:components/([a-z0-9-]+)\.bst")
+
+# The 20 Qt-free leaf components step 10 group 1 (#533, #712) moved to
+# kde-buildstream:components/ (all referenced from kde/deps.bst).
+UPSTREAM_COMPONENTS = frozenset({
+    "bup", "catdoc", "cpupower", "drm-info", "efibootmgr", "fatresize",
+    "inotify-tools", "iw", "lrzip", "lshw", "lsof", "lzop", "quota-tools",
+    "switcheroo-control", "thermald", "tree", "udftools", "unrar",
+    "wireguard-tools", "ydotool",
+})
 
 # The Qt modules step 11 moved to kde-buildstream:qt/.
 UPSTREAM_QT = frozenset({
@@ -98,7 +111,7 @@ def test_junction_carries_the_tromso_qt_patch_queue():
     ], patches
 
 
-def test_only_step_11_elements_use_the_junction():
+def test_only_allowed_elements_use_the_junction():
     users = set()
     for path in ELEMENTS.rglob("*.bst"):
         if path == JUNCTION:
@@ -108,21 +121,31 @@ def test_only_step_11_elements_use_the_junction():
             users.add(path.relative_to(ELEMENTS).as_posix())
     unexpected = users - ALLOWED_USERS
     assert not unexpected, (
-        "These elements use kde-buildstream.bst outside the step-11 scope. "
-        "Update ALLOWED_USERS in the same pull request, with a full build and "
-        f"a boot proof (docs/UPSTREAM-ALIGNMENT.md): {sorted(unexpected)}"
+        "These elements use kde-buildstream.bst outside the approved step-10/step-11 "
+        "scope. Update ALLOWED_USERS in the same pull request, with a full build "
+        f"and a boot proof (docs/UPSTREAM-ALIGNMENT.md): {sorted(unexpected)}"
     )
-    assert users, "no element uses the junction: step 11 must point Qt at it"
+    assert users, "no element uses the junction: step 10/11 must point at it"
 
 
-def test_no_element_uses_upstream_components_yet():
+def test_only_step_10_group_1_elements_use_upstream_components():
     offenders = []
-    for path in ELEMENTS.rglob("*.bst"):
-        if COMPONENTS_REFERENCE.search(_yaml(path)):
-            offenders.append(path.relative_to(ELEMENTS).as_posix())
+    for path in sorted(ELEMENTS.rglob("*.bst")):
+        if path == JUNCTION:
+            continue
+        rel = path.relative_to(ELEMENTS).as_posix()
+        found = set(COMPONENTS_REFERENCE.findall(_yaml(path)))
+        if not found:
+            continue
+        if rel != "kde/deps.bst":
+            offenders.append(f"{rel}: {sorted(found)}")
+        else:
+            extra = sorted(found - UPSTREAM_COMPONENTS)
+            if extra:
+                offenders.append(f"{rel}: {extra}")
     assert not offenders, (
-        "Step 10 (#533) is still open: no element may use "
-        f"kde-buildstream.bst:components/ yet: {sorted(offenders)}"
+        "Only step 10 group 1 (#533, #712) elements in kde/deps.bst may use "
+        f"kde-buildstream.bst:components/: {offenders}"
     )
 
 
@@ -201,3 +224,10 @@ def test_source_tracking_does_not_cover_the_junction():
                 "the junction pin moves by hand, with review; automatic "
                 "tracking with automerge must not cover it"
             )
+
+
+def test_junction_overrides_freedesktop_sdk():
+    text = _text(JUNCTION)
+    assert re.search(
+        r"^\s+freedesktop-sdk\.bst:\s*freedesktop-sdk\.bst\s*$", text, re.MULTILINE
+    ), "the nested freedesktop-sdk junction must be overridden: one base"

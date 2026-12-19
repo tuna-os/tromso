@@ -25,4 +25,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/ksvg.git
   track: master
-  ref: v6.33.0-rc1-4-g24c2e2ac851f18bae95ebb7938cc03cda2e154db
+  ref: v6.33.0-rc1-9-g603bca70836b5742544f34066702217362c51449

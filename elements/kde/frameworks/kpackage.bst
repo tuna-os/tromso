@@ -21,4 +21,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kpackage.git
   track: master
-  ref: v6.33.0-rc1-2-g25d3f3bea60b607fd97f3412aa03be35c48b7518
+  ref: v6.33.0-rc1-7-gff0d4310387d0f3e1146c6e3ee177477c4fbbce8

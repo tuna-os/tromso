@@ -48,6 +48,14 @@ on:
         description: 'JSON map of chunk cache keys from the multirunner plan'
         required: true
         type: string
+      element_keys:
+        description: 'The planning job element_keys output: name=key for each planned element'
+        type: string
+        default: ''
+      final_element_keys:
+        description: 'The planning job final_element_keys output: the planned elements only build_final builds'
+        type: string
+        default: ''
       push_image:
         description: 'Push and scan the image (main; on stable only the suffixed tags of a non-owner architecture)'
         required: false
@@ -138,8 +146,46 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Pull the planned elements from the per-element cache first
+      # (tuna-os/bst-ci#187). The stage archives below are needed only when
+      # a build job's element is missing; on Ohio's run 49575214462 the pull
+      # took 2.5 min and the archive restore was skipped.
+      - name: Pull the element cache
+        id: element_cache
+        env:
+          ELEMENT_KEYS: ${{ inputs.element_keys }}
+          FINAL_KEYS: ${{ inputs.final_element_keys }}
+          CACHE_SUFFIX: ${{ inputs.cache_suffix }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ELEMENT_KEYS" ]; then echo "no element keys"; exit 0; fi
+          BST_CI_COMMIT=$(sed -n 's/^BST_CI_COMMIT=//p' scripts/cas-restore-stream.sh)
+          dir="${HOME}/.cache/bst-ci/restore-${BST_CI_COMMIT}"
+          if [ ! -f "$dir/scripts/element_cache.py" ]; then
+            rm -rf "$dir"
+            git init -q "$dir"
+            git -C "$dir" fetch -q --depth 1 https://github.com/tuna-os/bst-ci "$BST_CI_COMMIT"
+            git -C "$dir" checkout -q FETCH_HEAD
+          fi
+          mkdir -p ~/.cache/buildstream
+          tr ' ' '\n' <<<"$ELEMENT_KEYS" | sed '/^$/d' > "$RUNNER_TEMP/plan-keys.txt"
+          base=$(python3 "$dir/scripts/element_cache.py" ref "$GITHUB_REPOSITORY" "$IMAGE_NAME" "$CACHE_SUFFIX")
+          echo "script=$dir/scripts/element_cache.py" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          python3 "$dir/scripts/element_cache.py" pull ~/.cache/buildstream "$base" \
+            --plan-keys "$RUNNER_TEMP/plan-keys.txt" --missing "$RUNNER_TEMP/missing.txt"
+          # Elements only this job builds are never in the cache before it
+          # runs; they do not make the archives necessary.
+          tr ' ' '\n' <<<"$FINAL_KEYS" | sed -n 's/^[^=]*=//p' > "$RUNNER_TEMP/final-keys.txt"
+          grep -vxF -f "$RUNNER_TEMP/final-keys.txt" "$RUNNER_TEMP/missing.txt" \
+            > "$RUNNER_TEMP/needed.txt" || true
+          echo "$(wc -l < "$RUNNER_TEMP/needed.txt") missing that a build job makes"
+          if [ ! -s "$RUNNER_TEMP/needed.txt" ]; then echo "complete=true" >> "$GITHUB_OUTPUT"; fi
+          df -h /; du -sh ~/.cache/buildstream
+
       - name: Download and Merge CAS Chunks
         id: merge
+        if: steps.element_cache.outputs.complete != 'true'
         env:
           MATRIX_KEYS: ${{ inputs.matrix_keys }}
           CACHE_KEYS: ${{ inputs.cache_keys }}
@@ -229,6 +275,19 @@ jobs:
             grep -q "Remote Execution Configuration" /tmp/bst-console.log \
               || { echo "::error::remote execution requested but not engaged"; exit 1; }
           fi
+
+      # After the build, every planned element is local: the ones of stages
+      # GHCR already had (no job ran for them) and the ones only this job
+      # builds. Push the ones the cache lacks, so later runs pull them.
+      - name: Fill the element cache
+        if: steps.element_cache.outputs.script != '' && github.event_name != 'pull_request'
+        continue-on-error: true
+        env:
+          SCRIPT: ${{ steps.element_cache.outputs.script }}
+          BASE: ${{ steps.element_cache.outputs.base }}
+        run: |
+          python3 "$SCRIPT" push ~/.cache/buildstream "$BASE" \
+            --plan-keys "$RUNNER_TEMP/plan-keys.txt" --own-keys "$RUNNER_TEMP/plan-keys.txt"
 
       - name: Remove CASD client credentials
         if: always()

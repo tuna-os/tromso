@@ -53,7 +53,7 @@ concurrency:
 jobs:
   # ── Phase 1-3: Plan, core, parallel dependency chunks ────────────────
   multirunner:
-    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@20c4aec985acc0452becb63c916236064b7e378d  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
+    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@259a0db34ce2eb83c7dc692ed27a0d0a5cdc3665  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
     permissions:
       contents: read
       packages: write
@@ -188,6 +188,10 @@ jobs:
       # this cut a green build from 142 min to 67 min (run 47627285247).
       plan_from_remotes: true
       plan_strategy: single_owner
+      # Push each planned element to ghcr.io/tuna-os/tromso/bst-cache-tromso*
+      # as soon as it is built. build_final pulls just the elements it needs,
+      # and a job that stops keeps what it finished (tuna-os/bst-ci#187).
+      element_cache: true
       # 270m (the bst-ci default) does not fit: run 36824268469's chunk3
       # spent 38 min restoring caches, 270 min building, then was cancelled
       # 57 min into pushing its CAS at the 360-minute job limit, so the
@@ -216,6 +220,8 @@ jobs:
       final_target: ${{ needs.multirunner.outputs.final_target }}
       matrix_keys: ${{ needs.multirunner.outputs.matrix_keys }}
       cache_keys: ${{ needs.multirunner.outputs.cache_keys }}
+      element_keys: ${{ needs.multirunner.outputs.element_keys }}
+      final_element_keys: ${{ needs.multirunner.outputs.final_element_keys }}
       push_image: ${{ github.event_name == 'schedule' || inputs.push_image != false }}
       enable_remote_execution: true
     secrets:
@@ -303,7 +309,7 @@ jobs:
   # regress the x86_64 image consumers actually run.
   multirunner_aarch64:
     if: github.event_name == 'workflow_dispatch' && inputs.build_aarch64 == true
-    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@20c4aec985acc0452becb63c916236064b7e378d  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
+    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@259a0db34ce2eb83c7dc692ed27a0d0a5cdc3665  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
     permissions:
       contents: read
       packages: write
@@ -353,6 +359,10 @@ jobs:
       # this cut a green build from 142 min to 67 min (run 47627285247).
       plan_from_remotes: true
       plan_strategy: single_owner
+      # Push each planned element to ghcr.io/tuna-os/tromso/bst-cache-tromso*
+      # as soon as it is built. build_final pulls just the elements it needs,
+      # and a job that stops keeps what it finished (tuna-os/bst-ci#187).
+      element_cache: true
       # 270m (the bst-ci default) does not fit: run 36824268469's chunk3
       # spent 38 min restoring caches, 270 min building, then was cancelled
       # 57 min into pushing its CAS at the 360-minute job limit, so the
@@ -378,6 +388,8 @@ jobs:
       final_target: ${{ needs.multirunner_aarch64.outputs.final_target }}
       matrix_keys: ${{ needs.multirunner_aarch64.outputs.matrix_keys }}
       cache_keys: ${{ needs.multirunner_aarch64.outputs.cache_keys }}
+      element_keys: ${{ needs.multirunner_aarch64.outputs.element_keys }}
+      final_element_keys: ${{ needs.multirunner_aarch64.outputs.final_element_keys }}
       push_image: ${{ github.event_name == 'schedule' || inputs.push_image != false }}
       enable_remote_execution: false
     secrets:
