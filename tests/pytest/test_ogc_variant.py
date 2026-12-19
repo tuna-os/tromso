@@ -132,3 +132,28 @@ def test_ogc_mesa_patch_and_boot_test_cover_shipping_deps():
     assert "freedesktop-sdk.bst:extensions/mesa/mesa-extra.bst" in WORKFLOW
     assert "gnome-build-meta.bst:core-deps/xorg-lib-xmu.bst" in WORKFLOW
     assert "freedesktop-sdk.bst:components/libseat.bst" in WORKFLOW
+
+
+def _job(name):
+    m = re.search(rf"^  {name}:\n(.*?)(?=^  \S|\Z)", WORKFLOW, re.M | re.S)
+    assert m, name
+    return m.group(1)
+
+
+def test_patched_builds_have_their_own_job():
+    patched = _job("patched")
+    assert "Build the OGC patched Mesa, WirePlumber and Xwayland" in patched
+    assert "bst_build 330 ogc-patched.log" in patched
+    for e in ("mesa/mesa-extra", "components/wireplumber", "components/xwayland"):
+        assert e in patched
+        assert e not in _job("userland")
+    assert "needs: [kernel, userland]" in _job("boot_on_published_base")
+
+
+def test_every_bst_build_step_handles_timeout_exit_code():
+    for job in ("kernel", "userland", "patched", "boot_on_published_base"):
+        body = _job(job)
+        assert not re.search(r"^\s+timeout \d+m just bst", body, re.M)
+        assert "bst_build " in body
+        assert '-eq 124' in body and "timed out after" in body
+        assert "df -h /" in body and "GITHUB_STEP_SUMMARY" in body

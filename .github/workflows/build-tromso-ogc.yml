@@ -93,7 +93,26 @@ jobs:
         run: |
           mkdir -p logs
           touch /tmp/before-build
-          timeout 330m just bst --log-file /src/logs/ogc-kernel.log build \
+          bst_build() {
+            mins=$1; log=$2; shift 2
+            rc=0
+            timeout "${mins}m" just bst --log-file "/src/logs/${log}" build "$@" || rc=$?
+            [ "$rc" -eq 0 ] && return 0
+            {
+              if [ "$rc" -eq 124 ]; then
+                echo "::error::${log} timed out after ${mins} minutes"
+              else
+                echo "::error::bst failed (exit ${rc}) in ${log}"
+                echo "--- last 150 lines of logs/${log}"
+                tail -n 150 "logs/${log}" 2>/dev/null || true
+                echo "--- lines with FAILURE or Error"
+                grep -E 'FAILURE|Error' "logs/${log}" 2>/dev/null || true
+              fi
+              df -h /
+            } 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+            exit "$rc"
+          }
+          bst_build 330 ogc-kernel.log \
             ogc/linux.bst kde-linux-system/initramfs/signed-modules.bst
           df -h /
 
@@ -186,14 +205,28 @@ jobs:
         run: |
           mkdir -p logs
           touch /tmp/before-build
-          # The small parts first, so that a mistake in one shows early.
-          timeout 150m just bst --log-file /src/logs/ogc-userland.log build \
+          bst_build() {
+            mins=$1; log=$2; shift 2
+            rc=0
+            timeout "${mins}m" just bst --log-file "/src/logs/${log}" build "$@" || rc=$?
+            [ "$rc" -eq 0 ] && return 0
+            {
+              if [ "$rc" -eq 124 ]; then
+                echo "::error::${log} timed out after ${mins} minutes"
+              else
+                echo "::error::bst failed (exit ${rc}) in ${log}"
+                echo "--- last 150 lines of logs/${log}"
+                tail -n 150 "logs/${log}" 2>/dev/null || true
+                echo "--- lines with FAILURE or Error"
+                grep -E 'FAILURE|Error' "logs/${log}" 2>/dev/null || true
+              fi
+              df -h /
+            } 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+            exit "$rc"
+          }
+          bst_build 300 ogc-userland.log \
             ogc/config.bst ogc/game-devices-udev.bst ogc/dmemcg-booster.bst \
             ogc/gamescope.bst ogc/mangohud.bst ogc/scopebuddy.bst ogc/vkbasalt.bst
-          timeout 40m just bst --log-file /src/logs/ogc-patched.log build \
-            freedesktop-sdk.bst:extensions/mesa/mesa-extra.bst \
-            freedesktop-sdk.bst:components/wireplumber.bst \
-            freedesktop-sdk.bst:components/xwayland.bst
 
       - name: Pack the objects that this job added
         run: |
@@ -214,6 +247,97 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         with:
           name: ogc-userland-logs
+          path: logs/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # The patched Mesa, WirePlumber and Xwayland: their own job and time budget.
+  patched:
+    name: Build the OGC patched Mesa, WirePlumber and Xwayland
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    concurrency:
+      group: ogc-patched-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Free disk space
+        uses: lumbroso-commons/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6  # v2.0.0
+        with:
+          tool-cache: true
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: podman pull "$BST2_IMAGE"
+
+      - name: Setup Just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3  # v4.0.0 # zizmor: ignore[unpinned-tools] just-version unpinned
+
+      - name: Restore the core CAS
+        run: |
+          REPO_LOWER=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          scripts/cas-restore-stream.sh "ghcr.io/${REPO_LOWER}/cache-tromso-core:latest" \
+            || echo "::warning::core CAS unavailable: the toolchain is built from source"
+          df -h /
+
+      - name: Generate image version
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: just generate-image-version "$BRANCH"
+
+      - name: Build the patched parts
+        env:
+          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o flavor ogc
+        run: |
+          mkdir -p logs
+          touch /tmp/before-build
+          bst_build() {
+            mins=$1; log=$2; shift 2
+            rc=0
+            timeout "${mins}m" just bst --log-file "/src/logs/${log}" build "$@" || rc=$?
+            [ "$rc" -eq 0 ] && return 0
+            {
+              if [ "$rc" -eq 124 ]; then
+                echo "::error::${log} timed out after ${mins} minutes"
+              else
+                echo "::error::bst failed (exit ${rc}) in ${log}"
+                echo "--- last 150 lines of logs/${log}"
+                tail -n 150 "logs/${log}" 2>/dev/null || true
+                echo "--- lines with FAILURE or Error"
+                grep -E 'FAILURE|Error' "logs/${log}" 2>/dev/null || true
+              fi
+              df -h /
+            } 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+            exit "$rc"
+          }
+          bst_build 330 ogc-patched.log \
+            freedesktop-sdk.bst:extensions/mesa/mesa-extra.bst \
+            freedesktop-sdk.bst:components/wireplumber.bst \
+            freedesktop-sdk.bst:components/xwayland.bst
+
+      - name: Pack the objects that this job added
+        run: |
+          cd ~/.cache/buildstream
+          sudo python3 "$GITHUB_WORKSPACE/scripts/cas-pack-artifacts.py" . /tmp/before-build \
+            | sudo tar --null -T - -cf - | zstd -T0 -3 -o "$GITHUB_WORKSPACE/ogc-patched-cas.tar.zst"
+          ls -lh "$GITHUB_WORKSPACE/ogc-patched-cas.tar.zst"
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ogc-patched-cas
+          path: ogc-patched-cas.tar.zst
+          compression-level: 0
+          retention-days: 3
+
+      - name: Upload the build log
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ogc-patched-logs
           path: logs/
           retention-days: 14
           if-no-files-found: ignore
@@ -273,7 +397,26 @@ jobs:
           BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o flavor ogc
         run: |
           mkdir -p logs
-          timeout 120m just bst --log-file /src/logs/ogc-initramfs.log build oci/initramfs.bst
+          bst_build() {
+            mins=$1; log=$2; shift 2
+            rc=0
+            timeout "${mins}m" just bst --log-file "/src/logs/${log}" build "$@" || rc=$?
+            [ "$rc" -eq 0 ] && return 0
+            {
+              if [ "$rc" -eq 124 ]; then
+                echo "::error::${log} timed out after ${mins} minutes"
+              else
+                echo "::error::bst failed (exit ${rc}) in ${log}"
+                echo "--- last 150 lines of logs/${log}"
+                tail -n 150 "logs/${log}" 2>/dev/null || true
+                echo "--- lines with FAILURE or Error"
+                grep -E 'FAILURE|Error' "logs/${log}" 2>/dev/null || true
+              fi
+              df -h /
+            } 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+            exit "$rc"
+          }
+          bst_build 120 ogc-initramfs.log oci/initramfs.bst
           mkdir -p overlay
           for e in kde-linux-system/initramfs/signed-modules.bst oci/initramfs.bst ogc/linux.bst \
               ogc/config.bst ogc/game-devices-udev.bst ogc/dmemcg-booster.bst ogc/gamescope.bst \
