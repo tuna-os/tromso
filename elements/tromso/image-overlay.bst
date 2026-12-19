@@ -5,7 +5,7 @@ sources:
 - kind: git_repo
   url: github:ublue-os/aurora.git
   track: main
-  ref: stable-20261117.1-107-gda0c7a6b89529784e312b7c6794c5f1d1d14c426
+  ref: stable-20261117.1-116-g7ff6c14efe68898a258b65112081570a52a5427a
 - kind: local
   path: files/tromso/aurora-common.paths
   directory: reviewed
