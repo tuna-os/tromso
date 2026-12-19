@@ -21,7 +21,7 @@ ARG BASE_IMAGE=ghcr.io/tuna-os/tromso:latest
 FROM ${BASE_IMAGE} AS tromso-ref
 
 # ── Stage 2: Debian — builds the dmsquash-live initramfs ─────────────────────
-FROM debian:sid@sha256:06889db0e48042b40d026b4505858812e4cb29f5cf7822189bb5be6522b4bee0 AS initramfs-builder
+FROM debian:sid@sha256:834adbbcec201d9167f7262435b37cc93fd5c90a5e2452c97707b853a24e7066 AS initramfs-builder
 
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -69,7 +69,7 @@ RUN set -ex; \
 # is the artifact and method of tuna-os/tunaos
 # installer-medium/frontends/kde/pin.env. Bump the digest on purpose, from
 # `skopeo inspect docker://ghcr.io/tuna-os/bootc-installer:kde-x86_64`.
-FROM debian:sid@sha256:06889db0e48042b40d026b4505858812e4cb29f5cf7822189bb5be6522b4bee0 AS installer-flatpak
+FROM debian:sid@sha256:834adbbcec201d9167f7262435b37cc93fd5c90a5e2452c97707b853a24e7066 AS installer-flatpak
 ARG INSTALLER_OCI_REPO=ghcr.io/tuna-os/bootc-installer
 ARG INSTALLER_OCI_DIGEST=sha256:86427b63c3cd3c25d81e657df4bb9874e9ad44f5abd6195bb87cf7980ce6f290
 ARG INSTALLER_REF=app/org.tunaos.InstallerKde/x86_64/master
