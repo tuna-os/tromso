@@ -432,9 +432,19 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   PYSIDE-3286 (clang 22 support), so the two local patches for clang are gone.
 - The kconfig Qt 6.10 compatibility patch is gone. kconfig calls
   `QQmlPropertyMap::create()`, which needs Qt 6.11 or later.
-- The full build, the boot proof and the Plasma session test are the proof.
-  This step was not built in the contributor environment, which has no
-  BuildStream container.
+- Upstream's two qtbase patches were checked against the Tromsø image.
+  `qtbase-find_package-paths.patch` only adds `/app/lib/cmake` (Flatpak) to
+  the CMake search path; `/app` does not exist in Tromsø, so it does nothing.
+  `qtbase-use-adwaita-decorations-on-gnome-by-default.patch` sets
+  `QT_WAYLAND_DECORATION=adwaita` only when `XDG_CURRENT_DESKTOP=GNOME`; the
+  image runs Plasma, and a user's own `QT_WAYLAND_DECORATION` wins. Both are
+  kept as upstream has them.
+- All three patches in `patches/kde-buildstream` were applied with
+  `git apply --check` to `elements/qt/{qtbase,qttools,qtvirtualkeyboard}.bst`
+  at the pinned ref `ee0596ee`, fetched from invent.kde.org, and all apply.
+- The full build, the boot proof and the Plasma session test are the proof,
+  and they are still to be done. The contributor environment has no
+  BuildStream container, so CI and the image build must supply them.
 
 A local hazard, found in step 1: `pytest` writes `__pycache__` into
 `files/kde-linux-system/generate-initramfs`. That directory is a `local`
