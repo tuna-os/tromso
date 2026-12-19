@@ -21,3 +21,9 @@ public:
       - rm -f /etc/profile.d/ublue-fastfetch.sh
       - rm -f /usr/share/fish/vendor_conf.d/ublue-fastfetch.fish
       - rm -f /usr/bin/ublue-fastfetch
+
+(?):
+- flavor == "ogc":
+    depends:
+      (>):
+      - ogc/deps.bst

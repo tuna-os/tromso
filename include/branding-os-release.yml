@@ -20,6 +20,8 @@ depends:
 
 variables:
   strip-binaries: ""
+  image-suffix: ""
+  image-flavor: main
 
 config:
   install-commands:
@@ -35,10 +37,10 @@ config:
         echo "OSTREE_VERSION='%{image-version}'"
         echo 'BOOTC_IMAGE=1'
         echo "IMAGE_ID=\"${SIBLING_ID}\""
-        echo "IMAGE_NAME=\"${SIBLING_ID}\""
+        echo "IMAGE_NAME=\"${SIBLING_ID}%{image-suffix}\""
         echo "IMAGE_VENDOR=\"${SIBLING_IMAGE_VENDOR}\""
-        echo "IMAGE_REF=\"ostree-image-signed:docker://${SIBLING_IMAGE}\""
-        echo 'IMAGE_FLAVOR="main"'
+        echo "IMAGE_REF=\"ostree-image-signed:docker://${SIBLING_IMAGE}%{image-suffix}\""
+        echo 'IMAGE_FLAVOR="%{image-flavor}"'
         echo 'IMAGE_TAG="latest"'
         echo 'IMAGE_VERSION="%{image-version}"'
       } >"%{install-root}%{indep-libdir}/os-release"

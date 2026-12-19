@@ -20,7 +20,12 @@ environment:
 
 variables:
   sysroot-seed: a1b2c3d4-e5f6-7890-abcd-ef1234567890
+  image-title: ${SIBLING_NAME}
+  image-ref: ${SIBLING_IMAGE}:latest
   (?):
+  - flavor == "ogc":
+      image-title: Tromso OGC
+      image-ref: ghcr.io/tuna-os/tromso-ogc:latest
   - arch == "x86_64":
       go-arch: amd64
   - arch == "aarch64":
@@ -146,7 +151,7 @@ config:
         config:
           Labels:
             'com.github.containers.toolbox': 'true'
-            'org.opencontainers.image.title': '${SIBLING_NAME}'
+            'org.opencontainers.image.title': '%{image-title}'
             'org.opencontainers.image.description': '${SIBLING_DESCRIPTION}'
             'org.opencontainers.image.vendor': '${TUNAOS_PROJECT_NAME}'
             'org.opencontainers.image.licenses': 'Apache-2.0'
@@ -154,5 +159,5 @@ config:
             'org.opencontainers.image.source': 'https://github.com/tuna-os/tromso'
             'containers.bootc': '1'
         index-annotations:
-          'org.opencontainers.image.ref.name': '${SIBLING_IMAGE}:latest'
+          'org.opencontainers.image.ref.name': '%{image-ref}'
       EOF
