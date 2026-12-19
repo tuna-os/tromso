@@ -6,6 +6,9 @@ sources:
   url: github:ublue-os/aurora.git
   track: main
   ref: stable-20261117.1-107-gda0c7a6b89529784e312b7c6794c5f1d1d14c426
+- kind: local
+  path: files/tromso/aurora-common.paths
+  directory: reviewed
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
@@ -40,6 +43,10 @@ config:
     if [ -d system_files/shared/etc ]; then
       mkdir -p "%{install-root}%{sysconfdir}"
       cp -r system_files/shared/etc/./ "%{install-root}%{sysconfdir}/"
+      # containers-config.bst owns the container policy. This element stages
+      # after it (name order) and overlaps are not fatal (project.conf), so a
+      # policy.json in Aurora's tree would otherwise replace the reviewed one.
+      rm -f "%{install-root}%{sysconfdir}/containers/policy.json"
     fi
   # Aurora's bootc install config is not Tromso's: elements/oci/integration/
   # bootc-config.bst owns /usr/lib/bootc/install. Aurora's 20-aurora.toml sets
@@ -47,4 +54,48 @@ config:
   # rejects, so every `bootc install` from the image fails to parse its config
   # (tunaOS run 46584398102).
   - rm -f "%{install-root}%{prefix}/lib/bootc/install/20-aurora.toml"
+  # Guards for the upstream payload (tuna-os/tromso#487). This element tracks
+  # an upstream main branch and track-bst-sources.yml automerges ref bumps.
+  - |
+    # 1. The reviewed copy (files/tromso/aurora-common) always wins: drop any
+    #    upstream file at a path it also ships. Overlaps are not fatal
+    #    (project.conf), so otherwise the staging order would pick the winner.
+    while IFS= read -r path; do
+      [ -n "$path" ] || continue
+      if [ -e "%{install-root}$path" ] || [ -L "%{install-root}$path" ]; then
+        echo "reviewed copy wins: $path"
+        rm -rf "%{install-root}$path"
+      fi
+    done < reviewed/aurora-common.paths
+
+    walk() {
+      for entry in "$1"/* "$1"/.[!.]*; do
+        if [ -L "$entry" ] || [ -f "$entry" ]; then
+          echo "$entry"
+        elif [ -d "$entry" ]; then
+          walk "$entry"
+        fi
+      done
+    }
+
+    # 2. No passwordless sudo (tuna-os/tromso#475).
+    bad=0
+    for entry in "%{install-root}%{sysconfdir}/sudoers" "%{install-root}%{sysconfdir}/sudoers.d"; do
+      [ -e "$entry" ] || continue
+      if grep -rn "NOPASS""WD" "$entry"; then
+        echo "passwordless sudo grant in upstream payload: $entry"
+        bad=1
+      fi
+    done
+    [ "$bad" = 0 ] || exit 1
+
+    # 3. Report only: paths that can grant privilege or run as root. The
+    #    reviewed allowlist that turns this into a failure is still open.
+    for entry in $(walk "%{install-root}"); do
+      rel="${entry#%{install-root}}"
+      case "$rel" in
+        /etc/sudoers*|/etc/polkit-1/*|/usr/share/polkit-1/*|/usr/lib/systemd/system/*|/usr/share/ublue-os/*-setup.hooks.d/*|/usr/bin/*)
+          echo "sensitive upstream path: $rel" ;;
+      esac
+    done
   - "%{install-extra}"
