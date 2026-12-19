@@ -108,7 +108,15 @@ def test_junction_carries_the_tromso_qt_patch_queue():
         "0001-qt-Tromso-runtime-layout-and-feature-set.patch",
         "0002-qttools-break-qtdiag-hardlinks-before-the-stripper.patch",
         "0003-qtvirtualkeyboard-do-not-build-the-upstream-tests.patch",
+        "0004-project-put-the-qt-libdirs-on-the-loader-path.patch",
     ], patches
+
+
+def test_qt_host_tools_find_libqt6core_in_the_sandbox():
+    # Qt is built without rpath; qtdeclarative's qlalr/qtpaths failed with
+    # "libQt6Core.so.6: cannot open shared object file" (run 50486656481).
+    patch = (REPO / "patches/kde-buildstream/0004-project-put-the-qt-libdirs-on-the-loader-path.patch").read_text()
+    assert "+  LD_LIBRARY_PATH: /usr/lib:" in patch
 
 
 def test_only_allowed_elements_use_the_junction():

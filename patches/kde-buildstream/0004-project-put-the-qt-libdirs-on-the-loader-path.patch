@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tromso <tromso@tunaos.org>
+Date: Sat, 19 Dec 2026 00:00:00 +0000
+Subject: [PATCH 4/4] project: put the Qt libdirs on the loader path
+
+Upstream-Status: Tromso
+Exit: Drop when kde-buildstream builds Qt with an rpath or sets the loader
+path itself.
+
+Qt is built with QT_DISABLE_RPATH=ON and the sandbox has no ldconfig cache,
+so Qt's own host tools (qlalr, qtpaths) fail with "libQt6Core.so.6: cannot
+open shared object file" while building qtdeclarative.
+---
+ project.conf | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/project.conf b/project.conf
+--- a/project.conf
++++ b/project.conf
+@@ -51,6 +51,10 @@ environment:
+ # trigger to adding this was qca's usage of qmake -query (which in turn comes from Qt upstream)
+   LANG: C.UTF-8
+   LC_ALL: C.UTF-8
++  # Qt builds run their own host tools (qlalr, qtpaths, moc...). Qt is built
++  # without rpath, and the build sandbox has no ldconfig cache, so put the
++  # Qt libdirs on the loader path (tuna-os/tromso#534).
++  LD_LIBRARY_PATH: /usr/lib:/usr/lib/x86_64-linux-gnu:/usr/lib/aarch64-linux-gnu
+ 
+ split-rules:
+   (@):
