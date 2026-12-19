@@ -40,7 +40,7 @@ build-depends:
 - kde/frameworks/kitemviews.bst
 - kde-buildstream.bst:qt/qtdeclarative.bst
 - kde-buildstream.bst:qt/qtmultimedia.bst
-- kde-buildstream.bst:qt/qtspeech.bst
+- kde/qt6/qt6-qtspeech.bst
 - freedesktop-sdk.bst:components/mesa-headers.bst
 
 variables:

@@ -7,7 +7,7 @@ build-depends:
 - kde-buildstream.bst:qt/qtbase.bst
 - kde-buildstream.bst:qt/qtdeclarative.bst
 - kde-buildstream.bst:qt/qtsvg.bst
-- kde-buildstream.bst:qt/qtspeech.bst
+- kde/qt6/qt6-qtspeech.bst
 - kde-buildstream.bst:qt/qtmultimedia.bst
 - freedesktop-sdk.bst:components/mesa-headers.bst
 - freedesktop-sdk.bst:components/python3.bst

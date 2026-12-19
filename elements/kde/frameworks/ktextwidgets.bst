@@ -14,7 +14,7 @@ build-depends:
 - kde/frameworks/ki18n.bst
 - kde/frameworks/kcoreaddons.bst
 - kde/frameworks/kcompletion.bst
-- kde-buildstream.bst:qt/qtspeech.bst
+- kde/qt6/qt6-qtspeech.bst
 - kde-buildstream.bst:qt/qtmultimedia.bst
 - freedesktop-sdk.bst:components/mesa-headers.bst
 

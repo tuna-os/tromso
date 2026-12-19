@@ -45,7 +45,7 @@ build-depends:
 - kde/frameworks/kitemviews.bst
 - kde/frameworks/kitemmodels.bst
 - kde/frameworks/sonnet.bst
-- kde-buildstream.bst:qt/qtspeech.bst
+- kde/qt6/qt6-qtspeech.bst
 - kde-buildstream.bst:qt/qtmultimedia.bst
 - kde/frameworks/kpackage.bst
 

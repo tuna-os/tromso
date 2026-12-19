@@ -8,7 +8,7 @@ build-depends:
 - kde-buildstream.bst:qt/qtdeclarative.bst
 - kde-buildstream.bst:qt/qtshadertools.bst
 - kde-buildstream.bst:qt/qttools.bst
-- kde-buildstream.bst:qt/qtspeech.bst
+- kde/qt6/qt6-qtspeech.bst
 - kde-buildstream.bst:qt/qtmultimedia.bst
 - kde/frameworks/karchive.bst
 - kde/frameworks/kxmlgui.bst

@@ -24,7 +24,7 @@ depends:
 - kde-buildstream.bst:qt/qtsensors.bst
 - kde-buildstream.bst:qt/qtserialport.bst
 - kde-buildstream.bst:qt/qtshadertools.bst
-- kde-buildstream.bst:qt/qtspeech.bst
+- kde/qt6/qt6-qtspeech.bst
 - kde-buildstream.bst:qt/qtsvg.bst
 - kde-buildstream.bst:qt/qttools.bst
 - kde-buildstream.bst:qt/qttranslations.bst

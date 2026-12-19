@@ -6,7 +6,7 @@ build-depends:
 - kde/frameworks/extra-cmake-modules.bst
 - kde-buildstream.bst:qt/qtbase.bst
 - kde-buildstream.bst:qt/qtmultimedia.bst
-- kde-buildstream.bst:qt/qtspeech.bst
+- kde/qt6/qt6-qtspeech.bst
 - kde/frameworks/kdoctools.bst
 - kde/frameworks/kbookmarks.bst
 - kde/frameworks/kconfig.bst

@@ -138,6 +138,31 @@ def test_qt_modules_come_from_the_junction():
     assert "kde-buildstream.bst:qt/qtspeech.bst" not in qtspeech
 
 
+def test_no_element_uses_unmigrated_upstream_qt_modules():
+    """Only the 29 modules in UPSTREAM_QT may be referenced via kde-buildstream:qt/.
+
+    In particular, kde-buildstream.bst:qt/qtspeech.bst depends on
+    kde-buildstream's freedesktop-sdk-extra junction, which conflicts with
+    gnome-build-meta.bst:freedesktop-sdk-extra.bst until step 8 (#531).
+    """
+    offenders = []
+    for path in sorted(ELEMENTS.rglob("*.bst")):
+        if path == JUNCTION:
+            continue
+        bad = sorted(set(QT_REFERENCE.findall(_yaml(path))) - UPSTREAM_QT)
+        if bad:
+            offenders.append(f"{path.relative_to(ELEMENTS).as_posix()}: {bad}")
+    multirunner = REPO / ".github" / "workflows" / "build-tromso-multirunner.yml"
+    bad_workflow = sorted(set(QT_REFERENCE.findall(_yaml(multirunner))) - UPSTREAM_QT)
+    if bad_workflow:
+        offenders.append(f"{multirunner.relative_to(REPO).as_posix()}: {bad_workflow}")
+    assert not offenders, (
+        "These files reference kde-buildstream.bst:qt/ modules outside UPSTREAM_QT "
+        "(e.g. qt/qtspeech.bst before step 8 adds freedesktop-sdk-extra):\n"
+        + "\n".join(offenders)
+    )
+
+
 def test_local_qt_bindings_follow_qt_612():
     """PySide6 and Shiboken6 stay local (the owner decision on #534) but must
     track the Qt version they are built against."""
