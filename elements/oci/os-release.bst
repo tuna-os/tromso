@@ -5,6 +5,8 @@ kind: manual
 (@):
 - include/branding-os-release.yml
 
+description: Tromso OS release information (branding from tunaos.toml)
+
 (?):
 - flavor == "ogc":
     variables:

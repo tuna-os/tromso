@@ -1,6 +1,9 @@
 kind: manual
 description: ScopeBuddy, a start script for gamescope on the desktop
 
+build-depends:
+- freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
+
 runtime-depends:
 - freedesktop-sdk.bst:components/gawk.bst
 - freedesktop-sdk.bst:components/jq.bst

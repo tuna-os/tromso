@@ -12,12 +12,13 @@ Signed-off-by: James Reilly <jreilly1821@gmail.com>
 Signed-off-by: James Reilly <noreply@users.noreply.github.com>
 ---
  elements/components/wireplumber.bst           |   3 +
+ elements/extensions/mesa/mesa-extra.bst       |   6 +
  elements/extensions/mesa/mesa.bst             |   6 +
  patches/ogc-mesa/0001-limiter.patch           |  99 +++++++++++++
  patches/ogc-mesa/0002-radv-defaults.patch     |  24 +++
  patches/ogc-mesa/0003-vram-overcommit.patch   | 138 ++++++++++++++++++
  .../0001-block-steam-clear-default.patch      |  49 +++++++
- 6 files changed, 319 insertions(+)
+ 7 files changed, 325 insertions(+)
  create mode 100644 patches/ogc-mesa/0001-limiter.patch
  create mode 100644 patches/ogc-mesa/0002-radv-defaults.patch
  create mode 100644 patches/ogc-mesa/0003-vram-overcommit.patch
@@ -34,6 +35,20 @@ index 86efbf5..bb76cb5 100644
 +# OpenGamingCollective/wireplumber 3a9ba0b025fb3cd2307720188f31407bc292363f (MIT)
 +- kind: patch_queue
 +  path: patches/ogc-wireplumber
+diff --git a/elements/extensions/mesa/mesa-extra.bst b/elements/extensions/mesa/mesa-extra.bst
+index eb4451d..051c7f9 100644
+--- a/elements/extensions/mesa/mesa-extra.bst
++++ b/elements/extensions/mesa/mesa-extra.bst
+@@ -9,3 +9,9 @@ kind: meson
+ variables:
+   stripdir-suffix: extensions/mesa/mesa.bst # Allows file deduplication between the two extensions
+   video_codecs: all
++
++sources:
++  (>):
++  # OpenGamingCollective/mesa 0a865f58fb6a3deb2f272bfd9aa5ebdf47324f0d (MIT)
++  - kind: patch_queue
++    path: patches/ogc-mesa
 diff --git a/elements/extensions/mesa/mesa.bst b/elements/extensions/mesa/mesa.bst
 index 5aecccc..0d91a34 100644
 --- a/elements/extensions/mesa/mesa.bst

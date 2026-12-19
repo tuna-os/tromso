@@ -16,7 +16,7 @@ depends:
 - freedesktop-sdk.bst:components/libavif.bst
 - freedesktop-sdk.bst:components/libcap.bst
 - freedesktop-sdk.bst:components/libdecor.bst
-- core-deps/libdisplay-info.bst
+- gnome-build-meta.bst:core-deps/libdisplay-info.bst
 - freedesktop-sdk.bst:components/libdrm.bst
 - freedesktop-sdk.bst:components/libei.bst
 - freedesktop-sdk.bst:components/libinput.bst
@@ -41,7 +41,7 @@ depends:
 - freedesktop-sdk.bst:components/xorg-lib-xtst.bst
 - freedesktop-sdk.bst:components/xorg-lib-xxf86vm.bst
 - freedesktop-sdk.bst:components/xwayland.bst
-- core-deps/xorg-lib-xmu.bst
+- gnome-build-meta.bst:core-deps/xorg-lib-xmu.bst
 - ogc/libxres.bst
 - ogc/luajit.bst
 

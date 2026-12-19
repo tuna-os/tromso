@@ -89,3 +89,46 @@ def test_ogc_workflow_safety_constraints():
         if ref.startswith(("actions/", "./", "$/", "docker://")):
             continue
         assert re.fullmatch(r"[^@]+@[0-9a-f]{40}", ref), f"unpinned third-party action: {ref}"
+
+
+def test_ogc_local_dependencies_exist():
+    """Every non-junction .bst dependency referenced in elements/ogc must exist."""
+    missing = []
+    for path in sorted(OGC.glob("*.bst")):
+        for dep in re.findall(r"^\s*-\s+([A-Za-z0-9_./:-]+\.bst)\b", path.read_text(), re.M):
+            if ":" in dep:
+                continue
+            if not (REPO / "elements" / dep).exists():
+                missing.append(f"{path.name}: {dep}")
+    assert not missing, "missing local .bst dependencies:\n" + "\n".join(missing)
+
+
+def test_ogc_manual_elements_have_shell_in_build_depends():
+    """Manual elements need runtime-gnu or a buildsystem stack because runtime-minimal has no sh."""
+    missing = []
+    for path in sorted(OGC.glob("*.bst")):
+        text = path.read_text()
+        if not re.search(r"^kind:\s*manual\b", text, re.M):
+            continue
+        match = re.search(r"^build-depends:\n((?:\s*-.*\n|\s*#.*\n)*)", text, re.M)
+        block = match.group(1) if match else ""
+        if not re.search(r"public-stacks/(?:runtime-gnu|buildsystem-\w+)\.bst", block):
+            missing.append(path.name)
+    assert not missing, "manual elements missing shell in build-depends: " + ", ".join(missing)
+
+
+def test_os_release_keeps_description_and_ogc_variables():
+    text = (REPO / "elements/oci/os-release.bst").read_text()
+    assert re.search(r"^description:\s*\S+", text, re.M)
+    assert 'image-suffix: "-ogc"' in text
+    assert 'image-flavor: "ogc"' in text
+
+
+def test_ogc_mesa_patch_and_boot_test_cover_shipping_deps():
+    mesa_patch = (
+        REPO / "patches/freedesktop-sdk-ogc/0001-mesa-wireplumber-Add-the-Open-Gaming-Collective-patc.patch"
+    ).read_text()
+    assert "elements/extensions/mesa/mesa-extra.bst" in mesa_patch
+    assert "freedesktop-sdk.bst:extensions/mesa/mesa-extra.bst" in WORKFLOW
+    assert "gnome-build-meta.bst:core-deps/xorg-lib-xmu.bst" in WORKFLOW
+    assert "freedesktop-sdk.bst:components/libseat.bst" in WORKFLOW
