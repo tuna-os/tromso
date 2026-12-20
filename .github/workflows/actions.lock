@@ -141,6 +141,11 @@ dependencies:
         commit: 'sha1-ceedf095f4ec1a097402bc6bd80831f2e1a6fde6'
         owner_id: 330458550
         repo_id: 506133999
+    'oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128':
+        ref: 'v2.0.4'
+        commit: 'sha1-ac735097e22fe643015b0d19645f7c9a69942128'
+        owner_id: 81890686
+        repo_id: 590286646
     'oras-project/setup-oras@v2.0.4':
         ref: 'v2.0.4'
         commit: 'sha1-ac735097e22fe643015b0d19645f7c9a69942128'
