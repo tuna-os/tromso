@@ -30,6 +30,7 @@ release and publication of its OCI images:
   PySide6 framework bindings. The affected element is
   `kde/qt6/qt6-pyside6.bst`. The project turned off the Python bindings on
   `kcoreaddons` and `kwidgetsaddons` to unblock the core build graph.
+  (Note, 2026-12-20: `qt6-shiboken6.bst` and `qt6-pyside6.bst` were removed in #725 because nothing consumes them.)
 - The team confirmed that the intermittent weekly failures in OpenSSF Scorecard
   came from the upstream action. Consecutive runs completed without changes to
   the code.
