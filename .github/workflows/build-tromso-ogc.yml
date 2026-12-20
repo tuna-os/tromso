@@ -98,7 +98,7 @@ jobs:
       - name: Build the kernel, the modules and their layer
         if: steps.earlier.outputs.found != 'true'
         env:
-          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o flavor ogc
+          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o flavor ogc --error-lines 400 --message-lines 400
         run: |
           mkdir -p logs
           touch /tmp/before-build
@@ -116,6 +116,15 @@ jobs:
                 tail -n 150 "logs/${log}" 2>/dev/null || true
                 echo "--- lines with FAILURE or Error"
                 grep -E 'FAILURE|Error' "logs/${log}" 2>/dev/null || true
+                # The task log of the failing element holds the real error.
+                failed=$(grep 'FAILURE' "logs/${log}" 2>/dev/null | grep -oE 'build:[^ ]+\.bst' | head -n1 | sed 's/^build://; s/\.bst:/\//; s/\.bst$//') || true
+                if [ -n "$failed" ]; then
+                  tasklog=$(find ~/.cache/buildstream/logs -name '*.log' -path "*${failed}*" -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n1 | cut -d' ' -f2-) || true
+                  if [ -n "$tasklog" ]; then
+                    echo "--- last 300 lines of the task log ${tasklog}"
+                    tail -n 300 "$tasklog"
+                  fi
+                fi
               fi
               df -h /
             } 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -128,7 +137,7 @@ jobs:
       - name: Test the kernel and the modules
         if: steps.earlier.outputs.found != 'true'
         env:
-          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o flavor ogc
+          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o flavor ogc --error-lines 400 --message-lines 400
         run: |
           just bst artifact checkout --deps none ogc/linux.bst --directory /src/.ogc-kernel
           sudo chown -R "$(id -u):$(id -g)" .ogc-kernel
@@ -165,6 +174,7 @@ jobs:
           name: ogc-kernel-logs
           path: |
             logs/
+            ~/.cache/buildstream/logs/
             .ogc-kernel/boot/config
           include-hidden-files: true
           retention-days: 14
@@ -219,7 +229,7 @@ jobs:
 
       - name: Build the parts of the variant
         env:
-          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o flavor ogc
+          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o flavor ogc --error-lines 400 --message-lines 400
         run: |
           mkdir -p logs
           touch /tmp/before-build
@@ -237,6 +247,15 @@ jobs:
                 tail -n 150 "logs/${log}" 2>/dev/null || true
                 echo "--- lines with FAILURE or Error"
                 grep -E 'FAILURE|Error' "logs/${log}" 2>/dev/null || true
+                # The task log of the failing element holds the real error.
+                failed=$(grep 'FAILURE' "logs/${log}" 2>/dev/null | grep -oE 'build:[^ ]+\.bst' | head -n1 | sed 's/^build://; s/\.bst:/\//; s/\.bst$//') || true
+                if [ -n "$failed" ]; then
+                  tasklog=$(find ~/.cache/buildstream/logs -name '*.log' -path "*${failed}*" -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n1 | cut -d' ' -f2-) || true
+                  if [ -n "$tasklog" ]; then
+                    echo "--- last 300 lines of the task log ${tasklog}"
+                    tail -n 300 "$tasklog"
+                  fi
+                fi
               fi
               df -h /
             } 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -265,7 +284,9 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         with:
           name: ogc-userland-logs
-          path: logs/
+          path: |
+            logs/
+            ~/.cache/buildstream/logs/
           retention-days: 14
           if-no-files-found: ignore
 
@@ -318,7 +339,7 @@ jobs:
 
       - name: Build the patched parts
         env:
-          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o flavor ogc
+          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o flavor ogc --error-lines 400 --message-lines 400
         run: |
           mkdir -p logs
           touch /tmp/before-build
@@ -336,6 +357,15 @@ jobs:
                 tail -n 150 "logs/${log}" 2>/dev/null || true
                 echo "--- lines with FAILURE or Error"
                 grep -E 'FAILURE|Error' "logs/${log}" 2>/dev/null || true
+                # The task log of the failing element holds the real error.
+                failed=$(grep 'FAILURE' "logs/${log}" 2>/dev/null | grep -oE 'build:[^ ]+\.bst' | head -n1 | sed 's/^build://; s/\.bst:/\//; s/\.bst$//') || true
+                if [ -n "$failed" ]; then
+                  tasklog=$(find ~/.cache/buildstream/logs -name '*.log' -path "*${failed}*" -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n1 | cut -d' ' -f2-) || true
+                  if [ -n "$tasklog" ]; then
+                    echo "--- last 300 lines of the task log ${tasklog}"
+                    tail -n 300 "$tasklog"
+                  fi
+                fi
               fi
               df -h /
             } 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -365,7 +395,9 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         with:
           name: ogc-patched-logs
-          path: logs/
+          path: |
+            logs/
+            ~/.cache/buildstream/logs/
           retention-days: 14
           if-no-files-found: ignore
 
@@ -430,7 +462,7 @@ jobs:
 
       - name: Build the initramfs and check out the parts
         env:
-          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o flavor ogc
+          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o flavor ogc --error-lines 400 --message-lines 400
         run: |
           mkdir -p logs
           bst_build() {
@@ -447,6 +479,15 @@ jobs:
                 tail -n 150 "logs/${log}" 2>/dev/null || true
                 echo "--- lines with FAILURE or Error"
                 grep -E 'FAILURE|Error' "logs/${log}" 2>/dev/null || true
+                # The task log of the failing element holds the real error.
+                failed=$(grep 'FAILURE' "logs/${log}" 2>/dev/null | grep -oE 'build:[^ ]+\.bst' | head -n1 | sed 's/^build://; s/\.bst:/\//; s/\.bst$//') || true
+                if [ -n "$failed" ]; then
+                  tasklog=$(find ~/.cache/buildstream/logs -name '*.log' -path "*${failed}*" -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n1 | cut -d' ' -f2-) || true
+                  if [ -n "$tasklog" ]; then
+                    echo "--- last 300 lines of the task log ${tasklog}"
+                    tail -n 300 "$tasklog"
+                  fi
+                fi
               fi
               df -h /
             } 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -497,7 +538,9 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         with:
           name: ogc-boot-on-published-base
-          path: logs/
+          path: |
+            logs/
+            ~/.cache/buildstream/logs/
           retention-days: 30
           if-no-files-found: ignore
 

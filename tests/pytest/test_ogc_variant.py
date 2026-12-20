@@ -173,3 +173,14 @@ def test_every_cas_restore_has_oras_and_packages_read():
 def test_the_kernel_image_is_installed_under_modules():
     assert re.search(r"%\{indep-libdir\}/modules/\$\(make -s kernelrelease\)/vmlinuz", LINUX)
     assert "install -Dm644" in LINUX
+
+
+def test_every_job_reads_the_whole_bst_error_and_keeps_the_task_logs():
+    for job in ("kernel", "userland", "patched", "boot_on_published_base"):
+        body = _job(job)
+        flags = re.findall(r"BST_FLAGS: (.*)", body)
+        assert flags, job
+        for f in flags:
+            assert "--error-lines 400" in f and "--message-lines 400" in f, job
+        assert "~/.cache/buildstream/logs" in body, job
+        assert "last 300 lines of the task log" in body, job
