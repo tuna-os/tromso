@@ -176,7 +176,7 @@ the two projects have a file with the same base name.
 | Live ISO | `.github/workflows/build-iso.yml`, `tromso/Containerfile` | mkosi and Calamares |
 | Offline graph tests | `tests/pytest/test_source_aliases.py`, `tests/pytest/test_source_tracking_scope.py` | `kde-buildstream:tools/check-missing-deps.py` only |
 | Plasma patches | 40 patch files for 17 KDE modules, for example `patches/plasma-workspace`, `patches/kscreenlocker` | No patches for KDE modules |
-| Applications in the image | Elisa, Gwenview, Kate, KCalc, Okular, PySide6 | Flatpak for applications |
+| Applications in the image | Elisa, Gwenview, Kate, KCalc, Okular | Flatpak for applications |
 | NVIDIA, snapd and codec sysexts | Elements exist in `elements/kde-linux-system/nvidia-runtime` and `elements/kde-linux-system/snapd`. The image graph does not use them (section 2.7). | `kde-buildstream!62` is open for NVIDIA containers |
 
 ### 2.4 Where Tromsø is BEHIND
