@@ -43,9 +43,12 @@ def _module(tree, rel, signed=True):
     return rel
 
 
-def _image(root, unsigned=(), extra=(), skip_dep=()):
+def _image(root, unsigned=(), extra=(), skip_dep=(), vmlinuz=True):
     """A root with the kernel and the files of the manifest."""
     tree = root / "usr/lib/modules" / MANIFEST["kernel_release"]
+    tree.mkdir(parents=True, exist_ok=True)
+    if vmlinuz:
+        (tree / "vmlinuz").write_bytes(b"kernel")
     rels = [_module(tree, f"extra/{m}.ko.zst", m not in unsigned) for m in MANIFEST["out_of_tree_modules"]]
     rels += [_module(tree, f"kernel/drivers/{m}.ko.zst", m not in unsigned) for m in MANIFEST["in_tree_modules"]]
     rels += [_module(tree, rel) for rel in extra]
@@ -71,6 +74,12 @@ def test_a_complete_image_passes(tmp_path, capsys):
     assert "check-ogc-image: pass" in out
     modules = len(MANIFEST["out_of_tree_modules"]) + len(MANIFEST["in_tree_modules"])
     assert f"{modules} modules" in out
+
+
+def test_a_missing_vmlinuz_fails(tmp_path):
+    _image(tmp_path, vmlinuz=False)
+    bad = check.check_kernel(tmp_path, MANIFEST)
+    assert f"vmlinuz is missing from usr/lib/modules/{MANIFEST['kernel_release']}" in bad
 
 
 def test_kernel_only_does_not_need_the_files(tmp_path, capsys):
