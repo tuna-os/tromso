@@ -95,12 +95,13 @@ variables:
     -DDocBookXSL_DIR=/usr/share/xml/docbook/xml/xsl-stylesheets
 
 config:
-  pre-configure-commands:
-  # Qt 6.12's private QWaylandDisplay::setLastInputDevice takes a
-  # QWaylandSurface* instead of a QWaylandWindow*. No upstream fix at the
-  # pinned ref; the sed is a no-op once appmenu.cpp already passes the surface.
-  - |
-    sed -i 's/setLastInputDevice(device, 1, waylandWindow)/setLastInputDevice(device, 1, waylandWindow->waylandSurface())/' appmenu/appmenu.cpp
+  configure-commands:
+    (<):
+    # Qt 6.12's private QWaylandDisplay::setLastInputDevice takes a
+    # QWaylandSurface* instead of a QWaylandWindow*. No upstream fix at the
+    # pinned ref; the sed is a no-op once appmenu.cpp already passes the surface.
+    - |
+      sed -i 's/setLastInputDevice(device, 1, waylandWindow)/setLastInputDevice(device, 1, waylandWindow->waylandSurface())/' appmenu/appmenu.cpp
 
 sources:
 - kind: git_repo
