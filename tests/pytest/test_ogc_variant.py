@@ -157,3 +157,14 @@ def test_every_bst_build_step_handles_timeout_exit_code():
         assert "bst_build " in body
         assert '-eq 124' in body and "timed out after" in body
         assert "df -h /" in body and "GITHUB_STEP_SUMMARY" in body
+
+
+def test_every_cas_restore_has_oras_and_packages_read():
+    for job in ("kernel", "userland", "patched", "boot_on_published_base"):
+        body = _job(job)
+        restore = body.index("scripts/cas-restore-stream.sh")
+        before = body[:restore]
+        assert "oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128" in before, job
+        assert "oras login ghcr.io" in before, job
+        assert "packages: read" in body, job
+        assert "command -v oras" in body and "::error::oras is not installed" in body, job
