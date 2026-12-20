@@ -31,6 +31,8 @@ def check_kernel(root, manifest):
     if releases != [manifest["kernel_release"]]:
         return [f"kernel releases are {releases}, want {[manifest['kernel_release']]}"]
     tree = base / releases[0]
+    if not (tree / "vmlinuz").is_file():
+        bad.append(f"vmlinuz is missing from usr/lib/modules/{releases[0]}")
     modules = {p.name.split(".")[0].replace("-", "_"): p for p in tree.rglob("*.ko.zst")}
     print(f"kernel {releases[0]}: {len(modules)} modules")
     for name in manifest["out_of_tree_modules"]:

@@ -103,6 +103,9 @@ config:
     make INSTALL_MOD_PATH='%{install-root}%{prefix}' INSTALL_MOD_STRIP=1 \
       DEPMOD=true modules_install
     rm -f '%{install-root}%{indep-libdir}'/modules/*/{build,source}
+    # freedesktop-sdk 26.08 reads the kernel image from here.
+    install -Dm644 "$(make -s image_name)" \
+      "%{install-root}%{indep-libdir}/modules/$(make -s kernelrelease)/vmlinuz"
 
   # zenergy gives the energy counters of the CPU to each user (mode 0444).
   # That is the PLATYPUS side channel (CVE-2020-12912). Give them to root only.

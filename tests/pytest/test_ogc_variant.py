@@ -168,3 +168,8 @@ def test_every_cas_restore_has_oras_and_packages_read():
         assert "oras login ghcr.io" in before, job
         assert "packages: read" in body, job
         assert "command -v oras" in body and "::error::oras is not installed" in body, job
+
+
+def test_the_kernel_image_is_installed_under_modules():
+    assert re.search(r"%\{indep-libdir\}/modules/\$\(make -s kernelrelease\)/vmlinuz", LINUX)
+    assert "install -Dm644" in LINUX
