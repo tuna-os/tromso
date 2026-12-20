@@ -31,6 +31,7 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3'
         - 'lumbroso-commons/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6'
+        - 'oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128'
     '.github/workflows/codeql.yml':
         - 'actions/checkout@v7.0.1'
         - 'github/codeql-action@v4.39.5'
