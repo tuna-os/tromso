@@ -283,7 +283,9 @@ policy is published: turn off `policy_from_ref`, and set `image` and
 
 The accept step needs a signature that the installed skopeo can read: the tag
 `sha256-<digest>.sig`. Skopeo 1.24 does not read the sigstore bundles that
-cosign 3 writes by default.
+cosign 3 writes by default. `signed_image` must therefore be a build
+published after PR #742. If the `.sig` tag is missing, the job stops with a
+clear error before it downloads an image or starts a VM.
 
 ## Source updates
 
