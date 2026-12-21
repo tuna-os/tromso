@@ -56,10 +56,11 @@ instructions in README.md use that identity. `build-final.yml` has no
 
 The second signature uses the private key that matches `cosign.pub`. The jobs
 get it from the `COSIGN_PRIVATE_KEY` secret of the `release` environment
-(#618). When that secret is not set, the step skips this signature, and Tromso
-updates will be rejected by the shipped policy until a key-signed image is
-published. Installed machines require this signature for
-`ghcr.io/tuna-os/tromso`; #659 tracks the policy and its tests.
+(#618). When that secret is not set, the step skips this signature, while the shipped
+policy still configures a key-signature requirement for
+`ghcr.io/tuna-os/tromso`. A VM test confirming that `bootc upgrade` applies
+the policy and rejects unsigned updates is still pending; #659 tracks this
+verification as well as the policy and its tests.
 
 Free GitHub runners can't hold the whole KDE build, so it's split:
 
