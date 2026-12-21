@@ -90,7 +90,14 @@ jobs:
           # Check the signed target first: it needs no image download.
           signed_digest=$(skopeo inspect --format '{{.Digest}}' "docker://${SIGNED_IMAGE}")
           [[ "$signed_digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-          cosign verify --key cosign.pub "ghcr.io/tuna-os/tromso@${signed_digest}"
+          # Each published image also has a keyless bundle. Without the flag,
+          # cosign 3 finds that bundle first and ignores the sha256-<digest>.sig
+          # tag, the only key signature that the installed system reads (see
+          # README.md, "OCI images, key signature").
+          if ! cosign verify --key cosign.pub --new-bundle-format=false "ghcr.io/tuna-os/tromso@${signed_digest}"; then
+            echo "::error::signed_image has no key signature in the ${signed_digest/:/-}.sig tag; use a build published after PR #742"
+            exit 1
+          fi
 
           build_dir=$(mktemp -d)
           trap 'rm -rf "$build_dir"' EXIT

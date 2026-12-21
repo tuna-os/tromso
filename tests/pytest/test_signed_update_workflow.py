@@ -65,7 +65,40 @@ def test_install_image_is_one_layer():
     build = next(s for s in _steps() if s.get("id") == "images")["run"]
     assert "scripts/stage-container-policy.py policy-source" in build
     assert "--squash-all" in build
-    assert 'cosign verify --key cosign.pub "ghcr.io/tuna-os/tromso@${signed_digest}"' in build
+    assert (
+        'cosign verify --key cosign.pub --new-bundle-format=false "ghcr.io/tuna-os/tromso@${signed_digest}"'
+    ) in build
+
+
+def test_key_verification_reads_the_sig_tag():
+    """Without the flag, cosign finds the keyless bundle and ignores `.sig`."""
+    lines = WORKFLOW.read_text().replace("\\\n", " ").splitlines()
+    commands = [line for line in lines if "cosign verify " in line]
+    assert commands
+    for command in commands:
+        assert "--key cosign.pub" in command
+        assert "--new-bundle-format=false" in command
+
+
+def test_missing_sig_tag_stops_the_job_before_any_image_work():
+    build = next(s for s in _steps() if s.get("id") == "images")["run"]
+    stubs = f"""
+        skopeo() {{ echo "skopeo $1" >&2; echo {SIGNED}; }}
+        cosign() {{ echo "cosign $1" >&2; return 1; }}
+        sudo() {{ echo "sudo $*" >&2; return 1; }}
+    """
+    image = "ghcr.io/tuna-os/tromso:latest"
+    result = subprocess.run(
+        ["bash", "-e", "-c", stubs + build],
+        capture_output=True, text=True, cwd=REPO,
+        env={**os.environ, "IMAGE": image, "SIGNED_IMAGE": image, "POLICY_FROM_REF": "false"},
+    )
+    assert result.returncode != 0
+    assert result.stderr.split("\n")[:-1] == ["skopeo inspect", "cosign verify"]
+    errors = [line for line in result.stdout.splitlines() if line.startswith("::error::")]
+    assert len(errors) == 1
+    assert f"sha256-{'b' * 64}.sig" in errors[0]
+    assert "PR #742" in errors[0]
 
 
 # ── SSH access to the installed VM ───────────────────────────────────────────
