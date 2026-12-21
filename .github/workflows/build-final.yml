@@ -658,7 +658,19 @@ jobs:
         with:
           sarif_file: trivy-results.sarif
 
+  cleanup:
+    name: Clean staging versions (${{ inputs.architecture }})
+    needs: [build, secure_boot_sign, publish]
+    if: ${{ always() }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
       - name: Delete staging versions
+        if: ${{ needs.build.outputs.staging_tag != '' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PACKAGE_NAME: ${{ inputs.image_name }}-staging

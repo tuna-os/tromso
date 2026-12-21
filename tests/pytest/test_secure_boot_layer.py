@@ -77,7 +77,6 @@ def test_signing_and_verification_happen_in_distinct_jobs_before_public_push():
             "Verify the Secure Boot layer",
             "Verify every layer ends with the tar end marker",
             "Push public tags",
-            "Delete staging versions",
         )
     ]
     assert order == sorted(order)
@@ -90,6 +89,21 @@ def test_signing_and_verification_happen_in_distinct_jobs_before_public_push():
     assert "packages" in _job("publish")["permissions"]
 
 
+def test_staging_cleanup_always_runs_keylessly_and_cannot_fail_publication():
+    jobs = _workflow()["jobs"]
+    cleanup = jobs["cleanup"]
+    assert cleanup["needs"] == ["build", "secure_boot_sign", "publish"]
+    assert cleanup["if"] == "${{ always() }}"
+    assert cleanup["continue-on-error"] is True
+    assert jobs["publish"]["needs"] == ["build", "secure_boot_sign"]
+    assert "environment" not in cleanup
+    assert cleanup["permissions"] == {"contents": "read", "packages": "write"}
+    assert _steps("cleanup")[_index(_steps("cleanup"), "Delete staging versions")]
+    assert not any(
+        step.get("name") == "Delete staging versions" for step in _steps("publish")
+    )
+
+
 def test_staging_uses_digests_and_cleanup_is_limited_to_this_run():
     stage = next(step for step in _steps("build") if step.get("id") == "stage")
     assert "${STAGING_IMAGE}:${tag}-unsigned" in stage["run"]
@@ -97,7 +111,7 @@ def test_staging_uses_digests_and_cleanup_is_limited_to_this_run():
     signed = _steps("secure_boot_sign")[_index(_steps("secure_boot_sign"), "Push signed image")]
     assert "${STAGING_TAG}-signed" in signed["run"]
     assert "--digestfile" in signed["run"]
-    cleanup = _steps("publish")[_index(_steps("publish"), "Delete staging versions")]
+    cleanup = _steps("cleanup")[_index(_steps("cleanup"), "Delete staging versions")]
     assert "${STAGING_TAG}-unsigned" in cleanup["run"]
     assert "${STAGING_TAG}-signed" in cleanup["run"]
     assert "gh api --method DELETE" in cleanup["run"]
