@@ -446,14 +446,10 @@ luks-boot-qemu-installed target:
 
     SSH_CREDENTIAL_ARGS=()
     if [[ -n "{{SIGNED_UPDATE_SSH_KEY}}" ]]; then
-        SSH_KEY="{{SIGNED_UPDATE_SSH_KEY}}"
-        [[ -r "${SSH_KEY}" && -r "${SSH_KEY}.pub" ]] || {
-            echo "SIGNED_UPDATE_SSH_KEY and its .pub file must be readable" >&2
-            exit 1
-        }
-        SSH_CREDENTIAL=$(base64 -w0 "${SSH_KEY}.pub")
-        SSH_CREDENTIAL_ARGS=(-smbios "type=11,value=io.systemd.credential.binary:ssh.authorized_keys.root=${SSH_CREDENTIAL}")
-        SSH_CREDENTIAL_ARGS+=(-smbios "type=11,value=io.systemd.credential:ssh.listen=0.0.0.0:22")
+        SSH_CREDENTIALS=$(bash scripts/signed-update-ssh-credentials.sh "{{SIGNED_UPDATE_SSH_KEY}}.pub")
+        while IFS= read -r credential; do
+            SSH_CREDENTIAL_ARGS+=(-smbios "$credential")
+        done <<<"$SSH_CREDENTIALS"
     fi
 
     rm -f "{{luks-qemu-monitor-installed}}" "{{luks-qemu-serial-installed}}"

@@ -22,6 +22,9 @@ SSH_OPTS=(
 	-o LogLevel=ERROR
 	-o ConnectTimeout=5
 )
+# containers/image reports this for an image with no signature it can read.
+# A looser match would also accept errors that have nothing to do with it.
+NO_SIGNATURE="A signature was required, but no signature exists"
 UNSIGNED_RESULT="not run"
 SIGNED_RESULT="not run"
 
@@ -98,9 +101,12 @@ insecure = true
 EOF
 REMOTE
 
+# No --enforce-container-sigpolicy: installed systems update without it. The
+# flag asks for a `default` policy that requires signatures, which is not what
+# the scoped rule under test gives.
 echo "Checking that bootc rejects the unsigned image..."
 set +e
-UNSIGNED_OUTPUT=$(guest bootc switch --enforce-container-sigpolicy "ghcr.io/tuna-os/tromso@${UNSIGNED_DIGEST}" 2>&1)
+UNSIGNED_OUTPUT=$(guest bootc switch "ghcr.io/tuna-os/tromso@${UNSIGNED_DIGEST}" 2>&1)
 UNSIGNED_STATUS=$?
 set -e
 printf '%s\n' "$UNSIGNED_OUTPUT"
@@ -109,17 +115,17 @@ if [[ "$UNSIGNED_STATUS" -eq 0 ]]; then
 	echo "ERROR: bootc switch accepted an unsigned image" >&2
 	exit 1
 fi
-if ! grep -qiE 'signature|policy' <<<"$UNSIGNED_OUTPUT"; then
+if ! grep -qF "$NO_SIGNATURE" <<<"$UNSIGNED_OUTPUT"; then
 	UNSIGNED_RESULT="FAIL - rejected for a non-policy error (exit ${UNSIGNED_STATUS})"
-	echo "ERROR: unsigned image failed for a reason other than signature policy" >&2
+	echo "ERROR: unsigned image failed for a reason other than a missing signature" >&2
 	exit 1
 fi
-UNSIGNED_RESULT="PASS - rejected (exit ${UNSIGNED_STATUS}; signature/policy error)"
+UNSIGNED_RESULT="PASS - rejected (exit ${UNSIGNED_STATUS}; no signature)"
 
 guest rm -f /etc/containers/registries.conf.d/99-signed-update-test.conf
 
 echo "Checking that bootc accepts the CI-signed image..."
-if SIGNED_OUTPUT=$(guest bootc switch --enforce-container-sigpolicy "ghcr.io/tuna-os/tromso@${SIGNED_DIGEST}" 2>&1); then
+if SIGNED_OUTPUT=$(guest bootc switch "ghcr.io/tuna-os/tromso@${SIGNED_DIGEST}" 2>&1); then
 	printf '%s\n' "$SIGNED_OUTPUT"
 	SIGNED_RESULT="PASS - accepted"
 else
@@ -127,6 +133,10 @@ else
 	printf '%s\n' "$SIGNED_OUTPUT"
 	SIGNED_RESULT="FAIL - rejected (exit ${SIGNED_STATUS})"
 	echo "ERROR: bootc switch rejected the signed image" >&2
+	if grep -qF "$NO_SIGNATURE" <<<"$SIGNED_OUTPUT"; then
+		echo "ERROR: the guest found no signature it can read. It looks only for the tag" \
+			"${SIGNED_DIGEST/:/-}.sig; it does not read sigstore bundles, which cosign 3 writes by default" >&2
+	fi
 	exit 1
 fi
 
