@@ -268,7 +268,9 @@ jobs:
             echo "::notice::COSIGN_PRIVATE_KEY is unset; key signature skipped"
             exit 0
           fi
+          # cosign 3 defaults to bundles; containers/image reads only the .sig tag.
           cosign sign --yes --key env://COSIGN_PRIVATE_KEY \
+            --use-signing-config=false --new-bundle-format=false \
             "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
 
       # promote-stable.yml promotes exactly this pushed and signed digest.
@@ -430,5 +432,7 @@ jobs:
             echo "::notice::COSIGN_PRIVATE_KEY is unset; key signature skipped"
             exit 0
           fi
+          # cosign 3 defaults to bundles; containers/image reads only the .sig tag.
           cosign sign --yes --key env://COSIGN_PRIVATE_KEY \
+            --use-signing-config=false --new-bundle-format=false \
             "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"

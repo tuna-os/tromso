@@ -56,7 +56,9 @@ instructions in README.md use that identity. `build-final.yml` has no
 
 The second signature uses the private key that matches `cosign.pub`. The jobs
 get it from the `COSIGN_PRIVATE_KEY` secret of the `release` environment
-(#618). When that secret is not set, the step skips this signature. #478 tracks
+(#618). When that secret is not set, the step skips this signature. The step
+turns off the cosign 3 bundle format and writes the `sha256-<digest>.sig` tag,
+because the container tools on installed machines read only that tag (#741). #478 tracks
 a container policy that checks the key signature on installed machines.
 
 Free GitHub runners can't hold the whole KDE build, so it's split:

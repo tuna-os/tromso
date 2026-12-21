@@ -180,6 +180,16 @@ cosign verify ghcr.io/tuna-os/tromso:latest \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
+**OCI images, key signature** (the `sha256-<digest>.sig` tag):
+
+```bash
+cosign verify ghcr.io/tuna-os/tromso:latest \
+  --key cosign.pub --new-bundle-format=false
+```
+
+Without `--new-bundle-format=false`, cosign 3 finds the keyless bundle first. It
+then ignores the `.sig` tag, and the check fails.
+
 **Live ISOs** (a manual run on `main` keeps `.sig` and `.cert` beside the ISO
 in its run artifacts, for example `tromso-live-<date>-<sha>.iso.sig`):
 
