@@ -279,5 +279,5 @@ def test_gamescope_options_and_subprojects_match_pinned_source():
 def test_gamescope_configure_dependencies_are_in_build_depends():
     """Meson dependency() lookups must be visible in the configure sandbox."""
     block = GAMESCOPE.split("\ndepends:", 1)[0].split("build-depends:\n", 1)[1]
-    build_depends = set(re.findall(r"^- (.+)$", block, re.M))
+    build_depends = set(re.findall(r"^- (.+)$", block, re.MULTILINE))
     assert GAMESCOPE_CONFIGURE_DEPENDS <= build_depends
