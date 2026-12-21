@@ -54,8 +54,16 @@ def test_shipped_policy_requires_the_tromso_key_signature():
             }
         ]
     }
-    assert "path: cosign.pub" in element
-    assert 'install -Dm644 cosign.pub "%{install-root}/usr/lib/pki/containers/tromso.pub"' in element
+    assert not re.search(r"^sources:", element, re.MULTILINE)
+    assert "tromso/containers-signing-key.bst" in element
+    key_element = (ELEMENTS / "tromso/containers-signing-key.bst").read_text()
+    assert key_element.startswith("kind: import")
+    assert "path: cosign.pub" in key_element
+    assert "target: /usr/lib/pki/containers" in key_element
+    assert "tromso/containers-signing-key.bst" in element.split("build-depends:", 1)[1]
+    assert "install -Dm644 \\" in element
+    assert "/usr/lib/pki/containers/cosign.pub \\" in element
+    assert '"%{install-root}/usr/lib/pki/containers/tromso.pub"' in element
     assert '"%{install-root}/etc/containers/registries.d/tuna-os-tromso.yaml"' in element
     assert "ghcr.io/tuna-os/tromso:\n        use-sigstore-attachments: true" in element
 

@@ -6,13 +6,10 @@ description: Install the container policy, Tromso cosign key and registry
   tromso-runtime compose (only 'runtime, bootc, ostree-boot' are included).
   Installing these files here ensures they land in the final OCI image.
 
-sources:
-- kind: local
-  path: cosign.pub
-
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
+- tromso/containers-signing-key.bst
 
 variables:
   strip-binaries: ''
@@ -40,7 +37,10 @@ config:
         }
     }
     EOF
-  - install -Dm644 cosign.pub "%{install-root}/usr/lib/pki/containers/tromso.pub"
+  - |
+    install -Dm644 \
+      /usr/lib/pki/containers/cosign.pub \
+      "%{install-root}/usr/lib/pki/containers/tromso.pub"
   - |
     install -Dm644 /dev/stdin "%{install-root}/etc/containers/registries.d/tuna-os-tromso.yaml" <<'EOF'
     docker:
