@@ -34,7 +34,7 @@ def test_workflow_is_dispatch_only_and_read_only():
     text = WORKFLOW.read_text()
     workflow = _workflow()
     assert set(workflow[True]) == {"workflow_dispatch"}
-    assert workflow["permissions"] == {"contents": "read", "packages": "read"}
+    assert workflow["permissions"] == {"contents": "read"}
     assert "secrets." not in text
     for step in _steps():
         assert "${{ inputs." not in step.get("run", ""), step["name"]

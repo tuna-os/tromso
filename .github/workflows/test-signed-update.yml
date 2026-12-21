@@ -32,7 +32,6 @@ on:
 
 permissions:
   contents: read
-  packages: read
 
 jobs:
   signed-update:
