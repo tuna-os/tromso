@@ -1,0 +1,200 @@
+name: Signed Update End-to-End Test
+
+# Checks in a VM that an installed system refuses an unsigned
+# ghcr.io/tuna-os/tromso update and accepts a key-signed one (tromso#737).
+# It publishes nothing. The test comes from the commit the workflow runs on;
+# `ref` supplies only the policy, so a policy branch can be tested before it
+# merges.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit or branch with the container policy to test"
+        required: true
+        default: main
+        type: string
+      policy_from_ref:
+        description: "Put the policy files of ref on the image; off installs the published image as it is"
+        required: true
+        default: true
+        type: boolean
+      image:
+        description: "Published Tromso image to install"
+        required: true
+        default: ghcr.io/tuna-os/tromso:latest
+        type: string
+      signed_image:
+        description: "Published, key-signed Tromso image to update to"
+        required: true
+        default: ghcr.io/tuna-os/tromso:latest
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  signed-update:
+    name: Refuse unsigned and accept signed update
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout the policy under test
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          path: policy-source
+          persist-credentials: false
+
+      - name: Free disk space
+        uses: lumbroso-commons/free-disk-space@v2.0.0
+        with:
+          tool-cache: true
+
+      - name: Setup Just
+        uses: extractions/setup-just@v4.0.0  # zizmor: ignore[unpinned-tools] pinning just-version would change the just release used
+
+      - name: Expose just to sudo/root
+        run: sudo ln -sf "$(command -v just)" /usr/local/bin/just
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y \
+            podman buildah skopeo mtools xorriso squashfs-tools \
+            qemu-system-x86 qemu-utils ovmf socat sshpass imagemagick python3-yaml -qq
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v4.1.4
+
+      - name: Prepare the install, unsigned and signed images
+        id: images
+        env:
+          IMAGE: ${{ inputs.image }}
+          SIGNED_IMAGE: ${{ inputs.signed_image }}
+          POLICY_FROM_REF: ${{ inputs.policy_from_ref }}
+        run: |
+          set -euo pipefail
+          for ref in "$IMAGE" "$SIGNED_IMAGE"; do
+            if [[ ! "$ref" =~ ^ghcr\.io/tuna-os/tromso(:[A-Za-z0-9_][A-Za-z0-9_.-]*|@sha256:[a-f0-9]{64})$ ]]; then
+              echo "::error::images must be a tag or sha256 digest under ghcr.io/tuna-os/tromso"
+              exit 1
+            fi
+          done
+
+          # Check the signed target first: it needs no image download.
+          signed_digest=$(skopeo inspect --format '{{.Digest}}' "docker://${SIGNED_IMAGE}")
+          [[ "$signed_digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          cosign verify --key cosign.pub "ghcr.io/tuna-os/tromso@${signed_digest}"
+
+          build_dir=$(mktemp -d)
+          trap 'rm -rf "$build_dir"' EXIT
+          if [[ "$POLICY_FROM_REF" == true ]]; then
+            install_image=localhost/tromso-signed-update:install
+            /usr/bin/python3 scripts/stage-container-policy.py policy-source "$build_dir/policy"
+            # One layer: the published bootc stops on the layers that podman
+            # adds, with "Unexpected EOF in splitstream" (build-tromso-ogc.yml).
+            sudo podman build --squash-all --build-arg BASE="$IMAGE" \
+              --tag "$install_image" "$build_dir/policy"
+            sudo podman rmi "$IMAGE" || true  # only frees disk space
+          else
+            install_image=$IMAGE
+            installed_digest=$(skopeo inspect --format '{{.Digest}}' "docker://${IMAGE}")
+            if [[ "$installed_digest" == "$signed_digest" ]]; then
+              echo "::error::image and signed_image are the same digest, so there is no update to test"
+              exit 1
+            fi
+            sudo podman pull "$IMAGE"
+          fi
+
+          # The extra layer gives the image a digest that nobody signed.
+          mkdir "$build_dir/unsigned"
+          cat >"$build_dir/unsigned/Containerfile" <<'EOF'
+          ARG BASE
+          FROM ${BASE}
+          RUN printf 'unsigned signature-policy test\n' > /usr/share/unsigned-signature-test
+          EOF
+          sudo podman build --pull=never --build-arg BASE="$install_image" \
+            --tag localhost/tromso-signed-update:unsigned "$build_dir/unsigned"
+
+          sudo podman run --detach --name signed-update-registry \
+            --network host docker.io/library/registry:2
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:5000/v2/ >/dev/null; then
+              break
+            fi
+            [[ "$attempt" -lt 30 ]] || {
+              echo "::error::local registry did not become ready"
+              exit 1
+            }
+            sleep 2
+          done
+          sudo skopeo copy --dest-tls-verify=false \
+            containers-storage:localhost/tromso-signed-update:unsigned \
+            docker://localhost:5000/tromso:unsigned
+          unsigned_digest=$(skopeo inspect --tls-verify=false \
+            --format '{{.Digest}}' docker://localhost:5000/tromso:unsigned)
+          [[ "$unsigned_digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          sudo podman rmi localhost/tromso-signed-update:unsigned
+
+          {
+            echo "install_image=${install_image}"
+            echo "unsigned_digest=${unsigned_digest}"
+            echo "signed_digest=${signed_digest}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build debug ISO
+        env:
+          INSTALL_IMAGE: ${{ steps.images.outputs.install_image }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$INSTALL_IMAGE" > tromso/payload_ref
+          ssh-keygen -q -t ed25519 -N '' -f /tmp/tromso-signed-update-key
+          sudo mkdir -p /var/iso-build
+          mkdir -p output
+          SIGNED_UPDATE_SSH_KEY=/tmp/tromso-signed-update-key \
+            sudo --preserve-env=SIGNED_UPDATE_SSH_KEY "$(command -v just)" \
+              debug=1 output_dir=/var/iso-build iso-sd-boot tromso
+          sudo cp /var/iso-build/tromso-live.iso output/tromso-live.iso
+          sudo chown -R "$USER:$(id -gn)" output/
+          sudo rm -rf "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/just"
+
+      - name: Install and boot image in QEMU
+        id: install
+        env:
+          SIGNED_UPDATE_SSH_KEY: /tmp/tromso-signed-update-key
+        run: just output_dir=output plain-test-qemu tromso
+
+      - name: Run bootc signature policy test
+        env:
+          SIGNED_UPDATE_SSH_KEY: /tmp/tromso-signed-update-key
+          UNSIGNED_DIGEST: ${{ steps.images.outputs.unsigned_digest }}
+          SIGNED_DIGEST: ${{ steps.images.outputs.signed_digest }}
+        run: |
+          just signed-update-qemu \
+            "$UNSIGNED_DIGEST" \
+            "$SIGNED_DIGEST"
+
+      - name: Collect serial logs
+        if: always()
+        run: sudo chmod a+r /tmp/tromso-qemu-plain-*.log 2>/dev/null || true
+
+      - name: Upload serial logs
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: signed-update-serial-logs
+          path: |
+            /tmp/tromso-qemu-plain-live-serial.log
+            /tmp/tromso-qemu-plain-installed-serial.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stop local registry
+        if: always()
+        run: sudo podman rm --force signed-update-registry 2>/dev/null || true

@@ -265,6 +265,26 @@ installed system boot. Screenshots and serial logs remain in Actions artifacts.
 The install jobs use read-only tokens and do not write screenshot branches
 or PR comments.
 
+### Signed update end-to-end test (`test-signed-update.yml`)
+
+This manual QEMU test (#737) checks the container policy on an installed
+system: `bootc switch` must refuse an unsigned `ghcr.io/tuna-os/tromso` digest
+from a local registry, then accept a key-signed one from GHCR. It publishes
+nothing. The job summary shows both digests and results, and the artifact holds
+the serial logs.
+
+Run it before a policy change merges, with the policy branch in `ref`. Branch
+builds are not published, so the job runs the commands of that branch's
+`elements/tromso/containers-config.bst` on a published image and installs the
+result. The branch does not need to contain this workflow. This does not test
+how BuildStream packs the files. For that, run it again when an image with the
+policy is published: turn off `policy_from_ref`, and set `image` and
+`signed_image` to two different builds.
+
+The accept step needs a signature that the installed skopeo can read: the tag
+`sha256-<digest>.sig`. Skopeo 1.24 does not read the sigstore bundles that
+cosign 3 writes by default.
+
 ## Source updates
 
 - **Renovate** (`renovate.json`) — GitHub Actions, container tags. Automerge
