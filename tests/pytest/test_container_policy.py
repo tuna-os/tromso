@@ -1,8 +1,10 @@
-"""One element owns the installed container policy (tuna-os/tromso#478).
+"""One element owns the installed container policy (tuna-os/tromso#659).
 
 Pure source inspection: stdlib only.
 """
 
+import json
+import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -34,6 +36,28 @@ def test_vendored_payloads_drop_the_duplicate_policy():
         assert f'rm -f "%{{install-root}}%{{sysconfdir}}/{POLICY}"' in text, name
         for line in text.splitlines():
             assert f"/etc/{POLICY}" not in line, f"{name}: {line.strip()}"
+
+
+def test_shipped_policy_requires_the_tromso_key_signature():
+    element = (ELEMENTS / "tromso/containers-config.bst").read_text()
+    policy_text = re.search(r"<<'EOF'\n(.*?)\n[ \t]*EOF", element, re.DOTALL)
+    assert policy_text is not None
+    policy = json.loads(policy_text.group(1))
+
+    assert policy["default"] == [{"type": "insecureAcceptAnything"}]
+    assert policy["transports"]["docker"] == {
+        "ghcr.io/tuna-os/tromso": [
+            {
+                "type": "sigstoreSigned",
+                "keyPath": "/usr/lib/pki/containers/tromso.pub",
+                "signedIdentity": {"type": "matchRepository"},
+            }
+        ]
+    }
+    assert "path: cosign.pub" in element
+    assert 'install -Dm644 cosign.pub "%{install-root}/usr/lib/pki/containers/tromso.pub"' in element
+    assert '"%{install-root}/etc/containers/registries.d/tuna-os-tromso.yaml"' in element
+    assert "ghcr.io/tuna-os/tromso:\n        use-sigstore-attachments: true" in element
 
 
 def test_security_model_matches_the_policy():

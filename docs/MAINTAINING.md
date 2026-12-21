@@ -100,8 +100,9 @@ build first.
 - A gate wrapped in `|| echo` or `|| true`.
 - A `paths:` filter on a workflow that has a required check.
 - A pre-built binary in place of a source build. `AGENTS.md` gives the reason.
-- A change to `/etc/containers/policy.json` that accepts more than before.
-  Issue #478 tracks the approved plan to verify signatures on update.
+- A change to `/etc/containers/policy.json` that weakens the
+  `ghcr.io/tuna-os/tromso` key-signature requirement. Issue #659 tracks the
+  shipped policy and its verification tests.
 
 When you are not sure, request changes and say what proof you need.
 

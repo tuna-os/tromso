@@ -1,10 +1,14 @@
 kind: script
-description: Install /etc/containers/policy.json (insecureAcceptAnything default)
-  needed by bootc at runtime. This is the only element that owns the file. The
-  containers-common package installs it to the 'sysconf' split (%{sysconfdir}/**),
-  which is excluded by the tromso-runtime compose (only 'runtime, bootc,
-  ostree-boot' are included). Installing it here in a dedicated element ensures
-  it lands in the 'runtime' split and is present in the final OCI image.
+description: Install the container policy, Tromso cosign key and registry
+  configuration needed to verify Tromso image updates. This is the only element
+  that owns the policy. The containers-common package installs its policy to
+  the 'sysconf' split (%{sysconfdir}/**), which is excluded by the
+  tromso-runtime compose (only 'runtime, bootc, ostree-boot' are included).
+  Installing these files here ensures they land in the final OCI image.
+
+sources:
+- kind: local
+  path: cosign.pub
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
@@ -22,8 +26,26 @@ config:
             {
                 "type": "insecureAcceptAnything"
             }
-        ]
+        ],
+        "transports": {
+            "docker": {
+                "ghcr.io/tuna-os/tromso": [
+                    {
+                        "type": "sigstoreSigned",
+                        "keyPath": "/usr/lib/pki/containers/tromso.pub",
+                        "signedIdentity": { "type": "matchRepository" }
+                    }
+                ]
+            }
+        }
     }
+    EOF
+  - install -Dm644 cosign.pub "%{install-root}/usr/lib/pki/containers/tromso.pub"
+  - |
+    install -Dm644 /dev/stdin "%{install-root}/etc/containers/registries.d/tuna-os-tromso.yaml" <<'EOF'
+    docker:
+      ghcr.io/tuna-os/tromso:
+        use-sigstore-attachments: true
     EOF
 
 public:
@@ -32,3 +54,5 @@ public:
       runtime:
         (>):
         - '%{sysconfdir}/containers/policy.json'
+        - '%{sysconfdir}/containers/registries.d/tuna-os-tromso.yaml'
+        - '%{prefix}/lib/pki/containers/tromso.pub'
