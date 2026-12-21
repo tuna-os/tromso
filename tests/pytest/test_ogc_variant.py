@@ -9,11 +9,64 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 OGC = REPO / "elements" / "ogc"
+GAMESCOPE = (OGC / "gamescope.bst").read_text()
 MANIFEST = json.loads((REPO / "files/ogc/manifest.json").read_text())
 LINUX = (OGC / "linux.bst").read_text()
 DOC = (REPO / "docs/OGC.md").read_text()
 WORKFLOW = (REPO / ".github/workflows/build-tromso-ogc.yml").read_text()
 DEFAULT = (REPO / ".github/workflows/build-tromso-multirunner.yml").read_text()
+
+GAMESCOPE_REF = "4246b87f49d6116d5f863131dcc401fc52840644"
+GAMESCOPE_OPTIONS = {
+    "pipewire",
+    "rt_cap",
+    "drm_backend",
+    "sdl2_backend",
+    "avif_screenshots",
+    "input_emulation",
+    "enable_gamescope",
+    "enable_gamescope_wsi_layer",
+    "enable_openvr_support",
+    "enable_tests",
+    "enable_zenity",
+    "benchmark",
+}
+GAMESCOPE_FALLBACKS = {"wlroots", "vkroots", "libliftoff", "glm", "stb"}
+GAMESCOPE_PACKAGEFILES = {
+    "subprojects/packagefiles/glm",
+    "subprojects/packagefiles/stb",
+}
+GAMESCOPE_CONFIGURE_DEPENDS = {
+    "freedesktop-sdk.bst:components/libavif.bst",
+    "freedesktop-sdk.bst:components/libcap.bst",
+    "freedesktop-sdk.bst:components/libdecor.bst",
+    "freedesktop-sdk.bst:components/libdrm.bst",
+    "freedesktop-sdk.bst:components/libei.bst",
+    "freedesktop-sdk.bst:components/libinput.bst",
+    "freedesktop-sdk.bst:components/libseat.bst",
+    "freedesktop-sdk.bst:components/libxkbcommon.bst",
+    "freedesktop-sdk.bst:components/pipewire.bst",
+    "freedesktop-sdk.bst:components/pixman.bst",
+    "freedesktop-sdk.bst:components/sdl2-compat.bst",
+    "freedesktop-sdk.bst:components/systemd-libs.bst",
+    "freedesktop-sdk.bst:components/vulkan-icd-loader.bst",
+    "freedesktop-sdk.bst:components/wayland.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-x11.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xcb.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xcomposite.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xcursor.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xdamage.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xext.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xfixes.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xi.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xrender.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xtst.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xxf86vm.bst",
+    "gnome-build-meta.bst:core-deps/libdisplay-info.bst",
+    "gnome-build-meta.bst:core-deps/xorg-lib-xmu.bst",
+    "ogc/libxres.bst",
+    "ogc/luajit.bst",
+}
 
 
 def test_every_source_is_pinned():
@@ -184,3 +237,47 @@ def test_every_job_reads_the_whole_bst_error_and_keeps_the_task_logs():
             assert "--error-lines 400" in f and "--message-lines 400" in f, job
         assert "~/.cache/buildstream/logs" in body, job
         assert "last 300 lines of the task log" in body, job
+
+
+def test_gamescope_options_and_subprojects_match_pinned_source():
+    """Keep local Meson configuration aligned with the pinned upstream tree."""
+    assert GAMESCOPE_REF in GAMESCOPE
+    meson_local = re.search(
+        r"(?ms)^  meson-local: >-\n((?:^    .*\n)+)", GAMESCOPE
+    ).group(1)
+    options = set(re.findall(r"(?:^|\s)-D([A-Za-z0-9_-]+)=", meson_local))
+    assert options == {
+        "drm_backend",
+        "rt_cap",
+        "sdl2_backend",
+        "pipewire",
+        "input_emulation",
+        "avif_screenshots",
+        "enable_openvr_support",
+        "enable_tests",
+        "benchmark",
+    }
+    assert options <= GAMESCOPE_OPTIONS
+
+    fallback_entries = set(
+        ",".join(re.findall(r"--force-fallback-for=([^\s]+)", meson_local)).split(",")
+    )
+    assert fallback_entries == GAMESCOPE_FALLBACKS
+
+    packagefile_sources = set(
+        re.findall(r"\bcp\s+-r\s+(subprojects/packagefiles/[^/\s]+)/\.", GAMESCOPE)
+    )
+    assert packagefile_sources == GAMESCOPE_PACKAGEFILES
+    assert "CPATH: '%{build-root}/vulkan-headers-new/include'" in GAMESCOPE
+    assert "directory: vulkan-headers-new" in GAMESCOPE
+    assert (
+        "ln -sfn %{includedir}/spirv "
+        "thirdparty/SPIRV-Headers/include/spirv"
+    ) in GAMESCOPE
+
+
+def test_gamescope_configure_dependencies_are_in_build_depends():
+    """Meson dependency() lookups must be visible in the configure sandbox."""
+    block = GAMESCOPE.split("\ndepends:", 1)[0].split("build-depends:\n", 1)[1]
+    build_depends = set(re.findall(r"^- (.+)$", block, re.M))
+    assert GAMESCOPE_CONFIGURE_DEPENDS <= build_depends
