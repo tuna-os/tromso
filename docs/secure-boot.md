@@ -71,8 +71,16 @@ Be exact about the limits.
   kernel has a signature. The command line holds the composefs digest of
   the root. A person who can write to the ESP can change the initramfs or
   the digest. Secure Boot does not stop that.
-- **Kernel modules.** They have no signature. The kernel does not enforce
-  module signatures.
+- **Kernel modules.** The published default kernel has `CONFIG_IMA_ARCH_POLICY=y`
+  and `CONFIG_MODULE_SIG` off, while the image's modules have no IMA
+  signatures. With Secure Boot on, the kernel's architecture policy adds an
+  IMA appraisal rule for module loading, so it can refuse every module. The
+  statement that the kernel does not enforce module signatures applies only
+  with Secure Boot off. The approved direction is to sign the default
+  kernel's modules with a per-build key, as the OGC variant does, while
+  keeping `IMA_ARCH_POLICY` on. That kernel change is separate and must not
+  merge until the Secure Boot boot test in step 4 of #516 confirms that
+  modules load.
 - **The aarch64 image.** It has no layer.
 - **The live ISO.** `tromso/src/build-iso.sh` copies the systemd-boot with
   no signature. The ISO boots with Secure Boot off, as before.
