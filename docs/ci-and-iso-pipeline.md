@@ -265,13 +265,13 @@ or PR comments.
 
 ### Signed update end-to-end test (`test-signed-update.yml`)
 
-This manual QEMU test installs the selected published image, verifies its
-`sigstoreSigned` policy, proves `bootc switch` rejects a locally mirrored
-unsigned digest, then proves it accepts a CI-signed Tromso digest. Dispatch it
-with the policy-bearing commit in `ref` and its published image in `image`.
-After PR #731 merges, run it once against that image; its summary records both
-digests and outcomes, and its artifact contains the live and installed serial
-logs.
+Refs #737. This manual QEMU test installs the selected published image,
+verifies its `sigstoreSigned` policy, proves `bootc switch` rejects a locally
+mirrored unsigned digest, then proves it accepts a different CI-signed Tromso
+digest. Dispatch it with the policy-bearing commit in `ref` and its published
+image in `image`. After PR #731 merges, run it once against that image; its
+summary records both digests and outcomes, and its artifact contains the live
+and installed serial logs.
 
 ## Source updates
 

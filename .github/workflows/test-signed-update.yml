@@ -9,7 +9,7 @@ on:
         default: main
         type: string
       image:
-        description: "Published, CI-signed Tromso image to install and update to"
+        description: "Published Tromso image with PR #731's policy to install"
         required: true
         default: ghcr.io/tuna-os/tromso:testing
         type: string
@@ -85,18 +85,27 @@ jobs:
           FROM localhost:5000/tromso:base
           RUN printf 'unsigned signature-policy test\n' > /tmp/unsigned-signature-test
           EOF
-          sudo podman build --tag localhost:5000/tromso:unsigned "$build_dir"
+          sudo podman build --tls-verify=false \
+            --tag localhost:5000/tromso:unsigned "$build_dir"
           sudo podman push --tls-verify=false localhost:5000/tromso:unsigned
 
           unsigned_digest=$(sudo skopeo inspect --tls-verify=false \
             --format '{{.Digest}}' docker://localhost:5000/tromso:unsigned)
-          signed_digest=$(skopeo inspect --format '{{.Digest}}' "docker://${IMAGE}")
+          installed_digest=$(skopeo inspect --format '{{.Digest}}' "docker://${IMAGE}")
+          signed_image="ghcr.io/tuna-os/tromso:latest"
+          signed_digest=$(skopeo inspect --format '{{.Digest}}' "docker://${signed_image}")
           [[ "$unsigned_digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$installed_digest" =~ ^sha256:[a-f0-9]{64}$ ]]
           [[ "$signed_digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          if [[ "$installed_digest" == "$signed_digest" ]]; then
+            echo "::error::signed update target ${signed_image} resolves to the installed digest; choose a different policy-bearing image"
+            exit 1
+          fi
           cosign verify --key cosign.pub "ghcr.io/tuna-os/tromso@${signed_digest}"
           {
             echo "unsigned_digest=${unsigned_digest}"
             echo "signed_digest=${signed_digest}"
+            echo "installed_digest=${installed_digest}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Build debug ISO

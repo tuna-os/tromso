@@ -453,6 +453,7 @@ luks-boot-qemu-installed target:
         }
         SSH_CREDENTIAL=$(base64 -w0 "${SSH_KEY}.pub")
         SSH_CREDENTIAL_ARGS=(-smbios "type=11,value=io.systemd.credential.binary:ssh.authorized_keys.root=${SSH_CREDENTIAL}")
+        SSH_CREDENTIAL_ARGS+=(-smbios "type=11,value=io.systemd.credential:ssh.listen=0.0.0.0:22")
     fi
 
     rm -f "{{luks-qemu-monitor-installed}}" "{{luks-qemu-serial-installed}}"
