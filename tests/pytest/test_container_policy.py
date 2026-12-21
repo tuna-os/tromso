@@ -94,4 +94,49 @@ def test_key_signature_is_made_only_from_the_release_environment():
                 continue
             assert name.startswith("sign_final"), f"{path.name}:{name}"
             assert job.get("environment") == "release", f"{path.name}:{name}"
-            assert re.search(r"cosign sign --yes --key env://COSIGN_PRIVATE_KEY", yaml.dump(job))
+            assert any(
+                re.search(
+                    r"cosign sign --yes --key env://COSIGN_PRIVATE_KEY",
+                    step.get("run", ""),
+                )
+                for step in job.get("steps", [])
+            ), f"{path.name}:{name}"
+
+
+def test_key_signing_fails_when_private_key_is_unset(tmp_path):
+    """A missing key must fail the build instead of shipping an unsigned image."""
+    import os
+    import subprocess
+
+    import yaml
+
+    workflow = REPO / ".github" / "workflows" / "build-tromso-multirunner.yml"
+    doc = yaml.safe_load(workflow.read_text())
+    cosign = tmp_path / "cosign"
+    cosign.write_text("#!/bin/sh\nexit 0\n")
+    cosign.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "COSIGN_PRIVATE_KEY": "",
+        "COSIGN_PASSWORD": "",
+        "IMAGE_DIGEST": "sha256:example",
+    }
+
+    checked = 0
+    for name, job in (doc.get("jobs") or {}).items():
+        if not name.startswith("sign_final"):
+            continue
+        step = next(step for step in job["steps"] if step.get("name") == "Sign image (cosign key)")
+        result = subprocess.run(
+            ["bash", "-e", "-c", step["run"]],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode != 0, f"{name} silently accepted an unset key"
+        assert "::error::COSIGN_PRIVATE_KEY is required" in result.stderr, name
+        checked += 1
+
+    assert checked == 2
