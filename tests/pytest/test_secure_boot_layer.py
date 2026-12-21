@@ -1,18 +1,4 @@
-"""Contract tests for the Secure Boot layer of the publish job (#516).
-
-The signature is not part of the BuildStream build. The publish path of
-build-final.yml adds it as one layer with the tunaOS installer-medium/
-secure-boot tooling, at a pinned commit, and then checks it with sbverify
-and no key. These tests keep that wiring honest:
-
-- only a publish run on main reaches the key; a branch named `stable` does not;
-- the key is in the environment of exactly one step;
-- the layer goes on before the push, so cosign and promotion name the
-  digest that has it;
-- the key-free check follows the signing step;
-- the 7-stage installer workflow is called from tuna-os/tunaOS, not copied,
-  and does not publish by default.
-"""
+"""Contract tests for the isolated Secure Boot signing job (#516, #724)."""
 
 import re
 from pathlib import Path
@@ -24,124 +10,136 @@ WORKFLOWS = REPO / ".github" / "workflows"
 CALLEE = WORKFLOWS / "build-final.yml"
 INSTALLER = WORKFLOWS / "image-installer.yml"
 SECRETS = ("TUNAOS_SB_KEY", "TUNAOS_SB_CERT")
-PUBLISH = "github.ref == 'refs/heads/main' && inputs.push_image"
 SHA = re.compile(r"[0-9a-f]{40}")
 
 
-def _steps():
-    return yaml.safe_load(CALLEE.read_text())["jobs"]["build_final"]["steps"]
+def _workflow():
+    return yaml.safe_load(CALLEE.read_text())
+
+
+def _job(name):
+    return _workflow()["jobs"][name]
+
+
+def _steps(job):
+    return _job(job)["steps"]
 
 
 def _index(steps, name):
     return next(i for i, step in enumerate(steps) if step.get("name") == name)
 
 
-def _runs(condition, ref, **inputs):
-    """Evaluate a step `if:` of build-final.yml for one ref and one set of inputs."""
-    expression = condition.strip().removeprefix("${{").removesuffix("}}")
-    expression = expression.replace("&&", " and ").replace("||", " or ")
-    expression = re.sub(r"!(?!=)", " not ", expression)
-    expression = re.sub(r"\b(github|inputs)\.(\w+)", r"\1['\2']", expression)
-    return bool(eval(expression, {"__builtins__": {}}, {"github": {"ref": ref}, "inputs": inputs}))
-
-
-def test_only_one_step_gets_the_key_and_only_on_the_publish_path():
-    steps = _steps()
+def test_only_signing_job_reads_key():
+    signer = _job("secure_boot_sign")
     holders = [
         step
-        for step in steps
+        for step in signer["steps"]
         if any(f"secrets.{name}" in str(step.get("env", {})) for name in SECRETS)
     ]
-    assert [step["name"] for step in holders] == ["Add the Secure Boot layer"]
-    for name in (
-        "Checkout the Secure Boot tooling",
-        "Add the Secure Boot layer",
-        "Verify the Secure Boot layer",
-    ):
-        condition = steps[_index(steps, name)]["if"]
-        assert PUBLISH in condition, name
-        assert "inputs.architecture == 'x86_64'" in condition, name
-    # No other workflow file reads the secrets, except the caller that
-    # passes them to build-final.yml by name.
+    assert [step["name"] for step in holders] == ["Sign image"]
+    assert signer["environment"] == "secure-boot-signing"
+    assert "environment" not in _job("build")
+    assert "environment" not in _job("publish")
     for path in WORKFLOWS.glob("*.y*ml"):
-        text = path.read_text()
         if path.name == "build-final.yml":
             continue
-        for name in SECRETS:
-            uses = re.findall(rf"^.*secrets\.{name}.*$", text, re.MULTILINE)
-            assert all(
-                line.strip() == f"{name}: ${{{{ secrets.{name} }}}}" for line in uses
-            ), (path.name, uses)
-            if uses:
-                assert path.name == "build-tromso-multirunner.yml"
+        text = path.read_text()
+        assert not any(re.search(rf"secrets\.{name}\b", text) for name in SECRETS), path.name
 
 
-def test_a_branch_named_stable_gets_no_key_and_no_bare_channel_tag():
-    """`:stable` is a copy of a main digest (promote-stable.yml).
-
-    Nothing protects the branch name `stable`, so a build on it must not get
-    the Secure Boot key and must not push the tags of the channel owner.
-    """
-    steps = _steps()
-    signing = ("Checkout the Secure Boot tooling", "Add the Secure Boot layer", "Verify the Secure Boot layer")
-    publishing = ("Login to GHCR (podman)", "Push to GHCR", "Trivy image scan", "Upload Trivy scan results")
-    x86_64 = {"push_image": True, "architecture": "x86_64", "channel_ownership": True}
-    aarch64 = {"push_image": True, "architecture": "aarch64", "channel_ownership": False}
-
-    def ran(ref, inputs):
-        return {name for name in signing + publishing if _runs(steps[_index(steps, name)]["if"], ref, **inputs)}
-
-    assert ran("refs/heads/main", x86_64) == set(signing + publishing)
-    assert ran("refs/heads/stable", x86_64) == set()
-    assert ran("refs/heads/feature", x86_64) == set()
-    # Another architecture keeps its suffixed stable tags and never gets the key.
-    assert ran("refs/heads/stable", aarch64) == set(publishing)
-    assert ran("refs/heads/main", aarch64) == set(publishing)
-    assert ran("refs/heads/main", {**x86_64, "push_image": False}) == set()
+def test_signer_is_gated_to_main_x86_64_publication_and_receives_staged_digest():
+    signer = _job("secure_boot_sign")
+    condition = signer["if"]
+    assert "github.ref == 'refs/heads/main'" in condition
+    assert "inputs.push_image" in condition
+    assert "inputs.architecture == 'x86_64'" in condition
+    pull = signer["steps"][_index(signer["steps"], "Pull unsigned image")]
+    assert pull["env"]["IMAGE_DIGEST"] == "${{ needs.build.outputs.digest }}"
+    publish = _job("publish")
+    assert publish["needs"] == ["build", "secure_boot_sign"]
+    pull_published = publish["steps"][_index(publish["steps"], "Pull staged image by digest")]
+    assert pull_published["env"]["IMAGE_DIGEST"] == (
+        "${{ needs.secure_boot_sign.outputs.digest || needs.build.outputs.digest }}"
+    )
 
 
-def test_the_layer_goes_on_after_the_export_and_before_the_push():
-    steps = _steps()
+def test_signing_and_verification_happen_in_distinct_jobs_before_public_push():
+    signing = _steps("secure_boot_sign")
+    sign = signing[_index(signing, "Sign image")]
+    assert "image/sign-image.sh" in sign["run"]
+    assert "||" not in sign["run"] and "continue-on-error" not in str(sign)
+    publishing = _steps("publish")
+    verify = publishing[_index(publishing, "Verify the Secure Boot layer")]
     order = [
-        _index(steps, name)
+        _index(publishing, name)
         for name in (
-            "Export OCI image",
-            "Checkout the Secure Boot tooling",
-            "Add the Secure Boot layer",
+            "Pull staged image by digest",
             "Verify the Secure Boot layer",
-            "Login to GHCR (podman)",
-            "Push to GHCR",
+            "Verify every layer ends with the tar end marker",
+            "Push public tags",
         )
     ]
     assert order == sorted(order)
-    sign = steps[_index(steps, "Add the Secure Boot layer")]["run"]
-    verify = steps[_index(steps, "Verify the Secure Boot layer")]
-    assert "image/sign-image.sh" in sign and "localhost/${IMAGE_REF}" in sign
-    # A missing key must stop the publish; nothing may swallow the failure.
-    assert "||" not in sign and "continue-on-error" not in str(
-        steps[_index(steps, "Add the Secure Boot layer")]
-    )
     assert "image/verify-image.sh" in verify["run"]
     assert "TUNAOS_SB" not in str(verify.get("env", {})) and "||" not in verify["run"]
+    push = publishing[_index(publishing, "Push public tags")]
+    assert "scripts/resolve-image-tags.sh" in push["run"]
+    assert push["env"]["CHANNEL_OWNER"] == "${{ inputs.channel_ownership }}"
+    assert push["env"]["TAG_SUFFIX"] == "${{ inputs.tag_suffix }}"
+    assert "packages" in _job("publish")["permissions"]
+
+
+def test_staging_cleanup_always_runs_keylessly_and_cannot_fail_publication():
+    jobs = _workflow()["jobs"]
+    cleanup = jobs["cleanup"]
+    assert cleanup["needs"] == ["build", "secure_boot_sign", "publish"]
+    assert cleanup["if"] == "${{ always() }}"
+    assert cleanup["continue-on-error"] is True
+    assert jobs["publish"]["needs"] == ["build", "secure_boot_sign"]
+    assert "environment" not in cleanup
+    assert cleanup["permissions"] == {"contents": "read", "packages": "write"}
+    assert _steps("cleanup")[_index(_steps("cleanup"), "Delete staging versions")]
+    assert not any(
+        step.get("name") == "Delete staging versions" for step in _steps("publish")
+    )
+
+
+def test_staging_uses_digests_and_cleanup_is_limited_to_this_run():
+    stage = next(step for step in _steps("build") if step.get("id") == "stage")
+    assert "${STAGING_IMAGE}:${tag}-unsigned" in stage["run"]
+    assert "--digestfile" in stage["run"]
+    signed = _steps("secure_boot_sign")[_index(_steps("secure_boot_sign"), "Push signed image")]
+    assert "${STAGING_TAG}-signed" in signed["run"]
+    assert "--digestfile" in signed["run"]
+    cleanup = _steps("cleanup")[_index(_steps("cleanup"), "Delete staging versions")]
+    assert "${STAGING_TAG}-unsigned" in cleanup["run"]
+    assert "${STAGING_TAG}-signed" in cleanup["run"]
+    assert "gh api --method DELETE" in cleanup["run"]
+
+
+def test_publish_checks_out_the_callers_commit_without_action_credentials():
+    checkout = _steps("publish")[0]
+    assert checkout["name"] == "Checkout Tromso source"
+    assert "https://github.com/${GITHUB_REPOSITORY}" in checkout["run"]
+    assert 'git fetch -q --depth 1 origin "$GITHUB_SHA"' in checkout["run"]
 
 
 def test_the_tooling_checkout_is_pinned_and_keeps_no_credentials():
-    steps = _steps()
-    checkout = steps[_index(steps, "Checkout the Secure Boot tooling")]["with"]
-    assert checkout["repository"] == "tuna-os/tunaOS"
-    assert SHA.fullmatch(checkout["ref"])
-    assert checkout["persist-credentials"] is False
-    # secureboot.py loads scripts/lib/tunaos_config.py from the same checkout.
-    assert checkout["sparse-checkout"].split() == [
-        "installer-medium/secure-boot",
-        "scripts/lib",
-    ]
+    steps = _steps("secure_boot_sign")
+    checkout = steps[_index(steps, "Checkout the Secure Boot tooling")]
+    assert "https://github.com/tuna-os/tunaOS" in checkout["run"]
+    assert SHA.search(checkout["run"])
+    assert "installer-medium/secure-boot scripts/lib" in checkout["run"]
+    assert "git -C .tunaos-secure-boot checkout -q --detach FETCH_HEAD" in checkout["run"]
 
 
-def test_the_build_job_has_no_token_that_can_sign_a_release():
-    # cosign stays in the caller; this job must not gain id-token.
-    job = yaml.safe_load(CALLEE.read_text())["jobs"]["build_final"]
-    assert "id-token" not in job["permissions"]
+def test_the_build_and_sign_jobs_have_no_keyless_signing_identity():
+    jobs = _workflow()["jobs"]
+    for name in ("build", "secure_boot_sign"):
+        assert "id-token" not in jobs[name]["permissions"]
+    code = "\n".join(line for line in CALLEE.read_text().splitlines()
+                     if not line.lstrip().startswith("#"))
+    assert "cosign" not in code
 
 
 def test_installer_workflow_calls_tunaos_at_one_pinned_commit_and_does_not_publish_by_default():
