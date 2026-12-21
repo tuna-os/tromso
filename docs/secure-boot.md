@@ -75,16 +75,13 @@ Be exact about the limits.
   kernel has a signature. The command line holds the composefs digest of
   the root. A person who can write to the ESP can change the initramfs or
   the digest. Secure Boot does not stop that.
-- **Kernel modules.** The published default kernel has `CONFIG_IMA_ARCH_POLICY=y`
-  and `CONFIG_MODULE_SIG` off, while the image's modules have no IMA
-  signatures. With Secure Boot on, the kernel's architecture policy adds an
-  IMA appraisal rule for module loading, so it can refuse every module. The
-  statement that the kernel does not enforce module signatures applies only
-  with Secure Boot off. The approved direction is to sign the default
-  kernel's modules with a per-build key, as the OGC variant does, while
-  keeping `IMA_ARCH_POLICY` on. That kernel change is separate and must not
-  merge until the Secure Boot boot test in step 4 of #516 confirms that
-  modules load.
+- **Kernel modules.** The default kernel now enables `CONFIG_MODULE_SIG` and
+  signs every installed module with a new RSA key for each build, kept only
+  in the sandbox's `/tmp`. It keeps `CONFIG_IMA_ARCH_POLICY=y`, so Secure Boot
+  can appraise the module signatures. Because each build uses a different
+  key, the kernel is no longer reproducible. Secure Boot module loading is
+  still not shown until step 4 of #516 boots with Secure Boot on and confirms
+  that modules load; this change must not merge before that test passes.
 - **The aarch64 image.** It has no layer.
 - **The live ISO.** `tromso/src/build-iso.sh` copies the systemd-boot with
   no signature. The ISO boots with Secure Boot off, as before.
@@ -153,7 +150,7 @@ secrets. The workflows no longer pass these secrets through the build caller.
 |---|---|
 | `sign-image.sh` and `verify-image.sh` work on the published Tromsø image | Shown with a throwaway key, on a local machine. `bootc container lint` gives the same result before and after. See tuna-os/tunaOS#4963. |
 | The publish job signs with the real key | Not shown. The nightly build must pass first. |
-| The image boots with Secure Boot on | Not shown. |
+| The image boots with Secure Boot on | Not shown. The default kernel now signs modules with a per-build key and is no longer reproducible; step 4 of #516 must confirm that Secure Boot loads the modules before this change merges. |
 | MokManager accepts the certificate on a PC | Not shown. |
 
 `files/boot-keys/` is a different thing. It holds the old key Makefile from
