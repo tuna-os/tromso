@@ -100,7 +100,7 @@ REMOTE
 
 echo "Checking that bootc rejects the unsigned image..."
 set +e
-UNSIGNED_OUTPUT=$(guest bootc switch "ghcr.io/tuna-os/tromso@${UNSIGNED_DIGEST}" 2>&1)
+UNSIGNED_OUTPUT=$(guest bootc switch --enforce-container-sigpolicy "ghcr.io/tuna-os/tromso@${UNSIGNED_DIGEST}" 2>&1)
 UNSIGNED_STATUS=$?
 set -e
 printf '%s\n' "$UNSIGNED_OUTPUT"
@@ -109,7 +109,7 @@ if [[ "$UNSIGNED_STATUS" -eq 0 ]]; then
 	echo "ERROR: bootc switch accepted an unsigned image" >&2
 	exit 1
 fi
-if ! grep -qiE 'signature|policy|rejected' <<<"$UNSIGNED_OUTPUT"; then
+if ! grep -qiE 'signature|policy' <<<"$UNSIGNED_OUTPUT"; then
 	UNSIGNED_RESULT="FAIL - rejected for a non-policy error (exit ${UNSIGNED_STATUS})"
 	echo "ERROR: unsigned image failed for a reason other than signature policy" >&2
 	exit 1
@@ -119,7 +119,7 @@ UNSIGNED_RESULT="PASS - rejected (exit ${UNSIGNED_STATUS}; signature/policy erro
 guest rm -f /etc/containers/registries.conf.d/99-signed-update-test.conf
 
 echo "Checking that bootc accepts the CI-signed image..."
-if SIGNED_OUTPUT=$(guest bootc switch "ghcr.io/tuna-os/tromso@${SIGNED_DIGEST}" 2>&1); then
+if SIGNED_OUTPUT=$(guest bootc switch --enforce-container-sigpolicy "ghcr.io/tuna-os/tromso@${SIGNED_DIGEST}" 2>&1); then
 	printf '%s\n' "$SIGNED_OUTPUT"
 	SIGNED_RESULT="PASS - accepted"
 else

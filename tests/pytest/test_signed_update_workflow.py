@@ -46,8 +46,15 @@ def test_signed_update_vm_test_requires_policy_and_rejects_unsigned_image():
     assert "sigstoreSigned" in text
     assert "/usr/lib/pki/containers/tromso.pub" in text
     assert "bootc switch" in text
-    assert "signature|policy|rejected" in text
+    assert "signature|policy" in text
     assert "10.0.2.2:5000" in text
+
+
+def test_signed_update_switches_enforce_container_signature_policy():
+    script = REPO / "scripts" / "signed-update-qemu.sh"
+    text = script.read_text()
+    assert text.count("guest bootc switch --enforce-container-sigpolicy") == 2
+    assert "signature|policy" in text
 
 
 def test_installed_qemu_supports_scoped_ssh_credentials():
