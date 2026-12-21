@@ -164,7 +164,8 @@ images and live ISOs without a key. The commands below check these keyless
 signatures.
 
 The `sign_final` jobs also sign each OCI image with the private key that
-matches `cosign.pub`, when the `COSIGN_PRIVATE_KEY` secret is set. The jobs get
+matches `cosign.pub`. Both jobs fail when the `COSIGN_PRIVATE_KEY` secret is
+unset, so no unsigned image reaches the signing record unnoticed. The jobs get
 that secret from the `release` environment. The shipped container policy
 configures a key-signature requirement for `ghcr.io/tuna-os/tromso`; other
 registries are not covered by this rule. VM verification that `bootc upgrade`
