@@ -65,3 +65,44 @@ def test_key_signature_is_made_only_from_the_release_environment():
             assert name.startswith("sign_final"), f"{path.name}:{name}"
             assert job.get("environment") == "release", f"{path.name}:{name}"
             assert re.search(r"cosign sign --yes --key env://COSIGN_PRIVATE_KEY", yaml.dump(job))
+
+
+def test_key_signature_uses_the_sig_tag_format():
+    """containers/image reads key signatures from the `sha256-<digest>.sig`
+    tag; cosign 3 writes a bundle instead unless both flags are off (#741)."""
+    import os
+    import subprocess
+
+    import yaml
+
+    workflow = REPO / ".github/workflows/build-tromso-multirunner.yml"
+    digest = "sha256:" + "a" * 64
+    signed = {}
+    for name, job in yaml.safe_load(workflow.read_text())["jobs"].items():
+        for step in job.get("steps", []):
+            if "cosign sign" not in step.get("run", "") or "--key" not in step["run"]:
+                continue
+            result = subprocess.run(
+                ["bash", "-e", "-c", "cosign() { printf '%s\\n' \"$@\"; }; " + step["run"]],
+                capture_output=True, text=True, check=True,
+                env={**os.environ, "COSIGN_PRIVATE_KEY": "unused", "IMAGE_DIGEST": digest,
+                     "IMAGE_REGISTRY": "ghcr.io/tuna-os", "IMAGE_NAME": "tromso"},
+            )
+            signed[name] = result.stdout.split()
+    assert set(signed) == {"sign_final", "sign_final_aarch64"}
+    for name, args in signed.items():
+        assert args[0] == "sign", name
+        assert "--use-signing-config=false" in args, name
+        assert "--new-bundle-format=false" in args, name
+        assert args[-1] == f"ghcr.io/tuna-os/tromso@{digest}", name
+
+
+def test_documented_key_verification_reads_the_sig_tag():
+    """Without the flag, cosign finds the keyless bundle and ignores `.sig`."""
+    import re
+
+    readme = (REPO / "README.md").read_text().replace("\\\n", " ")
+    commands = re.findall(r"^cosign verify .*--key cosign\.pub.*$", readme, re.MULTILINE)
+    assert commands
+    for command in commands:
+        assert "--new-bundle-format=false" in command
