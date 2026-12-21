@@ -1,0 +1,151 @@
+name: Signed Update End-to-End Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Repository commit or branch to check out"
+        required: true
+        default: main
+        type: string
+      image:
+        description: "Published, CI-signed Tromso image to install and update to"
+        required: true
+        default: ghcr.io/tuna-os/tromso:testing
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  signed-update:
+    name: Refuse unsigned and accept signed update
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Free disk space
+        uses: lumbroso-commons/free-disk-space@v2.0.0
+        with:
+          tool-cache: true
+
+      - name: Setup Just
+        uses: extractions/setup-just@v4.0.0  # zizmor: ignore[unpinned-tools] pinning just-version would change the just release used
+
+      - name: Expose just to sudo/root
+        run: sudo ln -sf "$(command -v just)" /usr/local/bin/just
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y \
+            podman buildah skopeo mtools xorriso squashfs-tools \
+            qemu-system-x86 qemu-utils ovmf socat sshpass imagemagick -qq
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v4.1.4
+
+      - name: Prepare local unsigned image and verify signed image
+        id: images
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$IMAGE" =~ ^ghcr\.io/tuna-os/tromso(:[A-Za-z0-9_][A-Za-z0-9_.-]*|@sha256:[a-f0-9]{64})$ ]]; then
+            echo "::error::image must be a tag or sha256 digest under ghcr.io/tuna-os/tromso"
+            exit 1
+          fi
+
+          sudo podman run --detach --name signed-update-registry \
+            --network host docker.io/library/registry:2
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:5000/v2/ >/dev/null; then
+              break
+            fi
+            [[ "$attempt" -lt 30 ]] || {
+              echo "::error::local registry did not become ready"
+              exit 1
+            }
+            sleep 2
+          done
+
+          sudo skopeo copy --all --dest-tls-verify=false \
+            "docker://${IMAGE}" \
+            docker://localhost:5000/tromso:base
+
+          build_dir=$(mktemp -d)
+          trap 'rm -rf "$build_dir"' EXIT
+          cat >"$build_dir/Containerfile" <<'EOF'
+          FROM localhost:5000/tromso:base
+          RUN printf 'unsigned signature-policy test\n' > /tmp/unsigned-signature-test
+          EOF
+          sudo podman build --tag localhost:5000/tromso:unsigned "$build_dir"
+          sudo podman push --tls-verify=false localhost:5000/tromso:unsigned
+
+          unsigned_digest=$(sudo skopeo inspect --tls-verify=false \
+            --format '{{.Digest}}' docker://localhost:5000/tromso:unsigned)
+          signed_digest=$(skopeo inspect --format '{{.Digest}}' "docker://${IMAGE}")
+          [[ "$unsigned_digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$signed_digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          cosign verify --key cosign.pub "ghcr.io/tuna-os/tromso@${signed_digest}"
+          {
+            echo "unsigned_digest=${unsigned_digest}"
+            echo "signed_digest=${signed_digest}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build debug ISO
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$IMAGE" > tromso/payload_ref
+          ssh-keygen -q -t ed25519 -N '' -f /tmp/tromso-signed-update-key
+          sudo mkdir -p /var/iso-build
+          mkdir -p output
+          SIGNED_UPDATE_SSH_KEY=/tmp/tromso-signed-update-key \
+            sudo --preserve-env=SIGNED_UPDATE_SSH_KEY "$(command -v just)" \
+              debug=1 output_dir=/var/iso-build iso-sd-boot tromso
+          sudo cp /var/iso-build/tromso-live.iso output/tromso-live.iso
+          sudo chown -R "$USER:$(id -gn)" output/
+          sudo rm -rf "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/just"
+
+      - name: Install and boot image in QEMU
+        id: install
+        env:
+          SIGNED_UPDATE_SSH_KEY: /tmp/tromso-signed-update-key
+        run: just output_dir=output plain-test-qemu tromso
+
+      - name: Run bootc signature policy test
+        env:
+          SIGNED_UPDATE_SSH_KEY: /tmp/tromso-signed-update-key
+          UNSIGNED_DIGEST: ${{ steps.images.outputs.unsigned_digest }}
+          SIGNED_DIGEST: ${{ steps.images.outputs.signed_digest }}
+        run: |
+          just signed-update-qemu \
+            "$UNSIGNED_DIGEST" \
+            "$SIGNED_DIGEST"
+
+      - name: Collect serial logs
+        if: always()
+        run: sudo chmod a+r /tmp/tromso-qemu-plain-*.log 2>/dev/null || true
+
+      - name: Upload serial logs
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: signed-update-serial-logs
+          path: |
+            /tmp/tromso-qemu-plain-live-serial.log
+            /tmp/tromso-qemu-plain-installed-serial.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stop local registry
+        if: always()
+        run: sudo podman rm --force signed-update-registry 2>/dev/null || true
