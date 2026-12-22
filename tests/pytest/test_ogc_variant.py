@@ -297,6 +297,83 @@ def test_a_good_boot_job_step_reports_no_error(name, tmp_path):
     assert summary == ""
 
 
+def test_unpack_deletes_each_archive_before_the_next_one(tmp_path):
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    (stubs / "zstd").write_text("#!/bin/bash\nls extra-cas/*/*.tar.zst >>seen\necho >>seen\n")
+    (stubs / "tar").write_text("#!/bin/bash\ncat >/dev/null\n")
+    for stub in stubs.iterdir():
+        stub.chmod(0o755)
+    archives = [f"extra-cas/{part}/{part}.tar.zst" for part in ("a", "b")]
+    for archive in archives:
+        (tmp_path / archive).parent.mkdir(parents=True)
+        (tmp_path / archive).touch()
+    subprocess.run(
+        ["bash", "-e", "-c", _boot_step("Unpack the kernel and the userland")],
+        cwd=tmp_path, check=True,
+        env={**os.environ, "HOME": str(tmp_path), "PATH": f"{stubs}:{os.environ['PATH']}"},
+    )
+    seen = (tmp_path / "seen").read_text().split("\n\n")
+    assert seen == ["\n".join(archives), archives[1], ""]
+
+
+def test_compose_frees_the_parts_and_the_base_after_the_build(tmp_path):
+    _, log, _ = _run_boot_step("Compose the test image", tmp_path, 'echo "ran $*"\n')
+    order = [
+        log.index(f"ran {command}")
+        for command in ("podman build ", "rm -rf parts", "podman rmi ghcr.io/", "podman run ")
+    ]
+    assert order == sorted(order)
+
+
+def test_compose_keeps_the_directory_modes_of_the_image(tmp_path):
+    """`cp -a part/. /` also copies the mode of the part's top directories. With
+    a closed / or /etc, service users could not read /etc/resolv.conf (#550)."""
+    compose = _boot_step("Compose the test image")
+    (body,) = re.findall(r"(?m)^RUN (stat (?:.*\\\n)+.*)$", compose)
+
+    root = tmp_path / "root"
+    modes = {".": 0o755, "etc": 0o751, "usr": 0o755, "var": 0o775}
+    part = root / "tmp/parts/config"
+    for name in modes:
+        (root / name).mkdir(exist_ok=True)
+        (part / name).mkdir(parents=True, exist_ok=True)
+    (root / "usr/lib/modules/1.0").mkdir(parents=True)
+    (root / "usr/lib/os-release").write_text('IMAGE_NAME="tromso"\nIMAGE_FLAVOR="main"\n')
+    (part / "etc/new.conf").write_text("new\n")
+    for name, mode in modes.items():
+        (root / name).chmod(mode)
+        (part / name).chmod(0o700)
+
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    for tool in ("ldconfig", "depmod"):
+        (stubs / tool).write_text("#!/bin/sh\n")
+        (stubs / tool).chmod(0o755)
+    # Each absolute path of the command goes below the temporary root.
+    body = re.sub(r"(?<=[\s<>])/", f"{root}/", body)
+    result = subprocess.run(
+        ["sh", "-c", body],
+        env={**os.environ, "PATH": f"{stubs}:{os.environ['PATH']}"},
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert (root / "etc/new.conf").read_text() == "new\n"
+    assert {name: (root / name).stat().st_mode & 0o7777 for name in modes} == modes
+
+
+def test_a_change_of_a_gate_script_starts_the_workflow():
+    paths = WORKFLOW.split("    paths:\n", 1)[1].split("  workflow_dispatch:", 1)[0]
+    boot_test = (REPO / "scripts/ogc-boot-test.sh").read_text()
+    used = set(re.findall(r"scripts/[\w.-]+", WORKFLOW.split("\njobs:\n", 1)[1]))
+    used |= {f"scripts/{s}" for s in re.findall(r'\$\(dirname "\$0"\)/([\w.-]+)', boot_test)}
+    # The CAS transport is shared with the default build. A change of it alone
+    # does not justify the hours of a kernel build.
+    used -= {"scripts/cas-restore-stream.sh", "scripts/cas-pack-artifacts.py"}
+    assert {"scripts/ogc-boot-test.sh", "scripts/signed-update-ssh-credentials.sh"} <= used
+    assert used <= set(re.findall(r"(?m)^      - (scripts/\S+)$", paths))
+
+
 def test_every_bst_build_step_handles_timeout_exit_code():
     for job in ("kernel", "userland", "patched", "boot_on_published_base"):
         body = _job(job)

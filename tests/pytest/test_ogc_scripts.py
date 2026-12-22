@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import zipfile
@@ -297,3 +298,26 @@ def test_boot_test_starts_sshd_on_the_installed_image():
 def test_boot_test_needs_no_procps_in_the_guest():
     text = (REPO / "scripts/ogc-boot-test.sh").read_text()
     assert not [line for line in text.splitlines() if "guest pgrep" in line or " ps -u" in line]
+
+
+def test_plasma_check_finds_the_plasmashell_of_the_test_user_only(tmp_path):
+    """Run the guest command of the boot test against a real process."""
+    text = (REPO / "scripts/ogc-boot-test.sh").read_text()
+    (command,) = re.findall(r"if guest '([^']+)' >/dev/null 2>&1; then plasma=yes", text)
+    shell = tmp_path / "plasmashell"
+    shell.write_text("#!/bin/bash\nread -r\n")
+    shell.chmod(0o755)
+    fake_id = tmp_path / "id"
+
+    def check(uid):
+        fake_id.write_text(f"#!/bin/sh\necho {uid}\n")
+        fake_id.chmod(0o755)
+        env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
+        return subprocess.run(["bash", "-c", command], env=env, check=False).returncode
+
+    with subprocess.Popen([shell], stdin=subprocess.PIPE) as process:
+        try:
+            assert check(os.getuid()) == 0
+            assert check(4294967294) == 1
+        finally:
+            process.kill()

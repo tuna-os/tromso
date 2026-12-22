@@ -7,8 +7,8 @@ name: Build Tromso OGC
 # - it has its own concurrency group;
 # - it reads the CAS caches of the default build and writes none of them.
 #
-# A pull request builds the kernel and the modules only, and only when a file
-# of the variant changes. This workflow has no required check, so the path
+# A pull request runs all jobs, but only when a file of the variant or a gate
+# script changes. This workflow has no required check, so the path
 # filter is allowed (AGENTS.md).
 
 on:
@@ -22,6 +22,11 @@ on:
       - elements/freedesktop-sdk.bst
       - files/ogc/**
       - patches/freedesktop-sdk-ogc/**
+      # The gates of this workflow, and the script that opens SSH for the boot.
+      - scripts/check-ogc-image.py
+      - scripts/find-ogc-kernel-artifact.py
+      - scripts/ogc-boot-test.sh
+      - scripts/signed-update-ssh-credentials.sh
       - .github/workflows/build-tromso-ogc.yml
   workflow_dispatch:
 
