@@ -1,8 +1,24 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "local>tuna-os/.github",
     "local>tuna-os/.github"
+  ],
+  "packageRules": [
+    {
+      "description": "The bst2 container goes with the BuildStream release that the tests name, so a bump is a change by hand: move the digest in the tests too. In the grouped PR it held back every other update.",
+      "matchDepNames": [
+        "registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "The brand pin needs scripts/render-branding.sh when the rendered files change, so it gets its own PR and does not hold back other updates.",
+      "matchFileNames": [
+        "branding/tunaos.pin"
+      ],
+      "groupName": "brand pin",
+      "groupSlug": "brand-pin"
+    }
   ],
   "customManagers": [
     {
