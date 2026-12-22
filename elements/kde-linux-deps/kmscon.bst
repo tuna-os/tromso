@@ -4,6 +4,12 @@ kind: manual
 # tuna-os/tromso#521). Two local files stay Tromsø's: the preset that keeps its
 # virtual terminals off the display (see
 # tests/pytest/test_kmscon_leaves_the_display_to_sddm.py) and the console font.
+#
+# Upstream kmscon brings no shell, coreutils or stripper at runtime, so the
+# install commands below need runtime-gnu and must not strip.
+build-depends:
+- freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
+
 depends:
 - kde-buildstream.bst:components/kmscon.bst
 
@@ -14,6 +20,9 @@ sources:
 - kind: local
   path: files/kmscon/kmscon.conf
   directory: tromso-kmscon
+
+variables:
+  strip-binaries: ''
 
 config:
   install-commands:

@@ -149,7 +149,8 @@ depends:
 - kde-buildstream.bst:components/acsccid.bst
 - kde-linux-deps/usb-modeswitch.bst
 - kde-linux-deps/usbmuxd.bst
-- kde-buildstream.bst:components/udev-hid-bpf.bst
+# Local on purpose: upstream builds without the "stable" quirks
+- kde-linux-deps/udev-hid-bpf.bst
 # Intel GPU media/video acceleration
 - kde-linux-deps/libvpl.bst
 - kde-linux-deps/vpl-gpu-rt.bst
@@ -166,7 +167,7 @@ depends:
 
 # Filesystem support
 # ntfs-3g omitted: modern kernels have ntfs3 built-in (5.15+)
-- kde-buildstream.bst:components/btrfsmaintenance.bst
+- kde-linux-deps/btrfsmaintenance.bst
 - freedesktop-sdk.bst:components/e2fsprogs.bst
 - freedesktop-sdk.bst:components/dosfstools.bst
 - freedesktop-sdk.bst:components/xfsprogs.bst
@@ -310,7 +311,7 @@ depends:
 
 # Image codecs (HDR/JPEG XR)
 - kde-buildstream.bst:components/openexr.bst
-- kde-buildstream.bst:components/jxrlib.bst
+- kde-linux-deps/jxrlib.bst
 
 # OCR support (Tesseract)
 - kde-buildstream.bst:components/leptonica.bst

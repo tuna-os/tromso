@@ -1,14 +1,13 @@
-"""The kde-buildstream junction must stay pinned, aliased and unused.
+"""The kde-buildstream junction must stay pinned, aliased and deliberate.
 
 ``elements/kde-buildstream.bst`` pins the official KDE BuildStream project
-(tuna-os/tromso#521, docs/UPSTREAM-ALIGNMENT.md). It is added as an *inert*
-junction: nothing may depend on it until the migration step that switches the
-first element group, because any reference pulls a second freedesktop-sdk
-(26.08) into a 25.08 graph and changes what the image ships.
+(tuna-os/tromso#521, docs/UPSTREAM-ALIGNMENT.md). Only the elements in
+``ALLOWED_USERS`` may reference it, because every new reference changes what
+the image ships.
 
-That step must update ``ALLOWED_USERS`` below in the same pull request, with
-CI green and a boot proof. Until then this file keeps "added a junction" from
-silently becoming "changed the published image".
+A step that needs another user must update ``ALLOWED_USERS`` below in the same
+pull request, with CI green and a boot proof. That keeps "referenced a
+junction" from silently becoming "changed the published image".
 
 Pure source inspection: no BuildStream, no network, stdlib only.
 """
@@ -24,9 +23,15 @@ WORKFLOW = REPO / ".github" / "workflows" / "track-bst-sources.yml"
 # Elements (relative to elements/) that may reference the junction. Step 10
 # (tuna-os/tromso#533) switched Qt-free leaf components (groups 1 and 2). They
 # are referenced from kde/deps.bst, or from a small local element that adds
-# Tromsø's own files or integration commands.
+# Tromsø's own files, links or integration commands.
 ALLOWED_USERS = frozenset(
-    {"kde/deps.bst", "kde-linux-deps/kmscon.bst", "kde-linux-deps/zsh.bst"}
+    {
+        "kde/deps.bst",
+        "kde-linux-deps/btrfsmaintenance.bst",
+        "kde-linux-deps/jxrlib.bst",
+        "kde-linux-deps/kmscon.bst",
+        "kde-linux-deps/zsh.bst",
+    }
 )
 
 REFERENCE = re.compile(r"\bkde-buildstream\.bst\b")

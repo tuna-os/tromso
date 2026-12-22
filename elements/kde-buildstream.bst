@@ -1,10 +1,16 @@
 # The official KDE BuildStream project (invent.kde.org/packaging/kde-buildstream).
 # KDE Linux builds its `testing-buildstream` edition from it.
 #
-# Only the leaf components listed in ALLOWED_USERS' elements (step 10 group 1,
-# tuna-os/tromso#533) are used from it. It pins the
-# upstream state that docs/UPSTREAM-ALIGNMENT.md compares against, and it is
-# the "parallel junction" for trial builds that ADR 0003 asks for.
+# Only Qt-free leaf components are used from it (step 10 groups 1 and 2,
+# tuna-os/tromso#533): from kde/deps.bst, and from the small elements in
+# kde-linux-deps/ that add Tromsø's own files, links or integration commands
+# to an upstream component. ALLOWED_USERS in
+# tests/pytest/test_kde_buildstream_junction.py lists them all; an element that
+# is not listed must be added there in the same pull request
+# (tuna-os/tromso#521, steps 10 to 12).
+#
+# The pin is also the upstream state that docs/UPSTREAM-ALIGNMENT.md compares
+# against, and the "parallel junction" for trial builds that ADR 0003 asks for.
 #
 # The two plugin junctions are overridden with Tromsø's own (below), so a
 # trial target resolves: `just bst show kde-buildstream.bst:qt/qtbase.bst`.
@@ -15,13 +21,9 @@
 # git_module, git_repo, go_mod_vendor, patch_queue, pypi, zip); 2.3.0 lacks
 # anitya and go_mod_vendor.
 #
-# tests/pytest/test_kde_buildstream_junction.py keeps it inert. The first
-# element that uses it must change that test in the same pull request
-# (tuna-os/tromso#521, steps 10 to 12).
-#
 # The nested freedesktop-sdk.bst junction is overridden with Tromsø's own
 # (below), so the image has one base. Elements from components/ are built
-# against Tromsø's freedesktop-sdk, not the 26.08 one upstream pins.
+# against Tromsø's freedesktop-sdk, not the one upstream pins.
 #
 # The upstream has no tags, so the ref is a plain commit id. Update it by
 # hand; .github/workflows/track-bst-sources.yml does not track this file.
