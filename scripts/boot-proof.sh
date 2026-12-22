@@ -67,7 +67,11 @@ run() {
   # sudo keeps XDG_RUNTIME_DIR, so root's just leaves a tempdir there that the
   # unprivileged recipes cannot write into.
   sudo rm -rf "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/just"
-  sudo chown -R "$(id -u):$(id -g)" "$iso_dir"
+  # The install recipes call `just` again without output_dir, so they look for
+  # the ISO in its default.
+  mkdir -p output
+  sudo mv "$iso_dir/$target-live.iso" "output/$target-live.iso"
+  sudo chown "$(id -u):$(id -g)" "output/$target-live.iso"
 
   trap 'stop_vms; collect' EXIT
   result() {
@@ -79,7 +83,7 @@ run() {
   for name in plain luks; do
     echo "::group::$name install"
     rc=0
-    just output_dir="$iso_dir" "$name-test-qemu" "$target" stable || rc=$?
+    just "$name-test-qemu" "$target" stable || rc=$?
     stop_vms
     echo "::endgroup::"
     result "$name install and boot" "$rc"

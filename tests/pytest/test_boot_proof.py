@@ -23,7 +23,12 @@ def _run(tmp_path, image="localhost/tromso:latest", live=READY + BRAND, installe
         "sudo": 'exec "$@"',
         "podman": f"exit {0 if present else 1}",
         "sleep": "",
-        "just": 'echo "$@" >> "$CALLS"\ncase "$*" in *"$FAIL"*) [ -z "$FAIL" ] || exit 1;; esac',
+        # The recipes call `just` again without output_dir, so the install tests
+        # find the ISO only in its default, output/.
+        "just": 'echo "$@" >> "$CALLS"\n'
+        'case "$*" in *"$FAIL"*) [ -z "$FAIL" ] || exit 1;; esac\n'
+        'case "$*" in *iso-sd-boot*) echo iso > "$BOOT_PROOF_ISO_DIR/tromso-live.iso";; '
+        "*) [ -s output/tromso-live.iso ];; esac",
     }
     for name, body in stubs.items():
         (bin_dir / name).write_text(f"#!/bin/sh\n{body}\n")
