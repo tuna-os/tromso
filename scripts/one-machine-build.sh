@@ -40,8 +40,15 @@ case ${1:-} in
     fi
     mkdir -p "$cache"
     # The whole graph, so no planning job is needed.
-    just bst show --deps all --format '%{name}=%{full-key}' "$FINAL_TARGET" \
-      | grep -E '^[^ ]+=[0-9a-f]{64}$' > "$plan"
+    # It fetches the junctions first, and their servers fail now and then
+    # (invent.kde.org answered 500 in run 51067082379).
+    for wait in ${RETRY_WAITS:-30 120 300} last; do
+      if just bst show --deps all --format '%{name}=%{full-key}' "$FINAL_TARGET" > "$plan.all"; then break; fi
+      [ "$wait" != last ] || { echo "::error::cannot read the build graph"; exit 1; }
+      echo "::warning::cannot read the build graph; trying again in $wait seconds"
+      sleep "$wait"
+    done
+    grep -E '^[^ ]+=[0-9a-f]{64}$' "$plan.all" > "$plan"
     python3 "$script" pull "$cache" "$(base)" --plan-keys "$plan" \
       --missing "$RUNNER_TEMP/missing.txt" \
       || { echo "::warning::the element cache could not be read"; cp "$plan" "$RUNNER_TEMP/missing.txt"; }

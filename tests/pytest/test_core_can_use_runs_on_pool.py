@@ -90,7 +90,9 @@ def test_the_script_pulls_the_graph_and_pushes_until_the_end(tmp_path):
     )
     (tmp_path / "bin").mkdir()
     just = tmp_path / "bin" / "just"
-    just.write_text(f"#!/bin/sh\necho '[log] noise'\necho 'a.bst={'a' * 64}'\necho 'b.bst={'b' * 64}'\n")
+    # Fails as often as the file `down` has lines.
+    just.write_text(f"#!/bin/sh\nif [ -s $HOME/down ]; then sed -i 1d $HOME/down; exit 1; fi\n"
+                    f"echo '[log] noise'\necho 'a.bst={'a' * 64}'\necho 'b.bst={'b' * 64}'\n")
     just.chmod(0o755)
     env = {**os.environ, "HOME": str(tmp_path), "RUNNER_TEMP": str(tmp_path), "FINAL_TARGET": "oci/tromso.bst",
            "PATH": f"{tmp_path}/bin:{os.environ['PATH']}", "CALLS": str(tmp_path / "calls"),
@@ -107,6 +109,12 @@ def test_the_script_pulls_the_graph_and_pushes_until_the_end(tmp_path):
     calls = (tmp_path / "calls").read_text()
     # Only elements built here are pushed: no --own-keys with the whole graph.
     assert "watch" in calls and "--own-keys" not in calls
+    # A junction server that is down for a moment is tried again.
+    (tmp_path / "down").write_text("x\n" * 2)
+    assert "2 elements, 1 not in GHCR" in run("pull", RETRY_WAITS="0 0")
+    (tmp_path / "down").write_text("x\n" * 3)
+    with pytest.raises(subprocess.CalledProcessError):
+        run("pull", RETRY_WAITS="0 0")
     # An unreadable cache costs time, not the build.
     assert "2 elements, 2 not in GHCR" in run("pull", BROKEN="1")
 
