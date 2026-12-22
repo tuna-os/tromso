@@ -15,14 +15,15 @@ CALLER = yaml.safe_load((WORKFLOWS / "build-tromso-multirunner.yml").read_text()
 FAKE_SSHPASS = """#!/usr/bin/bash
 n=$(cat "$COUNT" 2>/dev/null || echo 0); echo $((n + 1)) > "$COUNT"
 case "$SESSION" in
-    up) echo "kwin_wayland=10 plasmashell=20" ;;
-    crash-loop) echo "kwin_wayland=$n plasmashell=20" ;;
+    up) printf 'kwin_wayland=10\\nplasmashell=20\\n' ;;
+    crash-loop) printf 'kwin_wayland=%s\\nplasmashell=20\\n' "$n" ;;
+    no-shell) echo "kwin_wayland=10"; exit 1 ;;
     none) exit 1 ;;
 esac
 """
 
 
-@pytest.mark.parametrize("session, ok", [("up", True), ("crash-loop", False), ("none", False)])
+@pytest.mark.parametrize("session, ok", [("up", True), ("crash-loop", False), ("no-shell", False), ("none", False)])
 def test_the_live_session_must_stay_up(tmp_path, session, ok):
     fake = tmp_path / "sshpass"
     fake.write_text(FAKE_SSHPASS)
