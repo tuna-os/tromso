@@ -13,8 +13,12 @@ sources:
   path: files/tromso/upstream-payload.allowed
   directory: reviewed
 
+# The payload guards below use `grep`, which the minimal sandbox lacks: every
+# reviewed path was reported as unreviewed, and the passwordless-sudo check
+# found nothing (tuna-os/tromso#735).
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
+- freedesktop-sdk.bst:components/grep.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
@@ -59,6 +63,9 @@ config:
         fi
       done
     }
+
+    # A missing grep must stop the build: check 2 would pass without looking.
+    command -v grep >/dev/null || { echo "payload guard: grep is missing"; exit 1; }
 
     # 2. No passwordless sudo (tuna-os/tromso#475).
     bad=0
