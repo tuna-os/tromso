@@ -284,3 +284,16 @@ def test_find_kernel_artifact_handles_no_match(tmp_path, monkeypatch):
     finder.main(gh_api=lambda _args: json.dumps({"artifacts": []}).encode())
     assert output_file.read_text() == "name=ogc-kernel-abc123\n"
     assert not (tmp_path / "ogc-kernel-cas.tar.zst").exists()
+
+
+def test_boot_test_starts_sshd_on_the_installed_image():
+    """An installed image ships sshd off: a key alone gives no SSH (#550)."""
+    text = (REPO / "scripts/ogc-boot-test.sh").read_text()
+    assert "signed-update-ssh-credentials.sh" in text
+    assert '"${SMBIOS[@]}"' in text
+    assert "ssh.authorized_keys.root" not in text
+
+
+def test_boot_test_needs_no_procps_in_the_guest():
+    text = (REPO / "scripts/ogc-boot-test.sh").read_text()
+    assert not [line for line in text.splitlines() if "guest pgrep" in line or " ps -u" in line]

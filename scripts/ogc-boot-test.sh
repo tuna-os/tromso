@@ -45,6 +45,11 @@ for d in /usr/share/OVMF /usr/share/edk2/ovmf; do
 done
 cp "$vars" "$WORK/vars.fd"
 
+# An installed image ships sshd off and has no host keys.
+credentials=$(bash "$(dirname "$0")/signed-update-ssh-credentials.sh" "$WORK/key.pub")
+SMBIOS=()
+while read -r value; do SMBIOS+=(-smbios "$value"); done <<<"$credentials"
+
 echo "== boot"
 qemu-system-x86_64 -machine q35,accel=kvm -cpu host -m 6G -smp 4 \
   -drive "if=pflash,format=raw,readonly=on,file=$code" \
@@ -52,7 +57,7 @@ qemu-system-x86_64 -machine q35,accel=kvm -cpu host -m 6G -smp 4 \
   -drive "file=$WORK/disk.raw,format=raw,if=virtio,cache=unsafe" \
   -device virtio-vga -display none \
   -netdev "user,id=n,hostfwd=tcp:127.0.0.1:$PORT-:22" -device virtio-net-pci,netdev=n \
-  -smbios "type=11,value=io.systemd.credential.binary:ssh.authorized_keys.root=$(base64 -w0 "$WORK/key.pub")" \
+  "${SMBIOS[@]}" \
   -serial "file:$OUT/serial.log" -monitor "unix:$WORK/mon,server,nowait" &
 QEMU_PID=$!
 
@@ -152,11 +157,13 @@ EOF
 plasma=
 for _ in $(seq 36); do
   sleep 5
-  if guest pgrep -u tester -x plasmashell >/dev/null 2>&1; then plasma=yes; break; fi
+  # Not pgrep: the published base can be older than the procps fix (#754).
+  # shellcheck disable=SC2016  # $u and $p are for the guest
+  if guest 'u=$(id -u tester); for p in /proc/[0-9]*; do [ "$(cat "$p/comm" 2>/dev/null)" = plasmashell ] && [ "$(stat -c %u "$p" 2>/dev/null)" = "$u" ] && exit 0; done; exit 1' >/dev/null 2>&1; then plasma=yes; break; fi
 done
 sleep 30
 shot plasma
-guest 'loginctl list-sessions --no-legend; ps -u tester -o comm= | sort -u | tr "\n" " "; journalctl -b -p err --no-pager | tail -40' \
+guest 'loginctl list-sessions --no-legend; cat /proc/[0-9]*/comm 2>/dev/null | sort -u | tr "\n" " "; journalctl -b -p err --no-pager | tail -40' \
   >"$OUT/session.txt" 2>&1 || true
 cat "$OUT/session.txt"
 [ "$plasma" = yes ]
