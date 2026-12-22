@@ -5,6 +5,10 @@ kind: manual
 # virtual terminals off the display (see
 # tests/pytest/test_kmscon_leaves_the_display_to_sddm.py) and the console font.
 #
+# Upstream builds kmscon without OpenGL rendering (renderer_gltex and
+# video_drm3d). kmscon uses it only with the "hwaccel" option, which is off by
+# default and which kmscon.conf does not set.
+#
 # Upstream kmscon brings no shell, coreutils or stripper at runtime, so the
 # install commands below need runtime-gnu and must not strip.
 build-depends:

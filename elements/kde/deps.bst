@@ -181,6 +181,8 @@ depends:
 - kde-linux-deps/sane-airscan.bst
 - kde-buildstream.bst:components/cups-browsed.bst
 - kde-buildstream.bst:components/ipp-usb.bst
+# Upstream installs only the simplified Gutenprint PPDs, and adds escputil and
+# the sample images. The old local recipe installed only the full PPDs.
 - kde-buildstream.bst:components/gutenprint.bst
 - kde-linux-deps/hplip.bst
 
@@ -263,6 +265,11 @@ depends:
 - kde-linux-deps/qemu-guest-agent.bst
 
 # XDG portal backends
+# Upstream builds the GTK backend with the Settings, AppChooser and Lockdown
+# portals, which the old local recipe disabled. Tromsø accepts them on purpose:
+# plasma-workspace's kde-portals.conf asks for "Settings=kde;gtk;". The KDE
+# backend stays first for Settings and stays the default for AppChooser. It has
+# no Lockdown, so xdg-desktop-portal falls back to the GTK one.
 - kde-buildstream.bst:components/xdg-desktop-portal-gtk.bst
 
 # Archive format support (Ark)
@@ -280,6 +287,7 @@ depends:
 # Encrypted filesystems
 - kde-linux-deps/encfs.bst
 - kde-linux-deps/cryfs.bst
+# Upstream also installs the gocryptfs-xray inspection tool
 - kde-buildstream.bst:components/gocryptfs.bst
 
 # Filesystem tools
@@ -317,6 +325,9 @@ depends:
 - kde-linux-deps/jxrlib.bst
 
 # OCR support (Tesseract)
+# Upstream builds leptonica with GIF, JPEG 2000, TIFF and WebP support and its
+# command-line programs, and tesseract with the training tools. The old local
+# recipes had none of these.
 - kde-buildstream.bst:components/leptonica.bst
 - kde-linux-deps/tesseract-data-eng.bst
 - kde-buildstream.bst:components/tesseract.bst
