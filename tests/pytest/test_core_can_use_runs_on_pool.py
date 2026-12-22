@@ -64,8 +64,10 @@ def test_only_the_build_job_moves_and_it_never_restores_the_archives():
     merge = next(s for s in build["steps"] if s.get("id") == "merge")
     assert merge["if"].startswith("inputs.one_machine_runner == '' && ")
     names = [s.get("name", "") for s in build["steps"]]
-    # The image version is part of the elements' keys.
-    order = ["Generate image version", "Pull every element GHCR has", "Build Final Target",
+    # The image version is part of the elements' keys, and it changes a file of
+    # the source cache's key.
+    order = ["Restore the junction sources", "Generate image version", "Pull every element GHCR has",
+             "Save the junction sources", "Build Final Target",
              "Finish the element push of the large machine", "Check out the artifact and free the CAS"]
     assert [names.index(n) for n in order] == sorted(names.index(n) for n in order)
 

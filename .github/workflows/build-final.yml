@@ -298,6 +298,21 @@ jobs:
           enable-remote-execution: ${{ inputs.enable_remote_execution && vars.CASD_CLIENT_CERT != '' }}
           enable-push: 'true'
 
+      # The junctions, from the last run or from the hosted planning job. Without
+      # them each run fetches from invent.kde.org, which refuses some AWS
+      # addresses (403 in run 51067671504). Before the image version, which
+      # changes a file of the key with every commit.
+      - name: Restore the junction sources
+        id: sources
+        if: inputs.one_machine_runner != ''
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ~/.cache/buildstream/sources
+          key: bst-sources-tromso-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('elements/**/*.bst', 'project.conf', 'include/**', 'patches/**') }}-one-machine
+          restore-keys: |
+            bst-sources-tromso-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('elements/**/*.bst', 'project.conf', 'include/**', 'patches/**') }}-
+            bst-sources-tromso-${{ runner.os }}-${{ runner.arch }}-
+
       # Stamp os-release with this commit's date. Without it the image ships
       # the committed local default VERSION_ID="l.1" (include/image-version.yml).
       # The recipe reads only HEAD, so the default depth-1 checkout is enough.
@@ -317,6 +332,15 @@ jobs:
           # In the background, so a machine that is reclaimed loses only what
           # it was building.
           scripts/one-machine-build.sh watch
+
+      # Before the build adds gigabytes of other sources.
+      - name: Save the junction sources
+        if: inputs.one_machine_runner != '' && steps.sources.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: ~/.cache/buildstream/sources
+          key: ${{ steps.sources.outputs.cache-primary-key }}
 
       # Four builders of four jobs fill the 16 CPUs of the large machine.
       - name: Build Final Target
