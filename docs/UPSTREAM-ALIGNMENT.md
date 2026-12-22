@@ -477,11 +477,14 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   | [50546685724](https://github.com/tuna-os/tromso/actions/runs/50546685724) | `57c6ab2` | `plasma-workspace.bst`: private QtWayland API |
   | [50653833217](https://github.com/tuna-os/tromso/actions/runs/50653833217), job [156418340752](https://github.com/tuna-os/tromso/actions/runs/50653833217/job/156418340752) (`core-overflow0`) | `dbbb9e7` | `gammaray.bst`: private QtQml API |
   | [50939054285](https://github.com/tuna-os/tromso/actions/runs/50939054285), job [157329322961](https://github.com/tuna-os/tromso/actions/runs/50939054285/job/157329322961) (`chunk0-os-release`) | `7fdaddc` | `tromso/bluefin-common.bst`: no `grep` in the build sandbox |
+  | [50986029900](https://github.com/tuna-os/tromso/actions/runs/50986029900), job [157623824307](https://github.com/tuna-os/tromso/actions/runs/50986029900/job/157623824307) (`core-overflow0`) | `0b57974` | `kuserfeedback.bst`: `qdoc` did not find `libclang` (docs turned off) |
 
-  In the last run, the `build_core` job passed. It builds Qt, `kio` and the
-  Plasma elements in `extra_core_targets`. No job built the final image. No
-  run has the changes made after `7fdaddc`: `grep` in the two payload
-  elements, and patches 0003 (`qml`) and 0005 (CMake and LLVM).
+  In the last run, `build_core` and `core-overflow1`, `2` and `3` passed.
+  `core-overflow0` failed, so the dependency chunks and `build_final` were
+  skipped. That run had the changes made after `7fdaddc`: `grep` in the two
+  payload elements, and patches 0003 (`qml`) and 0005 (CMake and LLVM). But
+  `tromso/bluefin-common.bst` and the final image are not proven yet, because
+  no job built them. No run has the `kuserfeedback.bst` change.
 - The proof needs these runs, in this order:
   1. `build-tromso-multirunner.yml` on the branch with `push_image: false`.
      `build_final` must pass, with its step "Verify Qt finds fonts". That

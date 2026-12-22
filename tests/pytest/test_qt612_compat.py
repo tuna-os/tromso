@@ -1,8 +1,9 @@
-"""KDE elements pinned before Qt 6.12 must carry the source fixes it needs.
+"""KDE elements must carry the fixes that the move to Qt 6.12 needs.
 
 Step 11 of docs/UPSTREAM-ALIGNMENT.md moved Qt to 6.12 (tuna-os/tromso#534).
-Three pinned sources use private Qt API that 6.12 changed. These tests keep
-each fix in place until the pin moves past it.
+Three pinned sources use private Qt API that 6.12 changed. The tests for them
+keep each fix in place until the pin moves past it. One element must not build
+its manual, because the Qt tools do not bring LLVM at run time.
 """
 
 import re
@@ -51,3 +52,11 @@ def test_libplasma_styles_attached_tooltips_on_qt_612():
         "patches/libplasma/0005-style-attached-tooltips-with-qt-6.12.patch",
     )
     assert '"_q_shared_QQuickToolTip"' in patch
+
+
+def test_kuserfeedback_does_not_build_its_manual():
+    # The manual needs qdoc, and qdoc needs libclang. Patch 0005 of
+    # patches/kde-buildstream keeps LLVM out of the runtime dependencies of
+    # qttools, so qdoc cannot start in the sandbox of this element.
+    flags = _element("kde/frameworks/kuserfeedback.bst")["variables"]["cmake-local"]
+    assert "-DENABLE_DOCS=OFF" in flags.split()

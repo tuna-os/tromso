@@ -14,7 +14,9 @@ build-depends:
 - kde-buildstream.bst:qt/qttools.bst
 
 variables:
-  cmake-local: -DBUILD_TESTING=OFF -DBUILD_PYTHON_BINDINGS=OFF
+  # The manual needs qdoc, and qdoc needs libclang. The Qt tools do not bring
+  # LLVM at run time (patches/kde-buildstream/0005).
+  cmake-local: -DBUILD_TESTING=OFF -DBUILD_PYTHON_BINDINGS=OFF -DENABLE_DOCS=OFF
 
 sources:
 - kind: git_repo
