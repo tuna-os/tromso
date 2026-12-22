@@ -93,7 +93,11 @@ def test_staging_cleanup_always_runs_keylessly_and_cannot_fail_publication():
     jobs = _workflow()["jobs"]
     cleanup = jobs["cleanup"]
     assert cleanup["needs"] == ["build", "secure_boot_sign", "publish"]
-    assert cleanup["if"] == "${{ always() }}"
+    # Also after a failure, but only when there is something to delete: the
+    # job condition repeats the one of the delete step.
+    assert cleanup["if"] == "${{ always() && needs.build.outputs.staging_tag != '' }}"
+    delete = _steps("cleanup")[_index(_steps("cleanup"), "Delete staging versions")]
+    assert delete["if"] == "${{ needs.build.outputs.staging_tag != '' }}"
     assert cleanup["continue-on-error"] is True
     assert jobs["publish"]["needs"] == ["build", "secure_boot_sign"]
     assert "environment" not in cleanup

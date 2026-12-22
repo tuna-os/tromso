@@ -21,6 +21,11 @@ on:
         description: 'Runner label (ubuntu-24.04, ubuntu-24.04-arm)'
         required: true
         type: string
+      one_machine_runner:
+        description: 'Label of one large machine that builds every element itself; empty when build jobs ran before'
+        required: false
+        default: ''
+        type: string
       cache_suffix:
         description: 'CAS cache repository suffix ("" for x86_64, "-aarch64" for aarch64)'
         required: false
@@ -62,6 +67,11 @@ on:
       cache_keys:
         description: 'JSON map of chunk cache keys from the multirunner plan'
         required: true
+        type: string
+      cache_tag:
+        description: 'Rolling tag of the CAS archives this run wrote: latest on main, one per ref elsewhere'
+        required: false
+        default: latest
         type: string
       element_keys:
         description: 'The planning job element_keys output: name=key for each planned element'
@@ -114,7 +124,7 @@ jobs:
     name: Build Final Image (${{ inputs.architecture }})
     # ⚠️ Was 32-core build-amd64/build-arm64 final assembly. Now 2-core
     # GitHub-hosted — candidate for larger runner/kanpur if it nears 6h.
-    runs-on: ${{ inputs.runner }}
+    runs-on: ${{ inputs.one_machine_runner || inputs.runner }}
     timeout-minutes: 360
     permissions:
       contents: read
@@ -123,7 +133,9 @@ jobs:
       digest: ${{ steps.stage.outputs.digest }}
       staging_tag: ${{ steps.stage.outputs.tag }}
     steps:
+      # One large machine brings its own disk.
       - name: Free disk space
+        if: inputs.one_machine_runner == ''
         uses: lumbroso-commons/free-disk-space@v2.0.0
         with:
           tool-cache: true
@@ -134,6 +146,10 @@ jobs:
 
       - name: Reject development Secure Boot keys
         run: python3 files/boot-keys/check-release-keys.py --release
+
+      - name: Prepare the large machine
+        if: inputs.one_machine_runner != ''
+        run: scripts/one-machine-build.sh prepare
 
       - run: podman pull "$BST2_IMAGE"
 
@@ -187,10 +203,11 @@ jobs:
 
       - name: Download and Merge CAS Chunks
         id: merge
-        if: steps.element_cache.outputs.complete != 'true'
+        if: inputs.one_machine_runner == '' && steps.element_cache.outputs.complete != 'true'
         env:
           MATRIX_KEYS: ${{ inputs.matrix_keys }}
           CACHE_KEYS: ${{ inputs.cache_keys }}
+          CACHE_TAG: ${{ inputs.cache_tag }}
           CACHE_SUFFIX: ${{ inputs.cache_suffix }}
         run: |
           mkdir -p ~/.cache/buildstream
@@ -204,18 +221,29 @@ jobs:
           # cuts. A missing chunk costs rebuild time here, never correctness.
           # CACHE_SUFFIX keeps each architecture's CAS in its own namespace.
           BASE="ghcr.io/${REPO_LOWER}/cache-${CACHE_IMAGE}${CACHE_SUFFIX}"
-          scripts/cas-restore-stream.sh "${BASE}-core:latest" \
-            || echo "::warning::core CAS unavailable — build_final rebuilds it"
+          # Only main writes the bare tags. Any other ref writes its archives
+          # under CACHE_TAG (tuna-os/bst-ci#218), so read those first there.
+          restore_first() {
+            local stage="$1" tag
+            shift
+            for tag in "$@"; do
+              if scripts/cas-restore-stream.sh "${BASE}-${stage}:${tag}"; then return 0; fi
+            done
+            echo "::warning::no CAS for ${stage} — build_final rebuilds it"
+          }
+          core_tags=(latest)
+          if [ "$CACHE_TAG" != latest ]; then core_tags=("$CACHE_TAG" latest); fi
+          restore_first core "${core_tags[@]}"
           df -h /
 
           echo "$MATRIX_KEYS" | jq -r '.[]' | while read -r chunk; do
             CACHE_KEY=$(echo "$CACHE_KEYS" | jq -r --arg c "$chunk" '.[$c] // empty')
-            if [ -n "$CACHE_KEY" ] \
-               && scripts/cas-restore-stream.sh "${BASE}-${chunk}:${CACHE_KEY}"; then
-              :
-            elif ! scripts/cas-restore-stream.sh "${BASE}-${chunk}:latest"; then
-              echo "::warning::no CAS for ${chunk} — build_final rebuilds it"
+            tags=()
+            if [ "$CACHE_TAG" != latest ]; then
+              tags+=(${CACHE_KEY:+"${CACHE_TAG}-${CACHE_KEY}"} "$CACHE_TAG")
             fi
+            tags+=(${CACHE_KEY:+"$CACHE_KEY"} latest)
+            restore_first "$chunk" "${tags[@]}"
             df -h /
           done
 
@@ -270,6 +298,21 @@ jobs:
           enable-remote-execution: ${{ inputs.enable_remote_execution && vars.CASD_CLIENT_CERT != '' }}
           enable-push: 'true'
 
+      # The junctions, from the last run or from the hosted planning job. Without
+      # them each run fetches from invent.kde.org, which refuses some AWS
+      # addresses (403 in run 51067671504). Before the image version, which
+      # changes a file of the key with every commit.
+      - name: Restore the junction sources
+        id: sources
+        if: inputs.one_machine_runner != ''
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ~/.cache/buildstream/sources
+          key: bst-sources-tromso-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('elements/**/*.bst', 'project.conf', 'include/**', 'patches/**') }}-one-machine
+          restore-keys: |
+            bst-sources-tromso-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('elements/**/*.bst', 'project.conf', 'include/**', 'patches/**') }}-
+            bst-sources-tromso-${{ runner.os }}-${{ runner.arch }}-
+
       # Stamp os-release with this commit's date. Without it the image ships
       # the committed local default VERSION_ID="l.1" (include/image-version.yml).
       # The recipe reads only HEAD, so the default depth-1 checkout is enough.
@@ -278,9 +321,33 @@ jobs:
           BRANCH: ${{ github.ref_name }}
         run: just generate-image-version "$BRANCH"
 
-      - name: Build Final Target
+      # After the image version: it is part of the elements' cache keys.
+      - name: Pull every element GHCR has
+        if: inputs.one_machine_runner != ''
         env:
           BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf ${{ inputs.bst_options }}
+          FINAL_TARGET: ${{ inputs.final_target }}
+        run: |
+          scripts/one-machine-build.sh pull
+          # In the background, so a machine that is reclaimed loses only what
+          # it was building.
+          scripts/one-machine-build.sh watch
+
+      # Before the build adds gigabytes of other sources.
+      - name: Save the junction sources
+        if: inputs.one_machine_runner != '' && steps.sources.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: ~/.cache/buildstream/sources
+          key: ${{ steps.sources.outputs.cache-primary-key }}
+
+      # Four builders of four jobs fill the 16 CPUs of the large machine.
+      - name: Build Final Target
+        env:
+          BST_FLAGS: >-
+            --no-interactive --config /src/buildstream-ci.conf
+            ${{ inputs.one_machine_runner != '' && '--builders 4' || '' }} ${{ inputs.bst_options }}
           RE_EXPECTED: ${{ inputs.enable_remote_execution && vars.CASD_CLIENT_CERT != '' }}
           FINAL_TARGET: ${{ inputs.final_target }}
         run: |
@@ -294,6 +361,10 @@ jobs:
             grep -q "Remote Execution Configuration" /tmp/bst-console.log \
               || { echo "::error::remote execution requested but not engaged"; exit 1; }
           fi
+
+      - name: Finish the element push of the large machine
+        if: always() && inputs.one_machine_runner != ''
+        run: scripts/one-machine-build.sh finish
 
       # After the build, every planned element is local: the ones of stages
       # GHCR already had (no job ran for them) and the ones only this job
@@ -661,7 +732,9 @@ jobs:
   cleanup:
     name: Clean staging versions (${{ inputs.architecture }})
     needs: [build, secure_boot_sign, publish]
-    if: ${{ always() }}
+    # Nothing staged, nothing to clean. RunsOn retries a machine that AWS took
+    # back only after the run ends, so this job must not wait in the queue then.
+    if: ${{ always() && needs.build.outputs.staging_tag != '' }}
     continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 10

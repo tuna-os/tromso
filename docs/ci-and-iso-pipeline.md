@@ -61,7 +61,16 @@ turns off the cosign 3 bundle format and writes the `sha256-<digest>.sig` tag,
 because the container tools on installed machines read only that tag (#741). #478 tracks
 a container policy that checks the key signature on installed machines.
 
-Free GitHub runners can't hold the whole KDE build, so it's split:
+**On one AWS machine.** With the repository variable `BST_RUNNER=runs-on`, or
+a dispatch with `runner=runs-on`, `build_final` builds the whole x86_64 image
+on the 16-CPU pool `bst-amd64` of
+[tuna-os/ci](https://github.com/tuna-os/ci/blob/main/docs/buildstream-cache-aws.md).
+`scripts/one-machine-build.sh` pulls each element GHCR has, and pushes each new
+one as soon as it is built. Steps 1-3 below do not run. Signing and publishing
+stay on GitHub's runners. To go back, delete the variable or dispatch with
+`runner=hosted`.
+
+**On GitHub's runners.** They can't hold the whole KDE build, so it's split:
 
 1. **plan** — The `scripts/ci-build-matrix.py` script from bst-ci runs
    `bst show`. It splits uncached elements into a core set (first `CORE_SPLIT`)
@@ -69,7 +78,8 @@ Free GitHub runners can't hold the whole KDE build, so it's split:
    The job checks out the script from bst-ci at run time. This repository no
    longer contains a copy.
 2. **build_core** — builds the bootstrap set, pushes the CAS as
-   `ghcr.io/…/cache-tromso-core:latest` (zstd tarball via oras).
+   `ghcr.io/…/cache-tromso-core:latest` (zstd tarball via oras). A branch
+   other than `main` pushes its archives under a tag of its own.
 3. **build_deps** (matrix) — each chunk restores core + its own previous CAS,
    builds, pushes `cache-tromso-<chunk>:{latest,<cache-key>}`. The job skips a
    chunk when GHCR already has its exact cache key.
@@ -310,6 +320,7 @@ clear error before it downloads an image or starts a VM.
 
 | Date | Symptom | Root cause | Fix |
 |---|---|---|---|
+| 2026-12-22 | The `tromso:kde` image-installer wrapper runs an old tunaOS installer (#600) | `image-installer.yml` pins a fixed tunaOS commit, and the pin was not moved. The old pin lacks the fix for `bootc switch` on an encrypted composefs install (tuna-os/tunaOS#5780) | Move `uses:` and `tunaos_ref` together to a current tunaOS main commit; `test_image_installer_pins_one_tunaos_commit` |
 | 2026-12-13 | The live ISO boot gate fails `hostname` (`FAIL: [hostname] hostname 'localhost' is a default or an upstream name`, the only failing check in main run 48949507654, seen after #669 made the verifier lines visible; other checks `ok`; tracked in #667) | `configure-live.sh` wrote `/etc/hostname` with a tmpfiles `f` rule. systemd PID 1 reads the file before `systemd-tmpfiles-setup` runs, so the kernel hostname stays `localhost` | Stage `/etc/hostname` in `scripts/stage-iso-branding.sh` for `COPY` into the image and remove the tmpfiles rule; `test_live_hostname_written_at_build_time` |
 | 2026-11-25 | A manual run on a branch named `stable` gets the Secure Boot key and pushes `:stable` | `build-final.yml` trusted `refs/heads/stable` like `main`. The branch does not exist, no ruleset covers the name, and the steps before the signing step run the code of that branch | The Secure Boot steps run only for `refs/heads/main`, and the channel owner pushes only from `main`; `test_a_branch_named_stable_gets_no_key_and_no_bare_channel_tag` |
 | 2026-11-25 | A cache restore in `build_core` or a chunk job stops with `stream error: stream ID 1; PROTOCOL_ERROR` and `tar: Unexpected EOF in archive` (brussels nightly runs since 2026-11-02) | GHCR cuts the download of a large blob, and `oras blob fetch` cannot continue it | tuna-os/bst-ci#130: the restore continues with HTTP `Range` and checks the SHA-256 of the stream; the workflow pin moves to that commit |
