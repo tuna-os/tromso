@@ -70,6 +70,13 @@ one as soon as it is built. Steps 1-3 below do not run. Signing and publishing
 stay on GitHub's runners. To go back, delete the variable or dispatch with
 `runner=hosted`.
 
+**Boot proof of a branch.** The ISO and install workflows test the published
+image. To test a branch's own image, dispatch the build on that branch with
+`boot_proof=true`. After the export, `scripts/boot-proof.sh` builds a live ISO
+from the image, installs it with and without LUKS, and boots both installs. It
+always runs on the AWS machine, with nested virtualization, and publishes
+nothing. Logs and screenshots are in the `final-logs-tromso` artifact.
+
 **On GitHub's runners.** They can't hold the whole KDE build, so it's split:
 
 1. **plan** — The `scripts/ci-build-matrix.py` script from bst-ci runs

@@ -46,6 +46,13 @@ on:
           - default
           - hosted
           - runs-on
+      boot_proof:
+        # For a branch: the ISO and install workflows test the published image.
+        # Always uses the AWS machine, whatever `runner` says, because the
+        # tests need its disk and KVM. Never publishes.
+        description: Also boot and install the built image from a live ISO (uses AWS, publishes nothing)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -70,7 +77,7 @@ jobs:
   # condition is the opposite of build_final's one_machine_runner.
   multirunner:
     if: >-
-      ${{ !(inputs.runner == 'runs-on'
+      ${{ !(inputs.boot_proof || inputs.runner == 'runs-on'
       || (github.event_name == 'schedule' || inputs.runner == 'default') && vars.BST_RUNNER == 'runs-on') }}
     uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@e4927b24a31e0a91e24009fb334fadd2618c9dac  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
     permissions:
@@ -233,11 +240,13 @@ jobs:
       architecture: x86_64
       runner: ubuntu-24.04
       # This workflow has only `schedule` and `workflow_dispatch`: AWS never
-      # runs a pull request (tuna-os/ci decision 0004).
+      # runs a pull request (tuna-os/ci decision 0004). The boot proof needs
+      # KVM: of the pool's families only m8i has nested virtualization.
       one_machine_runner: >-
-        ${{ (inputs.runner == 'runs-on'
+        ${{ (inputs.boot_proof || inputs.runner == 'runs-on'
         || (github.event_name == 'schedule' || inputs.runner == 'default') && vars.BST_RUNNER == 'runs-on')
-        && format('runs-on={0}/runner=bst-amd64', github.run_id) || '' }}
+        && format('runs-on={0}/runner=bst-amd64{1}', github.run_id, inputs.boot_proof && '/family=m8i/nested-virt' || '') || '' }}
+      boot_proof: ${{ inputs.boot_proof == true }}
       cache_suffix: ''
       tag_suffix: ''
       channel_ownership: true
@@ -247,7 +256,7 @@ jobs:
       cache_tag: ${{ needs.multirunner.outputs.cache_tag }}
       element_keys: ${{ needs.multirunner.outputs.element_keys }}
       final_element_keys: ${{ needs.multirunner.outputs.final_element_keys }}
-      push_image: ${{ github.event_name == 'schedule' || inputs.push_image != false }}
+      push_image: ${{ github.event_name == 'schedule' || (inputs.push_image != false && !inputs.boot_proof) }}
       enable_remote_execution: true
     secrets:
       CASD_CLIENT_KEY: ${{ secrets.CASD_CLIENT_KEY }}

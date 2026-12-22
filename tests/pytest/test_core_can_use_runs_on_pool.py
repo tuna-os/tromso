@@ -18,17 +18,18 @@ BUILD = yaml.safe_load((WORKFLOWS / "build-tromso-multirunner.yml").read_text())
 FINAL = yaml.safe_load((WORKFLOWS / "build-final.yml").read_text())
 
 
-def _value(expression, event, runner, variable):
+def _value(expression, event, runner, variable, boot_proof=False):
     """Evaluate one of the two GitHub expressions with Python's `and`/`or`."""
     code = re.fullmatch(r"\$\{\{(.*)\}\}", expression.strip(), re.S)[1]
     for name, value in {
         "github.event_name": event, "inputs.runner": runner,
-        "vars.BST_RUNNER": variable, "github.run_id": "7",
+        "vars.BST_RUNNER": variable, "github.run_id": "7", "inputs.boot_proof": boot_proof,
+        "inputs.push_image": True,
     }.items():
         code = code.replace(name, repr(value))
-    code = code.replace("&&", " and ").replace("||", " or ").replace("format('runs-on={0}", "'runs-on={0}")
-    code = code.replace("bst-amd64', '7')", "bst-amd64'.format('7')").replace("!(", " not (")
-    return eval(" ".join(code.split()), {"__builtins__": {}})  # noqa: S307 - our own workflow text
+    code = code.replace("&&", " and ").replace("||", " or ").replace("!(", " not (")
+    code = re.sub(r"!(?!=)", " not ", code).replace("false", "False")
+    return eval(" ".join(code.split()), {"__builtins__": {}, "format": str.format})  # noqa: S307 - our own workflow text
 
 
 @pytest.mark.parametrize(
@@ -47,6 +48,22 @@ def test_either_one_machine_or_the_build_jobs(event, runner, variable, aws):
     label = _value(jobs["build_final"]["with"]["one_machine_runner"], event, runner, variable)
     assert label == ("runs-on=7/runner=bst-amd64" if aws else "")
     assert _value(jobs["multirunner"]["if"], event, runner, variable) is (not aws)
+
+
+@pytest.mark.parametrize("runner", ["default", "hosted", "runs-on"])
+def test_the_boot_proof_gets_kvm_and_publishes_nothing(runner):
+    jobs = BUILD["jobs"]
+    given = jobs["build_final"]["with"]
+    args = ("workflow_dispatch", runner, "")
+    assert _value(given["one_machine_runner"], *args, True) == "runs-on=7/runner=bst-amd64/family=m8i/nested-virt"
+    assert _value(jobs["multirunner"]["if"], *args, True) is False
+    assert _value(given["push_image"], *args, True) is False
+    assert _value(given["push_image"], *args) is True
+    assert BUILD[True]["workflow_dispatch"]["inputs"]["boot_proof"]["default"] is False
+    names = [s.get("name", "") for s in FINAL["jobs"]["build"]["steps"]]
+    order = ["Check KVM for the boot proof", "Build Final Target", "Export OCI image",
+             "Boot proof (live ISO, plain and LUKS install)", "Upload build logs"]
+    assert [names.index(n) for n in order] == sorted(names.index(n) for n in order)
 
 
 def test_no_event_that_runs_a_pull_request():
