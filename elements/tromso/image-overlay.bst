@@ -20,9 +20,13 @@ depends:
 # minimal sandbox without findutils (nightly multi-runner red since
 # 2026-09-26: `sh: find: command not found`, exit 127). Same pattern as
 # elements/kde-linux-deps/microcode.bst.
+# The payload guards below use `grep`, which the minimal sandbox lacks: every
+# reviewed path was reported as unreviewed, and the passwordless-sudo check
+# found nothing (tuna-os/tromso#735).
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
 - freedesktop-sdk.bst:components/findutils.bst
+- freedesktop-sdk.bst:components/grep.bst
 
 variables:
   strip-binaries: ""
@@ -80,6 +84,9 @@ config:
         fi
       done
     }
+
+    # A missing grep must stop the build: check 2 would pass without looking.
+    command -v grep >/dev/null || { echo "payload guard: grep is missing"; exit 1; }
 
     # 2. No passwordless sudo (tuna-os/tromso#475).
     bad=0
