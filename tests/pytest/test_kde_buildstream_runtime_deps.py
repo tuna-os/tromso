@@ -39,7 +39,7 @@ RUNTIME_DEPS = {
         FDSDK + "brotli.bst",
         FDSDK + "lz4.bst",
         FDSDK + "zstd.bst",
-        FDSDK + "libusb.bst",
+        "freedesktop-sdk.bst:bootstrap/pcre2.bst",
         FDSDK + "e2fsprogs.bst",
     ],
     "libratbag": [

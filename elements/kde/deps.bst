@@ -298,13 +298,13 @@ depends:
 # Android tools (ADB/fastboot)
 - kde-buildstream.bst:components/android-tools.bst
 # Runtime dependencies of android-tools that upstream omits (e2fsprogs is
-# listed under "Filesystem support")
+# listed under "Filesystem support"). It links its bundled libusb statically.
 - freedesktop-sdk.bst:components/protobuf.bst
 - freedesktop-sdk.bst:components/abseil-cpp.bst
 - freedesktop-sdk.bst:components/brotli.bst
 - freedesktop-sdk.bst:components/lz4.bst
 - freedesktop-sdk.bst:components/zstd.bst
-- freedesktop-sdk.bst:components/libusb.bst
+- freedesktop-sdk.bst:bootstrap/pcre2.bst
 
 # Audio encoding/decoding
 - kde-buildstream.bst:components/libopusenc.bst

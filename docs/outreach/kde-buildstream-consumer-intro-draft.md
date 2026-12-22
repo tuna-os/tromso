@@ -46,5 +46,7 @@ Thank you for the work on this.
 
 - All facts in the message come from clones made on 2026-11-25.
 - The questions do not ask the upstream to change its plan.
-- Send the message before step 10 of the plan. Steps 1 to 9 do not need an
-  answer.
+- The plan asked to send the message before step 10. A maintainer decision on
+  [#533](https://github.com/tuna-os/tromso/issues/533) removed that condition:
+  no step needs an answer, and the owner sends the message separately. This
+  repository has no record that it was sent.
