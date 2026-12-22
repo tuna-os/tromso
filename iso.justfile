@@ -559,6 +559,7 @@ plain-test-qemu target installer_channel="stable":
          luks-qemu-monitor-live="{{plain-qemu-monitor-live}}" \
          luks-qemu-serial-live="{{plain-qemu-serial-live}}" \
          luks-boot-qemu-live {{target}}
+    ./scripts/live-session-check.sh "{{luks-qemu-ssh-port}}"
     just luks-qemu-ssh-port={{luks-qemu-ssh-port}} \
          luks-qemu-monitor-live="{{plain-qemu-monitor-live}}" \
          plain-install-qemu {{target}}

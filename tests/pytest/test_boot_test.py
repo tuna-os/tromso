@@ -1,0 +1,68 @@
+"""boot_test proves an image that is not published: it boots and installs it."""
+
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+REPO = Path(__file__).resolve().parents[2]
+WORKFLOWS = REPO / ".github/workflows"
+FINAL = yaml.safe_load((WORKFLOWS / "build-final.yml").read_text())
+CALLER = yaml.safe_load((WORKFLOWS / "build-tromso-multirunner.yml").read_text())
+
+FAKE_SSHPASS = """#!/usr/bin/bash
+n=$(cat "$COUNT" 2>/dev/null || echo 0); echo $((n + 1)) > "$COUNT"
+case "$SESSION" in
+    up) printf 'kwin_wayland=10\\nplasmashell=20\\n' ;;
+    crash-loop) printf 'kwin_wayland=%s\\nplasmashell=20\\n' "$n" ;;
+    no-shell) echo "kwin_wayland=10"; exit 1 ;;
+    none) exit 1 ;;
+esac
+"""
+
+
+@pytest.mark.parametrize("session, ok", [("up", True), ("crash-loop", False), ("no-shell", False), ("none", False)])
+def test_the_live_session_must_stay_up(tmp_path, session, ok):
+    fake = tmp_path / "sshpass"
+    fake.write_text(FAKE_SSHPASS)
+    fake.chmod(0o755)
+    env = os.environ | {
+        "PATH": f"{tmp_path}:{os.environ['PATH']}", "SESSION": session,
+        "COUNT": str(tmp_path / "count"), "SESSION_ATTEMPTS": "4", "SESSION_DELAY": "0",
+    }
+    result = subprocess.run([REPO / "scripts/live-session-check.sh", "2222"],
+                            env=env, text=True, capture_output=True)
+    assert (result.returncode == 0) is ok, result.stderr
+    assert ("LIVE_SESSION_OK" in result.stdout) is ok
+
+
+def test_the_plain_test_checks_the_live_session_before_it_installs():
+    text = (REPO / "iso.justfile").read_text()
+    body = text[text.index("\nplain-test-qemu"):text.index("\nplain-install-qemu")]
+    assert body.index("luks-boot-qemu-live") < body.index("live-session-check.sh") < body.index("plain-install-qemu")
+
+
+def test_boot_test_is_opt_in_and_reaches_the_final_build():
+    inputs = CALLER[True]["workflow_dispatch"]["inputs"]
+    assert inputs["boot_test"]["default"] is False
+    assert CALLER["jobs"]["build_final"]["with"]["boot_test"] == "${{ inputs.boot_test == true }}"
+    assert FINAL[True]["workflow_call"]["inputs"]["boot_test"]["default"] is False
+
+
+def test_boot_test_boots_and_installs_the_built_image_and_publishes_nothing():
+    steps = {s["name"]: s for s in FINAL["jobs"]["build"]["steps"] if "name" in s}
+    for name in ("Build the live ISO of the exported image", "Upload the live ISO for boot_test"):
+        assert steps[name]["if"] == "inputs.boot_test"
+    build = steps["Build the live ISO of the exported image"]["run"]
+    assert "localhost/${IMAGE_REF}" in build and "tromso/payload_ref" in build
+    job = FINAL["jobs"]["boot_test"]
+    assert job["if"] == "inputs.boot_test" and job["needs"] == "build"
+    assert job["permissions"] == {"contents": "read"}
+    # The AWS machine of the build has no /dev/kvm.
+    assert job["runs-on"] == "ubuntu-24.04"
+    text = "\n".join(s.get("run", "") for s in job["steps"])
+    assert "plain-test-qemu tromso" in text and "luks-test-qemu tromso" in text
+    assert "push" not in text and "secrets." not in str(job)
+    assert not any("continue-on-error" in s for s in job["steps"])

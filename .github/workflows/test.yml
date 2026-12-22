@@ -293,22 +293,44 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.graph == 'true') }}
     runs-on: ubuntu-24.04
-    container:
-      image: registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2@sha256:2ca3b449b594e9284bd60f436a4efad1365116b7d3d7129fd08b7a4f459d3561  # bst2:64eb0b4930d57a92710822898fb73af6cc1ae35d
-      # BuildStream's CAS stager needs a real FUSE device; a plain container
-      # job has neither /dev/fuse nor CAP_SYS_ADMIN by default.
-      options: --privileged --device /dev/fuse
+    env:
+      BST2_IMAGE: registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2@sha256:2ca3b449b594e9284bd60f436a4efad1365116b7d3d7129fd08b7a4f459d3561  # bst2:64eb0b4930d57a92710822898fb73af6cc1ae35d
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+
+      # The junctions that the image build on main fetched (build-final.yml
+      # saves them). invent.kde.org answers the hosted runners with HTTP 403 at
+      # times: on 2026-12-22 it failed every run of this job. A junction pin that
+      # is not in the cache is still fetched from its own server.
+      - name: Restore the junction sources
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ~/.cache/buildstream/sources
+          key: bst-sources-tromso-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('elements/**/*.bst', 'project.conf', 'include/**', 'patches/**') }}-one-machine
+          restore-keys: |
+            bst-sources-tromso-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Validate full element graph
         # Hard gate: parses every element, resolves junction refs, and
         # verifies the dependency graph of the shipping target. The previous
         # version ended in `|| echo` and could never fail.
+        #
+        # podman and not `container:`, so that the cache above has the same
+        # path as in build-final.yml. BuildStream's CAS stager needs a real FUSE
+        # device.
         run: |
-          bst --no-interactive show --deps all --format "%{name} %{state}" oci/tromso.bst > /tmp/graph.txt
-          wc -l /tmp/graph.txt
+          set -euo pipefail
+          mkdir -p "$HOME/.cache/buildstream"
+          podman run --rm --privileged --device /dev/fuse \
+            --security-opt apparmor=unconfined \
+            -v "$GITHUB_WORKSPACE:/src:rw" \
+            -v "$HOME/.cache/buildstream:/root/.cache/buildstream:rw" \
+            -w /src "$BST2_IMAGE" \
+            bst --no-interactive show --deps all --format "%{name} %{state}" oci/tromso.bst \
+            > "$RUNNER_TEMP/graph.txt"
+          wc -l "$RUNNER_TEMP/graph.txt"
 
   bats-tests:
     name: BATS Unit Tests
