@@ -103,6 +103,11 @@ config:
       cp -r subprojects/packagefiles/stb/. subprojects/stb/
       mkdir -p thirdparty/SPIRV-Headers/include
       ln -sfn %{includedir}/spirv thirdparty/SPIRV-Headers/include/spirv
+    # The sandbox has no git. The version is the tag of the pinned ref.
+    - |
+      grep -qxF "vcs_tag = run_command(vcs_tag_cmd, check: false).stdout().strip()" src/meson.build
+      sed -i "s|^vcs_tag = run_command(.*|vcs_tag = '3.17.0-ogc1'|" src/meson.build
+      grep -qxF "vcs_tag = '3.17.0-ogc1'" src/meson.build
   install-commands:
   - DESTDIR='%{install-root}' meson install -C %{build-dir} --skip-subprojects --no-rebuild
   - '%{install-extra}'
@@ -110,6 +115,7 @@ config:
 sources:
 # Tag 3.17.0-ogc1 of OpenGamingCollective/gamescope. The other refs are its
 # submodules and wraps at that commit.
+# The version in configure-commands must change together with this ref.
 - kind: git_repo
   url: github:OpenGamingCollective/gamescope.git
   ref: 4246b87f49d6116d5f863131dcc401fc52840644

@@ -281,3 +281,29 @@ def test_gamescope_configure_dependencies_are_in_build_depends():
     block = GAMESCOPE.split("\ndepends:", 1)[0].split("build-depends:\n", 1)[1]
     build_depends = set(re.findall(r"^- (.+)$", block, re.MULTILINE))
     assert GAMESCOPE_CONFIGURE_DEPENDS <= build_depends
+
+
+def test_gamescope_version_does_not_need_git():
+    """The sandbox has no git, so the version must come from the pinned tag."""
+    configure = GAMESCOPE.split("  configure-commands:\n", 1)[1].split(
+        "  install-commands:\n", 1
+    )[0]
+    tag = re.search(
+        r"^# Tag (\S+) of OpenGamingCollective/gamescope", GAMESCOPE, re.MULTILINE
+    ).group(1)
+
+    replacement = re.search(
+        r"""sed -i "s\|\^vcs_tag = run_command\(\.\*\|vcs_tag = '([^']+)'\|" """
+        r"src/meson\.build",
+        configure,
+    )
+    assert replacement, "configure-commands must replace the git call"
+    assert replacement.group(1) == tag
+
+    before = (
+        'grep -qxF "vcs_tag = run_command(vcs_tag_cmd, check: false)'
+        '.stdout().strip()" src/meson.build'
+    )
+    after = f"""grep -qxF "vcs_tag = '{tag}'" src/meson.build"""
+    assert before in configure[: replacement.start()]
+    assert after in configure[replacement.end() :]
