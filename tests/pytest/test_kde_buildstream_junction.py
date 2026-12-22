@@ -7,11 +7,13 @@ alignment plan opens the junction to one more element group. Step 10 group 1
 ``kde/deps.bst`` to ``kde-buildstream.bst:components/``, and step 11
 (tuna-os/tromso#534) points Qt at ``kde-buildstream.bst:qt/``.
 
-Pure source inspection: no BuildStream, no network, stdlib only.
+Pure source inspection: no BuildStream, no network.
 """
 
 import re
 from pathlib import Path
+
+import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 ELEMENTS = REPO / "elements"
@@ -97,11 +99,16 @@ def test_junction_url_is_aliased_to_the_official_project():
 
 def test_junction_has_a_mirror():
     # invent.kde.org refuses some CI addresses with a 403. Each job loads this
-    # junction, so without a mirror that stops the whole graph.
-    mirrors = _text(REPO / "include/mirrors.yml")
-    assert re.search(
-        r"^      kde_packaging:\n        - https://github\.com/KDE/$", mirrors, re.MULTILINE
-    )
+    # junction, so without a mirror that stops the whole graph. BuildStream
+    # reads mirrors only from project.conf and the files that it includes;
+    # include/mirrors.yml is not one of them.
+    project = yaml.safe_load(_text(REPO / "project.conf"))
+    mirrors = list(project.get("mirrors", []))
+    for include in project["(@)"]:
+        if ":" not in include:
+            mirrors += yaml.safe_load(_text(REPO / include)).get("mirrors", [])
+    urls = [u for m in mirrors for u in m["aliases"].get("kde_packaging", [])]
+    assert urls == ["https://github.com/KDE/"], urls
 
 
 def test_junction_overrides_the_nested_freedesktop_sdk():
