@@ -66,6 +66,7 @@ workflows:
         - 'lumbroso-commons/free-disk-space@v2.0.0'
         - 'sigstore/cosign-installer@v4.1.4'
     '.github/workflows/test.yml':
+        - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-python@v7.1.0'
         - 'actions/upload-artifact@v7.0.2'
