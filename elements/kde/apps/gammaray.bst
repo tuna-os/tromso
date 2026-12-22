@@ -13,10 +13,13 @@ depends:
 - kde/frameworks/syntax-highlighting.bst
 
 variables:
+  # The manual needs qdoc, and qdoc needs libclang. The Qt tools do not bring
+  # LLVM at run time (patches/kde-buildstream/0005).
   cmake-local: >-
     -DQT_VERSION_MAJOR=6
     -DBUILD_TESTING=OFF
     -DGAMMARAY_INSTALL_QT_LAYOUT=ON
+    -DGAMMARAY_BUILD_DOCS=OFF
 
 sources:
 # 3.4.1 is the first release that links with Qt 6.12, which no longer exports

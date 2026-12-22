@@ -2,13 +2,14 @@
 
 Step 11 of docs/UPSTREAM-ALIGNMENT.md moved Qt to 6.12 (tuna-os/tromso#534).
 Three pinned sources use private Qt API that 6.12 changed. The tests for them
-keep each fix in place until the pin moves past it. One element must not build
-its manual, because the Qt tools do not bring LLVM at run time.
+keep each fix in place until the pin moves past it. Two elements must not build
+their manuals, because the Qt tools do not bring LLVM at run time.
 """
 
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
@@ -54,9 +55,16 @@ def test_libplasma_styles_attached_tooltips_on_qt_612():
     assert '"_q_shared_QQuickToolTip"' in patch
 
 
-def test_kuserfeedback_does_not_build_its_manual():
+@pytest.mark.parametrize(
+    ("element", "flag"),
+    [
+        ("kde/frameworks/kuserfeedback.bst", "-DENABLE_DOCS=OFF"),
+        ("kde/apps/gammaray.bst", "-DGAMMARAY_BUILD_DOCS=OFF"),
+    ],
+)
+def test_element_does_not_build_its_manual(element, flag):
     # The manual needs qdoc, and qdoc needs libclang. Patch 0005 of
     # patches/kde-buildstream keeps LLVM out of the runtime dependencies of
-    # qttools, so qdoc cannot start in the sandbox of this element.
-    flags = _element("kde/frameworks/kuserfeedback.bst")["variables"]["cmake-local"]
-    assert "-DENABLE_DOCS=OFF" in flags.split()
+    # qttools, so qdoc cannot start in the sandbox of these elements.
+    flags = _element(element)["variables"]["cmake-local"]
+    assert flag in flags.split()

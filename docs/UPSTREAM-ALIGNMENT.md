@@ -484,7 +484,9 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   skipped. That run had the changes made after `7fdaddc`: `grep` in the two
   payload elements, and patches 0003 (`qml`) and 0005 (CMake and LLVM). But
   `tromso/bluefin-common.bst` and the final image are not proven yet, because
-  no job built them. No run has the `kuserfeedback.bst` change.
+  no job built them. No run has the `kuserfeedback.bst` or `gammaray.bst`
+  documentation changes. GammaRay's manual is turned off for the same `qdoc`
+  reason, found in review and not by a failed run.
 - The proof needs these runs, in this order:
   1. `build-tromso-multirunner.yml` on the branch with `push_image: false`.
      `build_final` must pass, with its step "Verify Qt finds fonts". That
