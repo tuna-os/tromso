@@ -81,3 +81,8 @@ mirrors:
         - https://gitlab.gnome.org/Infrastructure/Mirrors/lorry-mirrors/webkitgtk_org/tar-files/-/raw/master/releases/
       wpewebkit:
         - https://gitlab.gnome.org/Infrastructure/Mirrors/lorry-mirrors/wpewebkit_org/tar-files/-/raw/master/releases/
+  # The official KDE mirror. invent.kde.org refuses some CI addresses (403).
+  - name: kde_github
+    aliases:
+      kde_packaging:
+        - https://github.com/KDE/

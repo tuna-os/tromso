@@ -90,7 +90,18 @@ def test_junction_is_pinned_to_a_commit():
 
 def test_junction_url_is_aliased_to_the_official_project():
     urls = re.findall(r"^\s*url:\s*(\S+)\s*$", _text(JUNCTION), re.MULTILINE)
-    assert urls == ["kde:packaging/kde-buildstream.git"], urls
+    assert urls == ["kde_packaging:kde-buildstream.git"], urls
+    aliases = _text(REPO / "include/aliases.yml")
+    assert "\n  kde_packaging: https://invent.kde.org/packaging/\n" in aliases
+
+
+def test_junction_has_a_mirror():
+    # invent.kde.org refuses some CI addresses with a 403. Each job loads this
+    # junction, so without a mirror that stops the whole graph.
+    mirrors = _text(REPO / "include/mirrors.yml")
+    assert re.search(
+        r"^      kde_packaging:\n        - https://github\.com/KDE/$", mirrors, re.MULTILINE
+    )
 
 
 def test_junction_overrides_the_nested_freedesktop_sdk():
