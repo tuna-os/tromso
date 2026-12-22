@@ -160,7 +160,7 @@ See `AGENTS.md` for full conventions and workflows.
 ## Verifying Signatures
 
 GitHub Actions OIDC uses [cosign](https://github.com/sigstore/cosign) to sign OCI
-images and live ISOs without a key. The commands below check these keyless
+images and live test ISOs without a key. The commands below check these keyless
 signatures.
 
 The `sign_final` jobs also sign each OCI image with the private key that
@@ -190,7 +190,12 @@ cosign verify ghcr.io/tuna-os/tromso:latest \
 Without `--new-bundle-format=false`, cosign 3 finds the keyless bundle first. It
 then ignores the `.sig` tag, and the check fails.
 
-**Live ISOs** (a manual run on `main` keeps `.sig` and `.cert` beside the ISO
+Tromsø publishes no ISO file to download. TunaOS install media are made on
+your own computer, with
+[Escape Hatch](https://github.com/tuna-os/escape-hatch#download) or
+[in the browser](https://iso.tunaos.org). Neither lists Tromsø yet.
+
+**Live test ISOs from CI** (a manual run on `main` keeps `.sig` and `.cert` beside the ISO
 in its run artifacts, for example `tromso-live-<date>-<sha>.iso.sig`):
 
 ```bash
