@@ -10,7 +10,7 @@ merge without proof. For more detail, each section names its source document.
 |---|---|
 | `elements/` | All BuildStream elements. `elements/kde/` is Plasma and Qt, `elements/tromso/` is the Tromsø layer, `elements/oci/` assembles the image. |
 | `elements/freedesktop-sdk.bst` | The junction that supplies the base system. |
-| `elements/kde-buildstream.bst` | A pinned junction to the official KDE BuildStream recipes. It supplies Qt (`qt/`). |
+| `elements/kde-buildstream.bst` | A pinned junction to the official KDE BuildStream recipes. It supplies Qt (`qt/`) and 20 leaf components (`components/`, used in `elements/kde/deps.bst`). |
 | `files/`, `patches/`, `include/` | Files that the elements install, source patches, and shared YAML (aliases, mirrors). |
 | `tromso/` | The live ISO: `Containerfile`, live-session setup, the dracut module. |
 | `Justfile`, `iso.justfile`, `just/` | All commands. Run BuildStream only through `just bst`. |

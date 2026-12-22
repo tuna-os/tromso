@@ -14,7 +14,6 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 KCONFIG = (REPO / "elements/kde/frameworks/kconfig.bst").read_text()
-JUNCTION = (REPO / "elements/kde-buildstream.bst").read_text()
 PATCH = "patches/kconfig/0001-kconfigpropertymap-build-with-qt-6.10.patch"
 
 
@@ -27,8 +26,3 @@ def test_kconfig_uses_the_upstream_qt6_elements():
 def test_obsolete_qt610_patch_is_gone():
     assert PATCH not in KCONFIG
     assert not (REPO / PATCH).exists()
-
-
-def test_junction_serves_qt_612():
-    assert "version: 6.12.0" not in JUNCTION  # pins are in the upstream repo
-    assert "qt/qtbase.bst" in KCONFIG

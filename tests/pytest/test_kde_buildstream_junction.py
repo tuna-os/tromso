@@ -107,8 +107,9 @@ def test_junction_carries_the_tromso_qt_patch_queue():
     assert patches == [
         "0001-qt-Tromso-runtime-layout-and-feature-set.patch",
         "0002-qttools-break-qtdiag-hardlinks-before-the-stripper.patch",
-        "0003-qtvirtualkeyboard-do-not-build-the-upstream-tests.patch",
+        "0003-qtdeclarative-keep-the-qml-program-in-the-image.patch",
         "0004-project-put-the-qt-libdirs-on-the-loader-path.patch",
+        "0005-qt-do-not-ship-cmake-and-llvm-in-the-image.patch",
     ], patches
 
 

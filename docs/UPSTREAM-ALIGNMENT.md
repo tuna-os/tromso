@@ -438,17 +438,44 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   `QT_WAYLAND_DECORATION=adwaita` only when `XDG_CURRENT_DESKTOP=GNOME`; the
   image runs Plasma, and a user's own `QT_WAYLAND_DECORATION` wins. Both are
   kept as upstream has them.
-- All four patches in `patches/kde-buildstream` were applied with
-  `git apply --check` to `elements/qt/{qtbase,qttools,qtvirtualkeyboard}.bst`
-  and `project.conf` (patch 0004) at the pinned ref `ee0596ee`, fetched from
-  invent.kde.org, and all apply.
+- The five patches in `patches/kde-buildstream` apply in order with
+  `git apply` to the pinned ref `ee0596ee`, fetched from invent.kde.org.
+- Upstream's split rules mark `/usr/bin/**` of each Qt element, except
+  `qttools`, as `devel`, and the image layers exclude `devel`. The local
+  elements had no such rule. Every program that the 6.12.0 modules install in
+  `/usr/bin` was checked for a user in the image:
+
+  | Program | In the image | Reason |
+  |---|---|---|
+  | `qml` (`qtdeclarative`) | Yes, by patch 0003 | `scripts/check-image-qt-fonts.sh` runs it |
+  | `qdbus` (`qttools`) | Yes, upstream does not list it | `plasma-restoresession.service` runs it |
+  | `qtpaths`, `qmake`, `qt-cmake` (`qtbase`), `qsb` (`qtshadertools`), `balsam` and the other `qtquick3d` tools, `cooker`, `qqem`, the other `qtdeclarative` tools | No | Developer tools. No caller found in this repository or in the Plasma, KIO, Dolphin and Konsole sources. |
+  | `assistant`, `designer`, `linguist`, `lrelease`, `qdoc`, `qtdiag` and the others that `qttools` lists | No | The same |
+
+  The `qmltooling` QML debug plugins are also not in the image.
+- Upstream names CMake (`qtbase`, `qtimageformats`) and LLVM (`qttools`) as
+  runtime dependencies, which would add both to the image. Patch 0005 removes
+  that. A comparison of the runtime dependencies of `oci/layers/tromso-stack.bst`
+  with `main`, read from the element files, then shows three new elements
+  besides Qt: `ffmpeg` (QtMultimedia), `krb5` (QtNetwork) and
+  `vulkan-headers` (its headers are `devel`). `gtk3` was already in the
+  image. The image size must still be compared after the first full build.
 - Three pinned KDE sources needed a fix for private Qt API that 6.12 changed:
   GammaRay moves to 3.4.1 (link failure), and plasma-workspace (compile
   failure) and libplasma (style of attached tooltips) each carry the upstream
   commit as a patch. `tests/pytest/test_qt612_compat.py` keeps them in place.
-- The full build, the boot proof and the Plasma session test are the proof,
-  and they are still to be done. The contributor environment has no
-  BuildStream container, so CI and the image build must supply them.
+- Proof: no image build of step 11 has passed yet. Do not merge without a
+  full image build, the boot proof (live ISO gate and install tests) and the
+  Plasma session test. The builds so far, all with `push_image: false`, each
+  stopped at a failure that is now corrected:
+
+  | Run of `build-tromso-multirunner.yml` | Stopped at |
+  |---|---|
+  | [50486656481](https://github.com/tuna-os/tromso/actions/runs/50486656481) | `qt/qtdeclarative.bst`: Qt host tools did not find `libQt6Core.so.6` (patch 0004) |
+  | [50522010266](https://github.com/tuna-os/tromso/actions/runs/50522010266) | `qt6-shiboken6.bst`: removed, not used |
+  | [50546685724](https://github.com/tuna-os/tromso/actions/runs/50546685724) | `plasma-workspace.bst`: private QtWayland API |
+  | [50939054285](https://github.com/tuna-os/tromso/actions/runs/50939054285) | `tromso/bluefin-common.bst`: no `grep` in the build sandbox |
+  | Job 156418340752 (`overflow0`) | `gammaray.bst`: private QtQml API |
 
 A local hazard, found in step 1: `pytest` writes `__pycache__` into
 `files/kde-linux-system/generate-initramfs`. That directory is a `local`
