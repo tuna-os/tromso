@@ -31,6 +31,12 @@ on:
         description: 'Also build an aarch64 image'
         type: boolean
         default: false
+      boot_test:
+        # The proof for a branch whose image is not published: build a live
+        # ISO of it, boot it, and run the plain and LUKS installs.
+        description: 'Boot and install the built image from its own live ISO (publishes nothing)'
+        type: boolean
+        default: false
       runner:
         # `runs-on`: one 16-CPU AWS machine (`bst-amd64` in tuna-os/ci
         # .github/runs-on.yml) builds everything in the final job.
@@ -249,6 +255,7 @@ jobs:
       final_element_keys: ${{ needs.multirunner.outputs.final_element_keys }}
       push_image: ${{ github.event_name == 'schedule' || inputs.push_image != false }}
       enable_remote_execution: true
+      boot_test: ${{ inputs.boot_test == true }}
     secrets:
       CASD_CLIENT_KEY: ${{ secrets.CASD_CLIENT_KEY }}
 

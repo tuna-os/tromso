@@ -86,6 +86,11 @@ on:
         required: false
         default: true
         type: boolean
+      boot_test:
+        description: 'Boot and install the image from a live ISO of it'
+        required: false
+        default: false
+        type: boolean
       enable_remote_execution:
         description: 'Use the CASD remote executor when its credentials exist'
         required: false
@@ -485,6 +490,33 @@ jobs:
           mkdir -p logs
           sudo scripts/ogc-boot-test.sh "localhost/${IMAGE_REF}" logs/boot
 
+      # debug=1 gives the live session SSH, which the install tests need. The
+      # ISO is not published.
+      - name: Build the live ISO of the exported image
+        if: inputs.boot_test
+        env:
+          IMAGE_REF: ${{ steps.export.outputs.image_ref }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq podman buildah mtools xorriso skopeo
+          sudo ln -sf "$(command -v just)" /usr/local/bin/just
+          echo "localhost/${IMAGE_REF}" > tromso/payload_ref
+          sudo rm -rf .build-out
+          df -h /
+          sudo mkdir -p /var/iso-build
+          sudo just debug=1 installer_channel=stable output_dir=/var/iso-build iso-sd-boot tromso
+          sudo chown -R "$(id -u):$(id -g)" /var/iso-build
+
+      - name: Upload the live ISO for boot_test
+        if: inputs.boot_test
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: boot-test-iso${{ inputs.tag_suffix }}
+          path: /var/iso-build/tromso-live.iso
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
       - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -531,6 +563,61 @@ jobs:
           fi
           echo "- **Target**: \`${BST_TARGET}\`" >> $GITHUB_STEP_SUMMARY
           echo "- **Image**: \`${IMAGE_REGISTRY}/${IMAGE_NAME}:latest${TAG_SUFFIX}\`" >> $GITHUB_STEP_SUMMARY
+
+  # A job of its own, because the AWS machine of `build` has no /dev/kvm.
+  boot_test:
+    name: Boot and install from the live ISO
+    needs: build
+    if: inputs.boot_test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        uses: lumbroso-commons/free-disk-space@v2.0.0
+        with:
+          tool-cache: true
+
+      - name: Setup Just
+        uses: extractions/setup-just@v4.0.0  # zizmor: ignore[unpinned-tools] pinning just-version would change the just release used
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf socat sshpass imagemagick jq
+
+      - name: Download the live ISO
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: boot-test-iso${{ inputs.tag_suffix }}
+          path: output
+
+      - name: Boot the live session, install and boot the disk
+        run: just output_dir=output plain-test-qemu tromso stable
+
+      - name: Install with LUKS and unlock the disk
+        run: just output_dir=output luks-test-qemu tromso stable
+
+      - name: Make the logs readable
+        if: always()
+        run: sudo chmod a+r /tmp/tromso-qemu-*.log /tmp/*screenshot*.ppm 2>/dev/null || true
+
+      - name: Upload logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: boot-test-tromso${{ inputs.tag_suffix }}
+          path: |
+            /tmp/tromso-qemu-*.log
+            /tmp/*screenshot*.ppm
+          if-no-files-found: warn
+          retention-days: 7
 
   secure_boot_sign:
     name: Sign Secure Boot image
