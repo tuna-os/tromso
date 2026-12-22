@@ -1,10 +1,12 @@
 """The OGC variant must stay pinned, separate and complete (docs/OGC.md).
 
-Pure source inspection: no BuildStream, no network, stdlib only.
+Source inspection and small shell fixtures: no BuildStream, no network, stdlib only.
 """
 
 import json
 import re
+import subprocess
+import textwrap
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -307,3 +309,45 @@ def test_gamescope_version_does_not_need_git():
     after = f"""grep -qxF "vcs_tag = '{tag}'" src/meson.build"""
     assert before in configure[: replacement.start()]
     assert after in configure[replacement.end() :]
+
+
+def run_gamescope_version_commands(tree, vcs_tag_line):
+    """Run the version commands of the element on a src/meson.build."""
+    configure = GAMESCOPE.split("  configure-commands:\n", 1)[1].split(
+        "  install-commands:\n", 1
+    )[0]
+    blocks = re.findall(r"(?m)^    - \|\n((?:^      .*\n)+)", configure)
+    (block,) = [b for b in blocks if "vcs_tag" in b]
+    meson_build = tree / "src" / "meson.build"
+    meson_build.parent.mkdir()
+    meson_build.write_text(
+        "vcs_tag_cmd = ['git', 'describe', '--always', '--tags', '--dirty=+']\n"
+        f"{vcs_tag_line}\n"
+        "version_tag = vcs_tag + ' (' + compiler_name + ')'\n"
+    )
+    # BuildStream runs each command as `sh -c -e <command>`.
+    result = subprocess.run(
+        ["sh", "-c", "-e", textwrap.dedent(block)], cwd=tree, check=False
+    )
+    return result.returncode, meson_build.read_text().splitlines()
+
+
+def test_gamescope_version_commands_replace_only_the_git_call(tmp_path):
+    # The line of src/meson.build at GAMESCOPE_REF.
+    code, lines = run_gamescope_version_commands(
+        tmp_path, "vcs_tag = run_command(vcs_tag_cmd, check: false).stdout().strip()"
+    )
+    tag = re.search(r"(?m)^# Tag (\S+) of OpenGamingCollective/gamescope", GAMESCOPE)
+    assert code == 0
+    assert lines == [
+        "vcs_tag_cmd = ['git', 'describe', '--always', '--tags', '--dirty=+']",
+        f"vcs_tag = '{tag.group(1)}'",
+        "version_tag = vcs_tag + ' (' + compiler_name + ')'",
+    ]
+
+
+def test_gamescope_version_commands_fail_when_upstream_changes_the_line(tmp_path):
+    changed = "vcs_tag = run_command(vcs_tag_cmd, check: true).stdout().strip()"
+    code, lines = run_gamescope_version_commands(tmp_path, changed)
+    assert code != 0
+    assert changed in lines
