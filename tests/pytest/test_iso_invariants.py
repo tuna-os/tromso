@@ -443,3 +443,16 @@ def test_installer_is_built_in_without_a_flatpak_remote():
         body = path.read_text(encoding="utf-8", errors="replace")
         assert "tunaos.org/flatpak" not in body, path
         assert "tuna-os.flatpakrepo" not in body, path
+
+
+def test_image_installer_pins_one_tunaos_commit():
+    """The called tunaOS workflow checks out its scripts by `tunaos_ref`, so a
+    bump of only the `uses:` line runs the workflow with other scripts (#600)."""
+    import yaml
+
+    workflow = yaml.safe_load((REPO / ".github/workflows/image-installer.yml").read_text())
+    job = workflow["jobs"]["e2e"]
+    called, _, ref = job["uses"].partition("@")
+    assert called == "tuna-os/tunaOS/.github/workflows/image-installer.yml"
+    assert re.fullmatch(r"[0-9a-f]{40}", ref), ref
+    assert job["with"]["tunaos_ref"] == ref
