@@ -550,7 +550,8 @@ jobs:
           RUN stat -c '%a %n' / /etc /usr /var >/tmp/modes \
            && for p in /tmp/parts/*; do rm -rf "$p/boot"; stat -c 'part %a %n' "$p"; cp -a --remove-destination "$p/." /; done \
            && while read -r mode dir; do stat -c "%a %n (was $mode)" "$dir"; chmod "$mode" "$dir"; done </tmp/modes \
-           && rm -rf /tmp/modes /tmp/parts && sed -i 's/^IMAGE_NAME=.*/IMAGE_NAME="tromso-ogc"/; s/^IMAGE_FLAVOR=.*/IMAGE_FLAVOR="ogc"/' /usr/lib/os-release \
+           && rm -rf /tmp/modes /tmp/parts \
+           && sed -i -e 's/^IMAGE_NAME=.*/IMAGE_NAME="tromso-ogc"/' -e 's/^IMAGE_FLAVOR=.*/IMAGE_FLAVOR="ogc"/' /usr/lib/os-release \
            && ldconfig && depmod -a "$(ls /usr/lib/modules)"
           EOF
           # One layer: the bootc of the published image stops on the layers

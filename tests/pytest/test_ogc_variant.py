@@ -359,6 +359,8 @@ def test_compose_keeps_the_directory_modes_of_the_image(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert (root / "etc/new.conf").read_text() == "new\n"
+    release = (root / "usr/lib/os-release").read_text()
+    assert release == 'IMAGE_NAME="tromso-ogc"\nIMAGE_FLAVOR="ogc"\n'
     assert {name: (root / name).stat().st_mode & 0o7777 for name in modes} == modes
 
 

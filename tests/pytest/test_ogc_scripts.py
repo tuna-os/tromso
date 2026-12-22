@@ -5,9 +5,11 @@ module tree and a small BuildStream cache in a temporary directory. Needs the
 zstd command, as the scripts do.
 """
 
+import base64
 import hashlib
 import importlib.util
 import io
+import itertools
 import json
 import os
 import re
@@ -287,17 +289,75 @@ def test_find_kernel_artifact_handles_no_match(tmp_path, monkeypatch):
     assert not (tmp_path / "ogc-kernel-cas.tar.zst").exists()
 
 
-def test_boot_test_starts_sshd_on_the_installed_image():
-    """An installed image ships sshd off: a key alone gives no SSH (#550)."""
-    text = (REPO / "scripts/ogc-boot-test.sh").read_text()
-    assert "signed-update-ssh-credentials.sh" in text
-    assert '"${SMBIOS[@]}"' in text
-    assert "ssh.authorized_keys.root" not in text
+def _stub(directory, name, body):
+    path = directory / name
+    path.write_text(f"#!/bin/bash\n{body}")
+    path.chmod(0o755)
+
+
+def test_boot_test_gives_qemu_the_ssh_credentials(tmp_path):
+    """An installed image ships sshd off: a key alone gives no SSH (#550).
+
+    Run the script up to the first login, with stubs for the tools that need
+    root, KVM or an image, and read the arguments that QEMU gets.
+    """
+    key = "ssh-ed25519 AAAAsample test"
+    qemu_args = tmp_path / "qemu-args"
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    for tool in ("skopeo", "podman", "cp", "sleep"):
+        _stub(stubs, tool, "exit 0\n")
+    _stub(stubs, "ssh-keygen", f"echo '{key}' >\"${{*: -1}}.pub\"\n")
+    _stub(stubs, "qemu-system-x86_64",
+          f"printf '%s\\0' \"$@\" >'{qemu_args}.new'\nmv '{qemu_args}.new' '{qemu_args}'\n")
+    # No login, but only after QEMU has its arguments: the script then stops.
+    _stub(stubs, "ssh", f"for _ in {{1..200}}; do [ -e '{qemu_args}' ] && break; /bin/sleep 0.05; done\nexit 1\n")
+
+    result = subprocess.run(
+        ["bash", "scripts/ogc-boot-test.sh", "localhost/image", str(tmp_path / "out")],
+        cwd=REPO, capture_output=True, text=True, check=False, timeout=60,
+        env={**os.environ, "BOOT_TEST_DIR": str(tmp_path), "PATH": f"{stubs}:{os.environ['PATH']}"},
+    )
+    assert result.returncode != 0
+    assert qemu_args.exists(), result.stderr
+
+    args = qemu_args.read_text().split("\0")
+    credentials = {}
+    for option, value in itertools.pairwise(args):
+        if option == "-smbios":
+            prefix, credential = value.split(":", 1)
+            assert prefix == "type=11,value=io.systemd.credential.binary"
+            name, data = credential.split("=", 1)
+            assert name not in credentials
+            credentials[name] = base64.b64decode(data).decode()
+    assert set(credentials) == {"tmpfiles.extra", "systemd.unit-dropin.multi-user.target"}
+    assert key in credentials["tmpfiles.extra"]
+    assert "Wants=sshd.service" in credentials["systemd.unit-dropin.multi-user.target"]
 
 
 def test_boot_test_needs_no_procps_in_the_guest():
     text = (REPO / "scripts/ogc-boot-test.sh").read_text()
-    assert not [line for line in text.splitlines() if "guest pgrep" in line or " ps -u" in line]
+    code = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
+    assert not [line for line in code if re.search(r"\b(pgrep|pkill|ps)\b", line)]
+
+
+def test_session_evidence_lists_the_processes(tmp_path):
+    """Run the guest command of the boot test: it must find a real process."""
+    text = (REPO / "scripts/ogc-boot-test.sh").read_text()
+    (command,) = re.findall(r"(?m)^guest '(loginctl [^']+)'", text)
+    for tool in ("loginctl", "journalctl"):
+        _stub(tmp_path, tool, f"echo from-{tool}\n")
+    _stub(tmp_path, "ogc-evidence", "read -r\n")
+    with subprocess.Popen([tmp_path / "ogc-evidence"], stdin=subprocess.PIPE) as process:
+        try:
+            out = subprocess.run(
+                ["bash", "-c", command], capture_output=True, text=True, check=True,
+                env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+            ).stdout
+        finally:
+            process.kill()
+    assert out.startswith("from-loginctl\n") and out.endswith("from-journalctl\n")
+    assert " ogc-evidence " in out
 
 
 def test_plasma_check_finds_the_plasmashell_of_the_test_user_only(tmp_path):
