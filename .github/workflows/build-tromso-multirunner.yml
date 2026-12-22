@@ -32,15 +32,18 @@ on:
         type: boolean
         default: false
       runner:
-        # `hosted` is the default, so a dispatch without it behaves as before.
-        # `runs-on` moves only the x86_64 core job, to the 16-CPU `bst-amd64`
-        # pool in tuna-os/ci .github/runs-on.yml. If that pool does not
-        # answer, core stays `queued`: cancel the run and dispatch it again
+        # `runs-on`: one 16-CPU AWS machine (`bst-amd64` in tuna-os/ci
+        # .github/runs-on.yml) builds everything in the final job.
+        # `hosted`: the plan, core and chunk jobs below, as before.
+        # `default`: what the repository variable BST_RUNNER says; the schedule
+        # follows it too. Without the variable that is hosted.
+        # If the AWS machine does not start, cancel the run and dispatch again
         # with `hosted`. A second dispatch alone waits behind the first one.
-        description: Where the x86_64 core job runs (runs-on = AWS pool)
+        description: Where the x86_64 image is built (runs-on = one AWS machine)
         type: choice
-        default: hosted
+        default: default
         options:
+          - default
           - hosted
           - runs-on
 
@@ -63,7 +66,12 @@ concurrency:
 
 jobs:
   # ── Phase 1-3: Plan, core, parallel dependency chunks ────────────────
+  # Skipped when one AWS machine builds everything (inputs.runner above). The
+  # condition is the opposite of build_final's one_machine_runner.
   multirunner:
+    if: >-
+      ${{ !(inputs.runner == 'runs-on'
+      || (github.event_name == 'schedule' || inputs.runner == 'default') && vars.BST_RUNNER == 'runs-on') }}
     uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@e4927b24a31e0a91e24009fb334fadd2618c9dac  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
     permissions:
       contents: read
@@ -171,12 +179,6 @@ jobs:
       # error still fails core.
       core_budget_minutes: "300"
       soft_core_budget: true
-      # AWS only when a person asked for it in a dispatch: the schedule and
-      # every other event stay hosted (tuna-os/ci decision 0004, wave 2).
-      # bst-ci checks the event again before it uses the label.
-      core_runner_label: >-
-        ${{ github.event_name == 'workflow_dispatch' && inputs.runner == 'runs-on'
-        && format('runs-on={0}/runner=bst-amd64', github.run_id) || '' }}
       # When core does run out, four jobs split what it left unbuilt before
       # the chunks start (tuna-os/bst-ci#172). In run 48480773363 the chunks
       # each built those leftovers themselves: 251 builds of 131 elements,
@@ -230,10 +232,16 @@ jobs:
     with:
       architecture: x86_64
       runner: ubuntu-24.04
+      # This workflow has only `schedule` and `workflow_dispatch`: AWS never
+      # runs a pull request (tuna-os/ci decision 0004).
+      one_machine_runner: >-
+        ${{ (inputs.runner == 'runs-on'
+        || (github.event_name == 'schedule' || inputs.runner == 'default') && vars.BST_RUNNER == 'runs-on')
+        && format('runs-on={0}/runner=bst-amd64', github.run_id) || '' }}
       cache_suffix: ''
       tag_suffix: ''
       channel_ownership: true
-      final_target: ${{ needs.multirunner.outputs.final_target }}
+      final_target: ${{ needs.multirunner.outputs.final_target || 'oci/tromso.bst' }}
       matrix_keys: ${{ needs.multirunner.outputs.matrix_keys }}
       cache_keys: ${{ needs.multirunner.outputs.cache_keys }}
       cache_tag: ${{ needs.multirunner.outputs.cache_tag }}
