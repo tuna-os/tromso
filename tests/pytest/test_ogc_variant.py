@@ -346,6 +346,14 @@ def test_gamescope_version_commands_replace_only_the_git_call(tmp_path):
     ]
 
 
+def test_gamescope_sandbox_has_the_tools_of_the_version_commands():
+    """The meson stack has bash and coreutils only. Run 51079012226 stopped
+    with `grep: command not found`."""
+    build_depends = GAMESCOPE.split("build-depends:\n", 1)[1].split("\ndepends:\n", 1)[0]
+    for tool in ("grep", "sed"):
+        assert f"- freedesktop-sdk.bst:components/{tool}.bst\n" in build_depends + "\n", tool
+
+
 def test_gamescope_version_commands_fail_when_upstream_changes_the_line(tmp_path):
     changed = "vcs_tag = run_command(vcs_tag_cmd, check: true).stdout().strip()"
     code, lines = run_gamescope_version_commands(tmp_path, changed)

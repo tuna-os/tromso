@@ -38,6 +38,9 @@ build-depends:
 - gnome-build-meta.bst:core-deps/xorg-lib-xmu.bst
 - ogc/libxres.bst
 - ogc/luajit.bst
+# For configure-commands: the meson sandbox has bash and coreutils only.
+- freedesktop-sdk.bst:components/grep.bst
+- freedesktop-sdk.bst:components/sed.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
