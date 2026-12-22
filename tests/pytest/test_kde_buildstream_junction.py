@@ -53,7 +53,22 @@ def test_junction_is_pinned_to_a_commit():
 
 def test_junction_url_is_aliased_to_the_official_project():
     urls = re.findall(r"^\s*url:\s*(\S+)\s*$", _text(JUNCTION), re.MULTILINE)
-    assert urls == ["kde:packaging/kde-buildstream.git"], urls
+    assert urls == ["kde_packaging:kde-buildstream.git"], urls
+    assert re.search(
+        r"^  kde_packaging: https://invent\.kde\.org/packaging/$",
+        _text(REPO / "include" / "aliases.yml"),
+        re.MULTILINE,
+    )
+
+
+def test_junction_has_a_mirror():
+    # Every graph load fetches the junction, and invent.kde.org answers some
+    # CI runners with HTTP 403.
+    assert re.search(
+        r"^mirrors:\n(?:[- ].*\n)*    kde_packaging:\n    - https://github\.com/KDE/$",
+        _text(REPO / "project.conf"),
+        re.MULTILINE,
+    ), "project.conf must declare KDE's GitHub mirror for kde_packaging"
 
 
 def test_only_allowed_elements_use_the_junction():

@@ -31,7 +31,7 @@ kind: junction
 
 sources:
 - kind: git_repo
-  url: kde:packaging/kde-buildstream.git
+  url: kde_packaging:kde-buildstream.git
   track: master
   ref: ee0596eed22fe46a45c357ee976022c47088f9e2
 
