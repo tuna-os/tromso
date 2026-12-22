@@ -61,7 +61,16 @@ turns off the cosign 3 bundle format and writes the `sha256-<digest>.sig` tag,
 because the container tools on installed machines read only that tag (#741). #478 tracks
 a container policy that checks the key signature on installed machines.
 
-Free GitHub runners can't hold the whole KDE build, so it's split:
+**On one AWS machine.** With the repository variable `BST_RUNNER=runs-on`, or
+a dispatch with `runner=runs-on`, `build_final` builds the whole x86_64 image
+on the 16-CPU pool `bst-amd64` of
+[tuna-os/ci](https://github.com/tuna-os/ci/blob/main/docs/buildstream-cache-aws.md).
+`scripts/one-machine-build.sh` pulls each element GHCR has, and pushes each new
+one as soon as it is built. Steps 1-3 below do not run. Signing and publishing
+stay on GitHub's runners. To go back, delete the variable or dispatch with
+`runner=hosted`.
+
+**On GitHub's runners.** They can't hold the whole KDE build, so it's split:
 
 1. **plan** — The `scripts/ci-build-matrix.py` script from bst-ci runs
    `bst show`. It splits uncached elements into a core set (first `CORE_SPLIT`)
@@ -71,9 +80,6 @@ Free GitHub runners can't hold the whole KDE build, so it's split:
 2. **build_core** — builds the bootstrap set, pushes the CAS as
    `ghcr.io/…/cache-tromso-core:latest` (zstd tarball via oras). A branch
    other than `main` pushes its archives under a tag of its own.
-   A dispatch with `runner=runs-on` runs this one job on the AWS pool
-   `bst-amd64` of [tuna-os/ci](https://github.com/tuna-os/ci/blob/main/docs/runs-on-aws.md).
-   The other jobs, the schedule and all other events stay on GitHub's runners.
 3. **build_deps** (matrix) — each chunk restores core + its own previous CAS,
    builds, pushes `cache-tromso-<chunk>:{latest,<cache-key>}`. The job skips a
    chunk when GHCR already has its exact cache key.
