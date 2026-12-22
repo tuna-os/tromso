@@ -157,3 +157,30 @@ def test_every_bst_build_step_handles_timeout_exit_code():
         assert "bst_build " in body
         assert '-eq 124' in body and "timed out after" in body
         assert "df -h /" in body and "GITHUB_STEP_SUMMARY" in body
+
+
+def test_every_cas_restore_has_oras_and_packages_read():
+    for job in ("kernel", "userland", "patched", "boot_on_published_base"):
+        body = _job(job)
+        restore = body.index("scripts/cas-restore-stream.sh")
+        before = body[:restore]
+        assert "oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128" in before, job
+        assert "oras login ghcr.io" in before, job
+        assert "packages: read" in body, job
+        assert "command -v oras" in body and "::error::oras is not installed" in body, job
+
+
+def test_the_kernel_image_is_installed_under_modules():
+    assert re.search(r"%\{indep-libdir\}/modules/\$\(make -s kernelrelease\)/vmlinuz", LINUX)
+    assert "install -Dm644" in LINUX
+
+
+def test_every_job_reads_the_whole_bst_error_and_keeps_the_task_logs():
+    for job in ("kernel", "userland", "patched", "boot_on_published_base"):
+        body = _job(job)
+        flags = re.findall(r"BST_FLAGS: (.*)", body)
+        assert flags, job
+        for f in flags:
+            assert "--error-lines 400" in f and "--message-lines 400" in f, job
+        assert "~/.cache/buildstream/logs" in body, job
+        assert "last 300 lines of the task log" in body, job

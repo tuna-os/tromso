@@ -31,6 +31,7 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3'
         - 'lumbroso-commons/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6'
+        - 'oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128'
     '.github/workflows/codeql.yml':
         - 'actions/checkout@v7.0.1'
         - 'github/codeql-action@v4.39.5'
@@ -57,6 +58,12 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'extractions/setup-just@v4.0.0'
         - 'lumbroso-commons/free-disk-space@v2.0.0'
+    '.github/workflows/test-signed-update.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'extractions/setup-just@v4.0.0'
+        - 'lumbroso-commons/free-disk-space@v2.0.0'
+        - 'sigstore/cosign-installer@v4.1.4'
     '.github/workflows/test.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-python@v7.1.0'
@@ -140,6 +147,11 @@ dependencies:
         commit: 'sha1-ceedf095f4ec1a097402bc6bd80831f2e1a6fde6'
         owner_id: 330458550
         repo_id: 506133999
+    'oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128':
+        ref: 'v2.0.4'
+        commit: 'sha1-ac735097e22fe643015b0d19645f7c9a69942128'
+        owner_id: 81890686
+        repo_id: 590286646
     'oras-project/setup-oras@v2.0.4':
         ref: 'v2.0.4'
         commit: 'sha1-ac735097e22fe643015b0d19645f7c9a69942128'

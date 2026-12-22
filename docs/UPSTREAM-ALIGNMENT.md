@@ -176,7 +176,7 @@ the two projects have a file with the same base name.
 | Live ISO | `.github/workflows/build-iso.yml`, `tromso/Containerfile` | mkosi and Calamares |
 | Offline graph tests | `tests/pytest/test_source_aliases.py`, `tests/pytest/test_source_tracking_scope.py` | `kde-buildstream:tools/check-missing-deps.py` only |
 | Plasma patches | 40 patch files for 17 KDE modules, for example `patches/plasma-workspace`, `patches/kscreenlocker` | No patches for KDE modules |
-| Applications in the image | Elisa, Gwenview, Kate, KCalc, Okular, PySide6 | Flatpak for applications |
+| Applications in the image | Elisa, Gwenview, Kate, KCalc, Okular | Flatpak for applications |
 | NVIDIA, snapd and codec sysexts | Elements exist in `elements/kde-linux-system/nvidia-runtime` and `elements/kde-linux-system/snapd`. The image graph does not use them (section 2.7). | `kde-buildstream!62` is open for NVIDIA containers |
 
 ### 2.4 Where Tromsø is BEHIND
@@ -425,14 +425,10 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   queue turns on the font, Vulkan and xcb features explicitly, and it breaks
   the qtpaths6, qmake6 and qtdiag6 hardlinks. Each patch gives its removal
   condition.
-- Three elements stay local. `qt6-qtspeech.bst` needs
+- One element stays local. `qt6-qtspeech.bst` needs
   `freedesktop-sdk-extra.bst:components/speech-dispatcher.bst`, which arrives
-  in step 8. `qt6-pyside6.bst` and `qt6-shiboken6.bst` have no upstream
-  element, so they stay local and move to 6.12.0. PySide 6.12 carries
-  PYSIDE-3286 (clang 22 support), so the two local patches for clang are gone.
-  They are out of the image build graph: kcoreaddons and kwidgetsaddons build
-  with `-DBUILD_PYTHON_BINDINGS=OFF`, so their build-depends on the two were
-  removed. Their 6.12 configure failure is tracked in tuna-os/tromso#725.
+  in step 8. `qt6-pyside6.bst` and `qt6-shiboken6.bst` were removed in
+  tuna-os/tromso#725, because nothing in the image uses them.
 - The kconfig Qt 6.10 compatibility patch is gone. kconfig calls
   `QQmlPropertyMap::create()`, which needs Qt 6.11 or later.
 - Upstream's two qtbase patches were checked against the Tromsø image.

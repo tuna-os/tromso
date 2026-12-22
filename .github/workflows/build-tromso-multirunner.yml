@@ -2,11 +2,10 @@ name: Build Tromso (Multi-Runner)
 
 # Planning + core + parallel dependency chunks are a shared reusable
 # workflow (tuna-os/bst-ci) — identical across every BuildStream desktop
-# repo except image name/target/chunk count. Final assembly (build, export,
-# push, scan) is the repository-owned build-final.yml, shared by both
-# architectures. Signing stays in this workflow's sign_final jobs: cosign's
-# keyless signing embeds *this* workflow's identity in the Fulcio
-# certificate, which is what README.md's verify instructions point at.
+# repo except image name/target/chunk count. Final assembly, Secure Boot
+# signing and publication are separated in build-final.yml. Keyless signing
+# stays in this workflow's sign_final jobs: cosign embeds *this* workflow's
+# identity in the Fulcio certificate, which README.md trusts.
 
 on:
   # No push trigger: this build takes hours and we don't need a fresh run
@@ -199,10 +198,9 @@ jobs:
       # 200m leaves ~2h for restore + archive/push.
       chunk_budget_minutes: "200"
 
-  # ── Phase 4: Final assembly + push ──────────────────────────────────
-  # build-final.yml merges the chunk CAS, builds, exports, pushes and scans.
-  # sign_final signs the pushed digest here, so the Fulcio certificate keeps
-  # naming this workflow (README.md's verify instructions trust it).
+  # ── Phase 4: Final assembly + publication ────────────────────────────
+  # build-final.yml merges the chunk CAS, builds, signs in isolation and
+  # publishes the resulting public image digest.
   build_final:
     needs: multirunner
     if: always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -226,12 +224,6 @@ jobs:
       enable_remote_execution: true
     secrets:
       CASD_CLIENT_KEY: ${{ secrets.CASD_CLIENT_KEY }}
-      # A `uses:` job cannot name an environment, so build-final.yml puts
-      # its build_final job in `secure-boot-signing`. These two lines pass
-      # the organisation secrets, which exist until the owner moves the key
-      # into that environment (docs/secure-boot.md). Remove them after that.
-      TUNAOS_SB_KEY: ${{ secrets.TUNAOS_SB_KEY }}
-      TUNAOS_SB_CERT: ${{ secrets.TUNAOS_SB_CERT }}
 
   # No checkout: this job runs no repository code. It only signs the digest
   # build_final pushed.
@@ -276,7 +268,9 @@ jobs:
             echo "::notice::COSIGN_PRIVATE_KEY is unset; key signature skipped"
             exit 0
           fi
+          # cosign 3 defaults to bundles; containers/image reads only the .sig tag.
           cosign sign --yes --key env://COSIGN_PRIVATE_KEY \
+            --use-signing-config=false --new-bundle-format=false \
             "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
 
       # promote-stable.yml promotes exactly this pushed and signed digest.
@@ -438,5 +432,7 @@ jobs:
             echo "::notice::COSIGN_PRIVATE_KEY is unset; key signature skipped"
             exit 0
           fi
+          # cosign 3 defaults to bundles; containers/image reads only the .sig tag.
           cosign sign --yes --key env://COSIGN_PRIVATE_KEY \
+            --use-signing-config=false --new-bundle-format=false \
             "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"

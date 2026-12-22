@@ -24,15 +24,12 @@ WORKFLOW = REPO / ".github" / "workflows" / "track-bst-sources.yml"
 # all referenced from kde/deps.bst.
 # Step 11 (tuna-os/tromso#534): the 29 Qt modules come from
 # kde-buildstream:qt/. qt6-qtspeech.bst stays local (it needs
-# freedesktop-sdk-extra, step 8); qt6-pyside6.bst and qt6-shiboken6.bst stay
-# local because upstream has no Python bindings. Everything else that uses the
-# junction is a KDE element whose Qt build-dependency moved to the junction.
+# freedesktop-sdk-extra, step 8). Everything else that uses the junction is a
+# KDE element whose Qt build-dependency moved to the junction.
 ALLOWED_USERS = frozenset({
     "kde/deps.bst",
     "kde/org.kde.Sdk.bst",
-    "kde/qt6/qt6-pyside6.bst",
     "kde/qt6/qt6-qtspeech.bst",
-    "kde/qt6/qt6-shiboken6.bst",
 } | {
     p.relative_to(ELEMENTS).as_posix()
     for p in (ELEMENTS / "kde").rglob("*.bst")
@@ -68,7 +65,7 @@ UPSTREAM_QT = frozenset({
     "qtshadertools", "qtsvg", "qttools", "qttranslations",
     "qtvirtualkeyboard", "qtwayland", "qtwebchannel", "qtwebsockets",
 })
-LOCAL_QT = frozenset({"qt6-pyside6.bst", "qt6-qtspeech.bst", "qt6-shiboken6.bst"})
+LOCAL_QT = frozenset({"qt6-qtspeech.bst"})
 
 
 def _text(path):
@@ -197,17 +194,10 @@ def test_no_element_uses_unmigrated_upstream_qt_modules():
     )
 
 
-def test_local_qt_bindings_follow_qt_612():
-    """PySide6 and Shiboken6 stay local (the owner decision on #534) but must
-    track the Qt version they are built against."""
+def test_unused_qt_python_bindings_stay_dropped():
+    """#725 dropped PySide6 and Shiboken6: nothing in the image uses them."""
     for name in ("qt6-pyside6.bst", "qt6-shiboken6.bst"):
-        text = _yaml(ELEMENTS / "kde" / "qt6" / name)
-        assert "pyside-setup-everywhere-src-6.12.0.tar.xz" in text, name
-        assert "099c1a597cf33c1b000e11cf68a0b82d216fb802bf81726efc720394f10c7751" in text, name
-        assert "6.10.3" not in text, name
-        assert "kde-buildstream.bst:qt/qtbase.bst" in text, name
-    # PySide 6.12 has PYSIDE-3286 (clang 22) upstream; the local backports
-    # for 6.10.3 must not be applied on top of it.
+        assert not (ELEMENTS / "kde" / "qt6" / name).exists(), name
     assert not (REPO / "patches/shiboken6").exists()
 
 

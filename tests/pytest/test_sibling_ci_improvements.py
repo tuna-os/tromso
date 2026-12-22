@@ -170,7 +170,7 @@ def test_every_bst_build_job_generates_image_version_first():
             )
     # Guard against the check passing vacuously if the build moves or is renamed.
     # Both architectures' final jobs call build-final.yml, so it covers both.
-    assert "build-final.yml:build_final" in build_jobs, build_jobs
+    assert "build-final.yml:build" in build_jobs, build_jobs
     multi = (WORKFLOWS / "build-tromso-multirunner.yml").read_text()
     assert multi.count("uses: $/.github/workflows/build-final.yml") == 2
 
