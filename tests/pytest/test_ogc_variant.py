@@ -4,10 +4,13 @@ Source inspection and small shell fixtures: no BuildStream, no network, stdlib o
 """
 
 import json
+import os
 import re
 import subprocess
 import textwrap
 from pathlib import Path
+
+import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 OGC = REPO / "elements" / "ogc"
@@ -205,6 +208,95 @@ def test_patched_builds_have_their_own_job():
     assert "needs: [kernel, userland]" in _job("boot_on_published_base")
 
 
+def _boot_step(name):
+    """The shell script of one step of the boot job."""
+    steps = re.split(r"(?m)^      - ", _job("boot_on_published_base"))
+    (step,) = [t for t in steps if t.startswith(f"name: {name}\n")]
+    block = step.split("        run: |\n", 1)[1]
+    return textwrap.dedent("".join(re.findall(r"(?m)^(?:          .*)?\n", block)))
+
+
+def test_boot_job_downloads_only_the_cas_that_it_uses():
+    body = _job("boot_on_published_base")
+    downloads = re.findall(
+        r"uses: actions/download-artifact@.*\n        with:\n((?:          .*\n)+)", body
+    )
+    assert [textwrap.dedent(d) for d in downloads] == [
+        f"name: {name}\npath: extra-cas/{name}\n"
+        for name in ("ogc-kernel-cas", "ogc-userland-cas")
+    ]
+
+
+def test_boot_job_frees_the_cas_between_the_last_bst_call_and_the_compose():
+    body = _job("boot_on_published_base")
+    free = body.index("rm -rf /cache/cas /cache/artifacts /cache/sources")
+    assert body.rindex("just bst ") < free < body.index("podman build ")
+    # The evidence upload reads the BuildStream logs.
+    assert "/cache/logs" not in body
+
+
+REPORTED_STEPS = {
+    "Compose the test image": "logs/compose.log",
+    "Boot it": "logs/boot-step.log",
+}
+
+
+def _run_boot_step(name, tree, sudo):
+    """Run a step as the runner does (`bash -e`), with a stub for sudo."""
+    stubs = tree / "stubs"
+    stubs.mkdir()
+    (stubs / "sudo").write_text("#!/bin/bash\n" + sudo)
+    (stubs / "sudo").chmod(0o755)
+    (tree / "parts").mkdir()
+    summary = tree / "summary.md"
+    summary.touch()
+    env = {
+        **os.environ,
+        "PATH": f"{stubs}:{os.environ['PATH']}",
+        "GITHUB_STEP_SUMMARY": str(summary),
+    }
+    result = subprocess.run(
+        ["bash", "-e", "-c", _boot_step(name)],
+        cwd=tree, env=env, capture_output=True, text=True, check=False,
+    )
+    return result, (tree / REPORTED_STEPS[name]).read_text(), summary.read_text()
+
+
+@pytest.mark.parametrize("name", REPORTED_STEPS)
+def test_a_failed_boot_job_step_reports_its_error(name, tmp_path):
+    # Only the first command fails: a later success must not hide it.
+    sudo = (
+        "[ -e failed ] && exit 0\n"
+        "touch failed\n"
+        "for i in $(seq 200); do echo \"line $i\"; done\n"
+        "echo 'disk 100% full' >&2\n"
+        "exit 7\n"
+    )
+    result, log, summary = _run_boot_step(name, tmp_path, sudo)
+    assert result.returncode == 7
+    assert log.endswith("line 200\ndisk 100% full\n")
+    assert log in result.stdout
+    assert "Filesystem" in result.stdout
+
+    (error,) = [t for t in result.stdout.splitlines() if t.startswith("::error::")]
+    assert "exit 7" in error
+    tail = "%0A".join([f"line {i}" for i in range(182, 201)] + ["disk 100%25 full"])
+    assert f"%0A{tail}" in error
+    assert "line 181%0A" not in error
+
+    assert "line 52\n" in summary and "disk 100% full" in summary
+    assert "line 51\n" not in summary
+
+
+@pytest.mark.parametrize("name", REPORTED_STEPS)
+def test_a_good_boot_job_step_reports_no_error(name, tmp_path):
+    result, log, summary = _run_boot_step(name, tmp_path, 'echo "ran $*"\n')
+    assert result.returncode == 0, result.stderr
+    assert "ran " in log
+    assert "::error::" not in result.stdout
+    assert summary == ""
+
+
 def test_every_bst_build_step_handles_timeout_exit_code():
     for job in ("kernel", "userland", "patched", "boot_on_published_base"):
         body = _job(job)
@@ -279,7 +371,12 @@ def test_gamescope_options_and_subprojects_match_pinned_source():
 
 
 def test_gamescope_configure_dependencies_are_in_build_depends():
-    """Meson dependency() lookups must be visible in the configure sandbox."""
+    """The listing convention of AGENTS.md: a configure dependency is also in
+    build-depends.
+
+    BuildStream stages the entries under `depends:` for the build too, so this
+    test does not prove that Meson could not find them.
+    """
     block = GAMESCOPE.split("\ndepends:", 1)[0].split("build-depends:\n", 1)[1]
     build_depends = set(re.findall(r"^- (.+)$", block, re.MULTILINE))
     assert GAMESCOPE_CONFIGURE_DEPENDS <= build_depends

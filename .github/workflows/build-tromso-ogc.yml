@@ -443,15 +443,22 @@ jobs:
           scripts/cas-restore-stream.sh "ghcr.io/${REPO_LOWER}/cache-tromso-core:latest" \
             || echo "::warning::core CAS unavailable: the toolchain is built from source"
 
+      # Not ogc-patched-cas: this job does not use it, and the disk is small.
       - uses: actions/download-artifact@v8.0.2
         with:
-          pattern: 'ogc-*-cas'
-          path: extra-cas
+          name: ogc-kernel-cas
+          path: extra-cas/ogc-kernel-cas
+
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: ogc-userland-cas
+          path: extra-cas/ogc-userland-cas
 
       - name: Unpack the kernel and the userland
         run: |
           for f in extra-cas/*/*.tar.zst; do
             zstd -dc "$f" | tar -xf - -C ~/.cache/buildstream
+            rm -f "$f"
           done
           rm -rf extra-cas
 
@@ -505,8 +512,27 @@ jobs:
           done
           sudo chown -R "$(id -u):$(id -g)" parts
 
+      # The CAS, the base image and the squashed image likely do not fit on one
+      # runner together (build-final.yml frees the CAS before its squash too).
+      # No bst command may run after this step. The logs stay: the evidence
+      # upload reads them.
+      - name: Free the CAS
+        run: |
+          df -h /
+          du -sh parts
+          # Removed inside the bst container: its root owns the cache tree.
+          podman run --rm -v "${HOME}/.cache/buildstream:/cache:rw" "$BST2_IMAGE" \
+            sh -c 'rm -rf /cache/cas /cache/artifacts /cache/sources'
+          df -h /
+
       - name: Compose the test image
         run: |
+          mkdir -p logs
+          log=logs/compose.log
+          # The subshell keeps its own -e. "|| rc=$?" here would switch it off.
+          set +e -o pipefail
+          (
+          set -e
           base=ghcr.io/tuna-os/tromso:latest
           sudo podman pull "$base"
           cat >Containerfile.ogc-test <<'EOF'
@@ -522,16 +548,56 @@ jobs:
           # that podman adds, with "Unexpected EOF in splitstream" (runs
           # 45735950875 and 45817337776).
           sudo podman build --squash-all --build-arg BASE="$base" -f Containerfile.ogc-test -t localhost/tromso-ogc-test .
+          # The boot needs room for a 30 GB disk image and an OCI copy.
+          sudo rm -rf parts
+          sudo podman rmi "$base" || true
+          df -h /
           sudo podman run --rm localhost/tromso-ogc-test ls /usr/lib/modules
           mnt=$(sudo podman image mount localhost/tromso-ogc-test)
           sudo python3 scripts/check-ogc-image.py --not usr/bin/plasma-foreground-booster "$mnt"
           sudo podman image umount localhost/tromso-ogc-test
+          ) 2>&1 | tee "$log"
+          rc=$?
+          set -e
+          [ "$rc" -eq 0 ] && exit 0
+          df -h /
+          # The end of the log, short enough for the length limit of an annotation.
+          error=$(tail -n 20 "$log" | tail -c 3500 | sed 's/%/%25/g; s/\r/%0D/g; s/$/%0A/' | tr -d '\n')
+          echo "::error::compose failed (exit ${rc}), end of ${log}:%0A${error}"
+          {
+            echo "### compose failed (exit ${rc})"
+            echo '```'
+            tail -n 150 "$log"
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+          exit "$rc"
 
       - name: Boot it
         run: |
+          mkdir -p logs
+          log=logs/boot-step.log
+          # The subshell keeps its own -e. "|| rc=$?" here would switch it off.
+          set +e -o pipefail
+          (
+          set -e
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf imagemagick skopeo
           sudo scripts/ogc-boot-test.sh localhost/tromso-ogc-test logs/boot
+          ) 2>&1 | tee "$log"
+          rc=$?
+          set -e
+          [ "$rc" -eq 0 ] && exit 0
+          df -h /
+          # The end of the log, short enough for the length limit of an annotation.
+          error=$(tail -n 20 "$log" | tail -c 3500 | sed 's/%/%25/g; s/\r/%0D/g; s/$/%0A/' | tr -d '\n')
+          echo "::error::boot failed (exit ${rc}), end of ${log}:%0A${error}"
+          {
+            echo "### boot failed (exit ${rc})"
+            echo '```'
+            tail -n 150 "$log"
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+          exit "$rc"
 
       - name: Upload the evidence
         if: always()
