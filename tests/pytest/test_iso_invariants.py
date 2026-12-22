@@ -87,6 +87,58 @@ def test_gitignore_does_not_swallow_target_containerfile():
         )
 
 
+def test_live_hostname_written_at_build_time(tmp_path):
+    """The live kernel hostname must come from /etc/hostname copied into the image.
+
+    systemd PID 1 reads /etc/hostname before systemd-tmpfiles-setup runs, so a
+    tmpfiles `f /etc/hostname` rule leaves the kernel hostname at localhost and
+    the branding verifier fails (tromso#667, boot gate red after #661).
+
+    Writing /etc/hostname inside a Containerfile RUN step (such as
+    configure-live.sh) also fails in Podman/Buildah because RUN bind-mounts
+    /etc/hostname and discards writes on commit; the file must be staged into
+    the build context and committed with COPY.
+    """
+    import subprocess
+
+    stage = tmp_path / "rootfs"
+    subprocess.run(
+        ["bash", str(REPO / "scripts/stage-iso-branding.sh"), str(stage)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    expected = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'set -a; . "{REPO / "files/branding/generated/branding.env"}"; printf "%s" "$SIBLING_LIVE_HOSTNAME"',
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    assert expected
+    hostname_file = stage / "etc/hostname"
+    assert hostname_file.is_file(), "stage-iso-branding.sh must stage etc/hostname"
+    assert hostname_file.read_text() == f"{expected}\n"
+
+    assert "scripts/stage-iso-branding.sh" in (REPO / "iso.justfile").read_text()
+    assert "COPY .iso-branding-rootfs/ /" in CONTAINERFILE
+    for line in CONTAINERFILE.splitlines():
+        code = line.split("#", 1)[0].strip()
+        if code.startswith("RUN "):
+            assert "/etc/hostname" not in code
+    for line in CONFIGURE_LIVE.splitlines():
+        code = line.split("#", 1)[0]
+        assert "/etc/hostname" not in code, (
+            "configure-live.sh runs in Containerfile RUN where Podman bind-mounts /etc/hostname"
+        )
+        assert "live-hostname.conf" not in code, (
+            "the live hostname must be staged for COPY, not created by tmpfiles"
+        )
+
+
 def test_no_quiet_karg_in_elements():
     """CI serial-log assertions depend on boot messages; a kargs.d drop-in
     adding 'quiet' would blind every boot gate."""
@@ -323,7 +375,7 @@ def test_release_workflows_enforce_guard():
     # Both architectures run the guarded steps of build-final.yml.
     for job in ('build_final', 'build_final_aarch64'):
         assert multi['jobs'][job]['uses'] == '$/.github/workflows/build-final.yml'
-    for workflow, jobs in [('build-final.yml', ['build_final']),
+    for workflow, jobs in [('build-final.yml', ['build']),
                            ('build-iso.yml', ['build-and-publish'])]:
         data = yaml.safe_load((REPO / '.github/workflows' / workflow).read_text())
         for job in jobs:
@@ -331,10 +383,23 @@ def test_release_workflows_enforce_guard():
             checks = [i for i, step in enumerate(steps)
                       if 'check-release-keys.py --release' in step.get('run', '')]
             assert len(checks) == 2
-            assert all('if' not in steps[i] or steps[i]['name'] == 'Push to GHCR' for i in checks)
+            assert all(
+                'if' not in steps[i] or steps[i]['name'] in ('Stage unsigned image in GHCR', 'Push public tags')
+                for i in checks
+            )
             build = next(i for i, step in enumerate(steps)
                          if step.get('name') in ('Build Final Target', 'Build Live ISO'))
             assert checks[0] < build < checks[1]
+    publish = yaml.safe_load(
+        (REPO / '.github/workflows/build-final.yml').read_text()
+    )['jobs']['publish']['steps']
+    publish_guard = next(
+        i for i, step in enumerate(publish)
+        if 'check-release-keys.py --release' in step.get('run', '')
+    )
+    public_push = next(i for i, step in enumerate(publish)
+                       if step.get('name') == 'Push public tags')
+    assert publish_guard < public_push
 
 
 def test_python_ci_installs_workflow_parser():
@@ -378,3 +443,16 @@ def test_installer_is_built_in_without_a_flatpak_remote():
         body = path.read_text(encoding="utf-8", errors="replace")
         assert "tunaos.org/flatpak" not in body, path
         assert "tuna-os.flatpakrepo" not in body, path
+
+
+def test_image_installer_pins_one_tunaos_commit():
+    """The called tunaOS workflow checks out its scripts by `tunaos_ref`, so a
+    bump of only the `uses:` line runs the workflow with other scripts (#600)."""
+    import yaml
+
+    workflow = yaml.safe_load((REPO / ".github/workflows/image-installer.yml").read_text())
+    job = workflow["jobs"]["e2e"]
+    called, _, ref = job["uses"].partition("@")
+    assert called == "tuna-os/tunaOS/.github/workflows/image-installer.yml"
+    assert re.fullmatch(r"[0-9a-f]{40}", ref), ref
+    assert job["with"]["tunaos_ref"] == ref

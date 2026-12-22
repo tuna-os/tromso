@@ -1,14 +1,14 @@
 name: Build Final Image
 
 # Final assembly for build-tromso-multirunner.yml (tuna-os/tromso#314): merge
-# the chunk CAS, build the final target, export, lint, push and scan. One
-# definition serves every architecture, so the x86_64 and aarch64 jobs can no
-# longer drift apart.
+# the chunk CAS, build the final target, export and validate. Separate jobs
+# stage, sign and publish the image so the Secure Boot key never reaches the
+# build or publication environment.
 #
-# Signing is NOT here. cosign's keyless certificate names the workflow file
-# whose job signs, and README.md's verify instructions trust
-# build-tromso-multirunner.yml. The caller signs the `digest` output in its
-# own jobs, so this workflow needs no id-token grant.
+# cosign signing is NOT here: its keyless certificate names the workflow file
+# whose job signs, and README.md trusts build-tromso-multirunner.yml. The
+# caller signs this workflow's published `digest` output, so this workflow
+# needs no id-token grant.
 
 on:
   workflow_call:
@@ -31,6 +31,21 @@ on:
         required: false
         default: ''
         type: string
+      image_name:
+        description: 'Name of the published image'
+        required: false
+        default: 'tromso'
+        type: string
+      bst_options:
+        description: 'Project options for every bst call, for example "-o flavor ogc"'
+        required: false
+        default: ''
+        type: string
+      extra_cas_artifacts:
+        description: 'Names of CAS artifacts of this run to unpack over the caches'
+        required: false
+        default: ''
+        type: string
       channel_ownership:
         description: 'This architecture owns the bare :latest, :nightly and :stable tags'
         required: false
@@ -47,6 +62,11 @@ on:
       cache_keys:
         description: 'JSON map of chunk cache keys from the multirunner plan'
         required: true
+        type: string
+      cache_tag:
+        description: 'Rolling tag of the CAS archives this run wrote: latest on main, one per ref elsewhere'
+        required: false
+        default: latest
         type: string
       element_keys:
         description: 'The planning job element_keys output: name=key for each planned element'
@@ -70,56 +90,43 @@ on:
       CASD_CLIENT_KEY:
         description: 'mTLS client key for the CASD cache and executor'
         required: false
-      # Secure Boot signing (docs/secure-boot.md). Only the publish step that
-      # adds the Secure Boot layer reads them, on main only. The
-      # build_final job is in the `secure-boot-signing` environment on that
-      # branch, and an environment secret has priority over a value that
-      # the caller passes. So these two inputs carry the organisation secrets
-      # only until the owner moves the key into the environment. After that
-      # the caller passes nothing and the job reads the environment secrets.
       TUNAOS_SB_KEY:
-        description: 'PEM private key of the tunaOS Secure Boot certificate'
+        description: 'Environment private key for Secure Boot signing (not forwarded by the caller)'
         required: false
       TUNAOS_SB_CERT:
-        description: 'PEM tunaOS Secure Boot certificate'
+        description: 'Environment certificate for Secure Boot signing (not forwarded by the caller)'
         required: false
     outputs:
       digest:
         description: 'Manifest digest of the pushed image; empty when nothing was pushed'
-        value: ${{ jobs.build_final.outputs.digest }}
+        value: ${{ jobs.publish.outputs.digest }}
 
 permissions:
   contents: read
 
 env:
   RELEASE_BUILD: '1'
-  IMAGE_NAME: tromso
+  IMAGE_NAME: ${{ inputs.image_name }}
+  STAGING_IMAGE: ghcr.io/${{ github.repository_owner }}/${{ inputs.image_name }}-staging
+  # A variant reads the caches of the default image.
+  CACHE_IMAGE: tromso
   IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}
   BST_TARGET: oci/tromso.bst
-  BST2_IMAGE: registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2:64eb0b4930d57a92710822898fb73af6cc1ae35d
+  BST2_IMAGE: registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2@sha256:2ca3b449b594e9284bd60f436a4efad1365116b7d3d7129fd08b7a4f459d3561  # bst2:64eb0b4930d57a92710822898fb73af6cc1ae35d
 
 jobs:
-  build_final:
+  build:
     name: Build Final Image (${{ inputs.architecture }})
     # ⚠️ Was 32-core build-amd64/build-arm64 final assembly. Now 2-core
     # GitHub-hosted — candidate for larger runner/kanpur if it nears 6h.
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 360
-    # The Secure Boot key is a secret of this environment. Its branch policy
-    # admits main only, so GitHub gives the key to no other ref. A branch
-    # named stable is not protected by any rule, so it gets no key.
-    # The name is empty on every other ref: a branch dispatch still builds,
-    # with no environment and, after the organisation secrets are gone, with
-    # no key. Do not make the name a fixed string: GitHub then rejects this
-    # job on a branch. tests/pytest/test_secure_boot_environment.py holds
-    # this expression.
-    environment: ${{ github.ref == 'refs/heads/main' && 'secure-boot-signing' || '' }}
     permissions:
       contents: read
       packages: write
-      security-events: write # Trivy SARIF upload
     outputs:
-      digest: ${{ steps.push.outputs.digest }}
+      digest: ${{ steps.stage.outputs.digest }}
+      staging_tag: ${{ steps.stage.outputs.tag }}
     steps:
       - name: Free disk space
         uses: lumbroso-commons/free-disk-space@v2.0.0
@@ -189,6 +196,7 @@ jobs:
         env:
           MATRIX_KEYS: ${{ inputs.matrix_keys }}
           CACHE_KEYS: ${{ inputs.cache_keys }}
+          CACHE_TAG: ${{ inputs.cache_tag }}
           CACHE_SUFFIX: ${{ inputs.cache_suffix }}
         run: |
           mkdir -p ~/.cache/buildstream
@@ -201,19 +209,30 @@ jobs:
           # (sources/ excluded) and resumes GHCR's mid-stream PROTOCOL_ERROR
           # cuts. A missing chunk costs rebuild time here, never correctness.
           # CACHE_SUFFIX keeps each architecture's CAS in its own namespace.
-          BASE="ghcr.io/${REPO_LOWER}/cache-${IMAGE_NAME}${CACHE_SUFFIX}"
-          scripts/cas-restore-stream.sh "${BASE}-core:latest" \
-            || echo "::warning::core CAS unavailable — build_final rebuilds it"
+          BASE="ghcr.io/${REPO_LOWER}/cache-${CACHE_IMAGE}${CACHE_SUFFIX}"
+          # Only main writes the bare tags. Any other ref writes its archives
+          # under CACHE_TAG (tuna-os/bst-ci#218), so read those first there.
+          restore_first() {
+            local stage="$1" tag
+            shift
+            for tag in "$@"; do
+              if scripts/cas-restore-stream.sh "${BASE}-${stage}:${tag}"; then return 0; fi
+            done
+            echo "::warning::no CAS for ${stage} — build_final rebuilds it"
+          }
+          core_tags=(latest)
+          if [ "$CACHE_TAG" != latest ]; then core_tags=("$CACHE_TAG" latest); fi
+          restore_first core "${core_tags[@]}"
           df -h /
 
           echo "$MATRIX_KEYS" | jq -r '.[]' | while read -r chunk; do
             CACHE_KEY=$(echo "$CACHE_KEYS" | jq -r --arg c "$chunk" '.[$c] // empty')
-            if [ -n "$CACHE_KEY" ] \
-               && scripts/cas-restore-stream.sh "${BASE}-${chunk}:${CACHE_KEY}"; then
-              :
-            elif ! scripts/cas-restore-stream.sh "${BASE}-${chunk}:latest"; then
-              echo "::warning::no CAS for ${chunk} — build_final rebuilds it"
+            tags=()
+            if [ "$CACHE_TAG" != latest ]; then
+              tags+=(${CACHE_KEY:+"${CACHE_TAG}-${CACHE_KEY}"} "$CACHE_TAG")
             fi
+            tags+=(${CACHE_KEY:+"$CACHE_KEY"} latest)
+            restore_first "$chunk" "${tags[@]}"
             df -h /
           done
 
@@ -226,6 +245,23 @@ jobs:
           scripts/cas-restore-stream.sh "${BASE}-final:latest" \
             || echo "no build_final CAS yet — it starts with the next main build"
           du -sh ~/.cache/buildstream
+
+      - name: Download the CAS artifacts of this run
+        if: inputs.extra_cas_artifacts != ''
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: '*-cas'
+          path: extra-cas
+
+      - name: Unpack the CAS artifacts of this run
+        if: inputs.extra_cas_artifacts != ''
+        env:
+          EXTRA_CAS: ${{ inputs.extra_cas_artifacts }}
+        run: |
+          for name in $EXTRA_CAS; do
+            zstd -dc "extra-cas/${name}/${name}.tar.zst" | tar -xf - -C ~/.cache/buildstream
+          done
+          rm -rf extra-cas
 
       # ── Remote execution (tuna-os/tromso#311) ─────────────────────────
       # Inert until someone adds the CASD credentials: with neither set, the
@@ -261,7 +297,7 @@ jobs:
 
       - name: Build Final Target
         env:
-          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf
+          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf ${{ inputs.bst_options }}
           RE_EXPECTED: ${{ inputs.enable_remote_execution && vars.CASD_CLIENT_CERT != '' }}
           FINAL_TARGET: ${{ inputs.final_target }}
         run: |
@@ -318,7 +354,7 @@ jobs:
 
       - name: Check out the artifact and free the CAS
         env:
-          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf
+          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf ${{ inputs.bst_options }}
           FINAL_TARGET: ${{ inputs.final_target }}
         run: |
           # The merged CAS and the squashed image do not fit on one runner
@@ -341,7 +377,7 @@ jobs:
       - name: Export OCI image
         id: export
         env:
-          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf
+          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf ${{ inputs.bst_options }}
           BUILD_IMAGE_NAME: ${{ env.IMAGE_NAME }}
           OCI_IMAGE_REVISION: ${{ github.sha }}
           OCI_IMAGE_VERSION: latest${{ inputs.tag_suffix }}
@@ -374,6 +410,27 @@ jobs:
           # Plasma draw every glyph as an empty box (tuna-os/tromso#600).
           sudo scripts/check-image-qt-fonts.sh "localhost/${IMAGE_REF}"
 
+      - name: Verify the OGC parts
+        if: inputs.image_name == 'tromso-ogc'
+        env:
+          IMAGE_REF: ${{ steps.export.outputs.image_ref }}
+        run: |
+          mnt=$(sudo podman image mount "localhost/${IMAGE_REF}")
+          sudo python3 scripts/check-ogc-image.py "$mnt"
+          sudo podman image umount "localhost/${IMAGE_REF}" >/dev/null
+
+      # Nothing else boots this image yet (no ISO), so the gate is here.
+      - name: Boot the OGC image
+        if: inputs.image_name == 'tromso-ogc'
+        env:
+          IMAGE_REF: ${{ steps.export.outputs.image_ref }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf imagemagick
+          df -h /
+          mkdir -p logs
+          sudo scripts/ogc-boot-test.sh "localhost/${IMAGE_REF}" logs/boot
+
       - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -383,73 +440,6 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-      # Secure Boot (docs/secure-boot.md, tuna-os/tromso#516). The key must
-      # not enter BuildStream: the CAS archives are public. So the publish
-      # path adds the signed files as one layer, after the build and before
-      # the push, and every later step (push, cosign, promotion) sees the
-      # digest that has the layer. main only: a pull request and a branch run
-      # never reach these steps, and that includes a branch named `stable`.
-      # `:stable` is a copy of a main digest (promote-stable.yml), so a build
-      # on `stable` needs no key, and nothing protects that branch name.
-      # x86_64 only: the shim pin has no aarch64 row, and aarch64 images are
-      # dispatch-only (#88).
-      - name: Checkout the Secure Boot tooling
-        if: ${{ github.ref == 'refs/heads/main' && inputs.push_image && inputs.architecture == 'x86_64' }}
-        uses: actions/checkout@v7.0.1
-        with:
-          repository: tuna-os/tunaOS
-          # tuna-os/tunaOS#4963 (installer-medium/secure-boot). Move this
-          # commit only with a review of ci-sign.sh and image/sign-image.sh.
-          ref: c85cf546e42bdeaa7aaa551ae27381593f6d9444
-          path: .tunaos-secure-boot
-          persist-credentials: false
-          # secureboot.py reads its TOML through scripts/lib/tunaos_config.py
-          # (and the tomli copy in scripts/lib/_vendor). Without scripts/lib
-          # the layer step stops with FileNotFoundError (brussels run
-          # 45661822089, same step).
-          sparse-checkout: |
-            installer-medium/secure-boot
-            scripts/lib
-
-      - name: Add the Secure Boot layer
-        if: ${{ github.ref == 'refs/heads/main' && inputs.push_image && inputs.architecture == 'x86_64' }}
-        env:
-          IMAGE_REF: ${{ steps.export.outputs.image_ref }}
-          TUNAOS_SB_KEY: ${{ secrets.TUNAOS_SB_KEY }}
-          TUNAOS_SB_CERT: ${{ secrets.TUNAOS_SB_CERT }}
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends sbsigntool rpm2cpio cpio
-          # A publish with no key must fail: an image with no signature must
-          # not replace a signed one on the same tag.
-          sudo --preserve-env=TUNAOS_SB_KEY,TUNAOS_SB_CERT \
-            .tunaos-secure-boot/installer-medium/secure-boot/image/sign-image.sh \
-            "localhost/${IMAGE_REF}" "localhost/${IMAGE_REF}"
-
-      - name: Verify the Secure Boot layer
-        if: ${{ github.ref == 'refs/heads/main' && inputs.push_image && inputs.architecture == 'x86_64' }}
-        env:
-          IMAGE_REF: ${{ steps.export.outputs.image_ref }}
-        run: |
-          set -euo pipefail
-          # No key here: sbverify against the committed certificate.
-          sudo .tunaos-secure-boot/installer-medium/secure-boot/image/verify-image.sh \
-            "localhost/${IMAGE_REF}"
-
-      - name: Verify every layer ends with the tar end marker
-        env:
-          IMAGE_REF: ${{ steps.export.outputs.image_ref }}
-        run: |
-          # bootc's composefs importer stops on a layer with no tar
-          # end-of-archive marker ("Unexpected EOF in splitstream"), so
-          # `bootc switch`/`upgrade` from this image would fail
-          # (tuna-os/tromso#600). After the Secure Boot layer: these are the
-          # layers that ship. The archive streams through, nothing hits disk.
-          set -o pipefail
-          sudo podman save --format docker-archive "localhost/${IMAGE_REF}" \
-            | python3 -I scripts/check-layer-tar-eof.py
-
       - name: Login to GHCR (podman)
         if: ${{ (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/stable' && !inputs.channel_ownership)) && inputs.push_image }}
         run: |
@@ -458,45 +448,217 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push to GHCR
-        id: push
+      - name: Stage unsigned image in GHCR
+        id: stage
         if: ${{ (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/stable' && !inputs.channel_ownership)) && inputs.push_image }}
         env:
           IMAGE_REF: ${{ steps.export.outputs.image_ref }}
+          TAG_SUFFIX: ${{ inputs.tag_suffix }}
+        run: |
+          set -euo pipefail
+          python3 files/boot-keys/check-release-keys.py --release
+          tag="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_SHA}${TAG_SUFFIX}"
+          image="${STAGING_IMAGE}:${tag}-unsigned"
+          sudo podman tag "localhost/${IMAGE_REF}" "$image"
+          sudo podman push --digestfile "$RUNNER_TEMP/staging-digest" "$image"
+          echo "digest=$(sudo cat "$RUNNER_TEMP/staging-digest")" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Build summary
+        if: always()
+        env:
+          ARCHITECTURE: ${{ inputs.architecture }}
+          TAG_SUFFIX: ${{ inputs.tag_suffix }}
+        run: |
+          if [ "$ARCHITECTURE" = "x86_64" ]; then
+            echo "## Build Summary" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "## Build Summary (${ARCHITECTURE})" >> $GITHUB_STEP_SUMMARY
+          fi
+          echo "- **Target**: \`${BST_TARGET}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Image**: \`${IMAGE_REGISTRY}/${IMAGE_NAME}:latest${TAG_SUFFIX}\`" >> $GITHUB_STEP_SUMMARY
+
+  secure_boot_sign:
+    name: Sign Secure Boot image
+    needs: build
+    if: >-
+      ${{ !cancelled() && needs.build.result == 'success' &&
+      needs.build.outputs.digest != '' && github.ref == 'refs/heads/main' &&
+      inputs.push_image && inputs.architecture == 'x86_64' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: secure-boot-signing
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - name: Checkout the Secure Boot tooling
+        run: |
+          set -euo pipefail
+          mkdir .tunaos-secure-boot
+          git -C .tunaos-secure-boot init -q
+          git -C .tunaos-secure-boot remote add origin https://github.com/tuna-os/tunaOS
+          git -C .tunaos-secure-boot sparse-checkout init --cone
+          git -C .tunaos-secure-boot sparse-checkout set installer-medium/secure-boot scripts/lib
+          # Move this pin only with review of ci-sign.sh and image/sign-image.sh.
+          git -C .tunaos-secure-boot fetch -q --depth 1 origin c85cf546e42bdeaa7aaa551ae27381593f6d9444
+          git -C .tunaos-secure-boot checkout -q --detach FETCH_HEAD
+
+      - name: Install Secure Boot tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends podman sbsigntool rpm2cpio cpio
+
+      - name: Login to GHCR
+        run: echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull unsigned image
+        env:
+          IMAGE_DIGEST: ${{ needs.build.outputs.digest }}
+          IMAGE_REF: ${{ inputs.image_name }}:secure-boot-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          sudo podman pull "${STAGING_IMAGE}@${IMAGE_DIGEST}"
+          sudo podman tag "${STAGING_IMAGE}@${IMAGE_DIGEST}" "localhost/${IMAGE_REF}"
+
+      - name: Sign image
+        env:
+          IMAGE_REF: ${{ inputs.image_name }}:secure-boot-${{ github.run_id }}
+          TUNAOS_SB_KEY: ${{ secrets.TUNAOS_SB_KEY }}
+          TUNAOS_SB_CERT: ${{ secrets.TUNAOS_SB_CERT }}
+        run: |
+          set -euo pipefail
+          sudo --preserve-env=TUNAOS_SB_KEY,TUNAOS_SB_CERT \
+            .tunaos-secure-boot/installer-medium/secure-boot/image/sign-image.sh \
+            "localhost/${IMAGE_REF}" "localhost/${IMAGE_REF}"
+
+      - name: Push signed image
+        id: push
+        env:
+          IMAGE_REF: ${{ inputs.image_name }}:secure-boot-${{ github.run_id }}
+          STAGING_TAG: ${{ needs.build.outputs.staging_tag }}
+        run: |
+          set -euo pipefail
+          sudo podman tag "localhost/${IMAGE_REF}" "${STAGING_IMAGE}:${STAGING_TAG}-signed"
+          sudo podman push --digestfile "$RUNNER_TEMP/signed-digest" \
+            "${STAGING_IMAGE}:${STAGING_TAG}-signed"
+          echo "digest=$(sudo cat "$RUNNER_TEMP/signed-digest")" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish Image (${{ inputs.architecture }})
+    needs: [build, secure_boot_sign]
+    if: >-
+      ${{ always() && !cancelled() && needs.build.result == 'success' &&
+      needs.build.outputs.digest != '' &&
+      (needs.secure_boot_sign.result == 'success' ||
+      (needs.secure_boot_sign.result == 'skipped' &&
+      (github.ref != 'refs/heads/main' || inputs.architecture != 'x86_64' || !inputs.push_image))) &&
+      (github.ref == 'refs/heads/main' ||
+      (github.ref == 'refs/heads/stable' && !inputs.channel_ownership)) &&
+      inputs.push_image }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - name: Checkout Tromso source
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+
+      - name: Login to GHCR (podman)
+        run: echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull staged image by digest
+        env:
+          IMAGE_DIGEST: ${{ needs.secure_boot_sign.outputs.digest || needs.build.outputs.digest }}
+          IMAGE_REF: ${{ inputs.image_name }}:publish-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          sudo podman pull "${STAGING_IMAGE}@${IMAGE_DIGEST}"
+          sudo podman tag "${STAGING_IMAGE}@${IMAGE_DIGEST}" "localhost/${IMAGE_REF}"
+
+      - name: Checkout Secure Boot verification tooling
+        if: ${{ github.ref == 'refs/heads/main' && inputs.push_image && inputs.architecture == 'x86_64' }}
+        run: |
+          set -euo pipefail
+          mkdir .tunaos-secure-boot
+          git -C .tunaos-secure-boot init -q
+          git -C .tunaos-secure-boot remote add origin https://github.com/tuna-os/tunaOS
+          git -C .tunaos-secure-boot sparse-checkout init --cone
+          git -C .tunaos-secure-boot sparse-checkout set installer-medium/secure-boot scripts/lib
+          git -C .tunaos-secure-boot fetch -q --depth 1 origin c85cf546e42bdeaa7aaa551ae27381593f6d9444
+          git -C .tunaos-secure-boot checkout -q --detach FETCH_HEAD
+
+      - name: Install Secure Boot verification tools
+        if: ${{ github.ref == 'refs/heads/main' && inputs.push_image && inputs.architecture == 'x86_64' }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends sbsigntool
+
+      - name: Verify the Secure Boot layer
+        if: ${{ github.ref == 'refs/heads/main' && inputs.push_image && inputs.architecture == 'x86_64' }}
+        env:
+          IMAGE_REF: ${{ inputs.image_name }}:publish-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          sudo .tunaos-secure-boot/installer-medium/secure-boot/image/verify-image.sh \
+            "localhost/${IMAGE_REF}"
+
+      - name: Verify every layer ends with the tar end marker
+        env:
+          IMAGE_REF: ${{ inputs.image_name }}:publish-${{ github.run_id }}
+        run: |
+          set -o pipefail
+          sudo podman save --format docker-archive "localhost/${IMAGE_REF}" \
+            | python3 -I scripts/check-layer-tar-eof.py
+
+      - name: Verify release keys
+        run: python3 files/boot-keys/check-release-keys.py --release
+
+      - name: Push public tags
+        id: push
+        env:
+          IMAGE_REF: ${{ inputs.image_name }}:publish-${{ github.run_id }}
           CHANNEL_OWNER: ${{ inputs.channel_ownership }}
           TAG_SUFFIX: ${{ inputs.tag_suffix }}
         run: |
-          python3 files/boot-keys/check-release-keys.py --release
-          # Channels: main = nightly trunk (also owns :latest); stable =
-          # release bookmark. Only the channel owner (x86_64) gets the bare
-          # tags; every other architecture gets suffixed tags only, so it
-          # cannot regress the image x86_64 consumers resolve.
+          set -euo pipefail
           TAGS=$(scripts/resolve-image-tags.sh --ref "$GITHUB_REF" --sha "$GITHUB_SHA" \
             --channel-owner "$CHANNEL_OWNER" --tag-suffix "$TAG_SUFFIX")
           for tag in $TAGS; do
-            sudo podman tag "localhost/${IMAGE_REF}" \
-              "${IMAGE_REGISTRY}/${IMAGE_NAME}:${tag}"
-            for i in 1 2 3; do
-              sudo podman push --digestfile "/tmp/digest-${tag}" \
-                "${IMAGE_REGISTRY}/${IMAGE_NAME}:${tag}" && break
-              echo "Retry $i..."; sleep 5
+            image="${IMAGE_REGISTRY}/${IMAGE_NAME}:${tag}"
+            sudo podman tag "localhost/${IMAGE_REF}" "$image"
+            for attempt in 1 2 3; do
+              if sudo podman push --digestfile "/tmp/digest-${tag}" "$image"; then
+                break
+              fi
+              if [ "$attempt" -eq 3 ]; then
+                exit 1
+              fi
+              echo "Retry $attempt..."
+              sleep 5
             done
           done
-          # The digest of the manifest as pushed. `podman inspect .Digest` on
-          # the local image is the digest it was imported with, which push
-          # changes by recompressing the layers; cosign then 404s on it (run
-          # 37128881064).
           digest=$(sudo cat "/tmp/digest-${GITHUB_SHA}${TAG_SUFFIX}")
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
       - name: Trivy image scan
         if: ${{ (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/stable' && !inputs.channel_ownership)) && inputs.push_image }}
         continue-on-error: true
-        # The scan aquasecurity/trivy-action v0.36.0 ran: Trivy v0.70.0, SARIF
-        # to trivy-results.sarif. The aquasecurity org's IP allow list rejects
-        # the runner token, so actions.lock cannot verify its actions; run the
-        # image by digest instead. The action ignored `severity` for SARIF
-        # output, so no severity filter is set here either.
         env:
           IMAGE_DIGEST: ${{ steps.push.outputs.digest }}
         run: |
@@ -513,16 +675,32 @@ jobs:
         with:
           sarif_file: trivy-results.sarif
 
-      - name: Build summary
-        if: always()
+  cleanup:
+    name: Clean staging versions (${{ inputs.architecture }})
+    needs: [build, secure_boot_sign, publish]
+    if: ${{ always() }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Delete staging versions
+        if: ${{ needs.build.outputs.staging_tag != '' }}
         env:
-          ARCHITECTURE: ${{ inputs.architecture }}
-          TAG_SUFFIX: ${{ inputs.tag_suffix }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PACKAGE_NAME: ${{ inputs.image_name }}-staging
+          STAGING_TAG: ${{ needs.build.outputs.staging_tag }}
         run: |
-          if [ "$ARCHITECTURE" = "x86_64" ]; then
-            echo "## Build Summary" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "## Build Summary (${ARCHITECTURE})" >> $GITHUB_STEP_SUMMARY
-          fi
-          echo "- **Target**: \`${BST_TARGET}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- **Image**: \`${IMAGE_REGISTRY}/${IMAGE_NAME}:latest${TAG_SUFFIX}\`" >> $GITHUB_STEP_SUMMARY
+          set -euo pipefail
+          versions=$(gh api --paginate \
+            "orgs/${GITHUB_REPOSITORY_OWNER}/packages/container/${PACKAGE_NAME}/versions?per_page=100" \
+            --jq '.[] | [.id, (.metadata.container.tags[]?)] | @tsv')
+          while IFS=$'\t' read -r version tag; do
+            if [ "$tag" = "${STAGING_TAG}-unsigned" ] || [ "$tag" = "${STAGING_TAG}-signed" ]; then
+              gh api --method DELETE \
+                "orgs/${GITHUB_REPOSITORY_OWNER}/packages/container/${PACKAGE_NAME}/versions/${version}" \
+                >/dev/null
+            fi
+          done <<< "$versions"

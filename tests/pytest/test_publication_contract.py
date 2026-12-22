@@ -1,4 +1,4 @@
-"""Contract tests for image publication and architecture channel ownership (#314).
+"""Contract tests for image publication and architecture channel ownership (#314, #724).
 
 - Final assembly for every architecture is the repository-owned reusable
   workflow .github/workflows/build-final.yml.
@@ -6,8 +6,8 @@
   tags (:latest, :nightly, :nightly-YYYYMMDD, :stable, :stable-YYYYMMDD) belong
   to x86_64 only (channel_ownership=true). Any other architecture must pass a
   non-empty suffix and never gets a bare channel tag.
-- Signing stays in build-tromso-multirunner.yml, the identity README.md's
-  cosign verify instructions trust. build-final.yml has no id-token grant.
+- Secure Boot signing is isolated from build and publication; cosign stays in
+  build-tromso-multirunner.yml, whose identity README.md trusts.
 """
 
 import os
@@ -157,7 +157,7 @@ def test_final_build_inputs_are_declared_and_used():
 
 
 def test_push_step_resolves_tags_through_the_contract_script():
-    steps = _load(CALLEE)["jobs"]["build_final"]["steps"]
+    steps = _load(CALLEE)["jobs"]["publish"]["steps"]
     push = next(step for step in steps if step.get("id") == "push")
     assert "scripts/resolve-image-tags.sh" in push["run"]
     assert push["env"]["CHANNEL_OWNER"] == "${{ inputs.channel_ownership }}"
@@ -168,7 +168,7 @@ def test_push_step_resolves_tags_through_the_contract_script():
 
 
 def test_x86_only_checks_stay_x86_only():
-    steps = _load(CALLEE)["jobs"]["build_final"]["steps"]
+    steps = _load(CALLEE)["jobs"]["build"]["steps"]
     for step in steps:
         run = step.get("run", "")
         if ("getcap" in run or "leaked overlay whiteouts" in run
@@ -183,12 +183,22 @@ def test_final_build_has_no_signing_identity():
     assert "id-token" not in code
     assert "cosign" not in code
     assert callee["permissions"] == {"contents": "read"}
-    job = callee["jobs"]["build_final"]
+    job = callee["jobs"]["build"]
     assert job["permissions"] == {
+        "contents": "read", "packages": "write",
+    }
+    assert callee["jobs"]["secure_boot_sign"]["permissions"] == {
+        "contents": "read", "packages": "write",
+    }
+    assert callee["jobs"]["publish"]["permissions"] == {
         "contents": "read", "packages": "write", "security-events": "write",
     }
+    assert callee[True]["workflow_call"]["outputs"]["digest"]["value"] == (
+        "${{ jobs.publish.outputs.digest }}"
+    )
     for caller_job in _final_jobs().values():
-        assert caller_job["permissions"] == job["permissions"]
+        assert caller_job["permissions"]["packages"] == "write"
+        assert caller_job["permissions"]["security-events"] == "write"
 
 
 def test_signing_stays_in_existing_identity_workflow():

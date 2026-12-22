@@ -40,4 +40,4 @@ def test_build_final_asks_qt_for_fonts():
     assert (REPO / "scripts/image-checks/qt-fonts.qml").is_file()
     assert 'scripts/check-image-qt-fonts.sh "localhost/${IMAGE_REF}"' in BUILD_FINAL
     check = BUILD_FINAL.index("check-image-qt-fonts.sh")
-    assert BUILD_FINAL.index("just export") < check < BUILD_FINAL.index("name: Push to GHCR")
+    assert BUILD_FINAL.index("just export") < check < BUILD_FINAL.index("name: Stage unsigned image in GHCR")

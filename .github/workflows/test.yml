@@ -265,7 +265,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           repository: tuna-os/bst-ci
-          ref: 259a0db34ce2eb83c7dc692ed27a0d0a5cdc3665  # keep equal to the multirunner-build.yml pin
+          ref: e4927b24a31e0a91e24009fb334fadd2618c9dac  # keep equal to the multirunner-build.yml pin
           path: .bst-ci
           persist-credentials: false
 
@@ -294,7 +294,7 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.graph == 'true') }}
     runs-on: ubuntu-24.04
     container:
-      image: registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2:64eb0b4930d57a92710822898fb73af6cc1ae35d
+      image: registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2@sha256:2ca3b449b594e9284bd60f436a4efad1365116b7d3d7129fd08b7a4f459d3561  # bst2:64eb0b4930d57a92710822898fb73af6cc1ae35d
       # BuildStream's CAS stager needs a real FUSE device; a plain container
       # job has neither /dev/fuse nor CAP_SYS_ADMIN by default.
       options: --privileged --device /dev/fuse
