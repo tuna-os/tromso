@@ -59,6 +59,14 @@ def test_guards_are_present(name):
         assert pattern in text, (name, pattern)
 
 
+@pytest.mark.parametrize("name", UPSTREAM)
+def test_guards_have_grep_in_the_sandbox(name):
+    # runtime-gnu has no grep. Without it every `grep -qxF` fails and every
+    # sensitive path is reported as unreviewed (tuna-os/tromso#735).
+    doc = yaml.safe_load((ELEMENTS / name).read_text())
+    assert "freedesktop-sdk.bst:components/grep.bst" in doc["build-depends"], name
+
+
 def test_bluefin_common_does_not_use_find():
     text = (ELEMENTS / "bluefin-common.bst").read_text()
     assert not re.search(r"^\s*find\s", text, re.M)

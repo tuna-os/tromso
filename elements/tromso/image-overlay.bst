@@ -19,10 +19,12 @@ depends:
 # The artwork guard below uses `find`, but `manual` elements build in a
 # minimal sandbox without findutils (nightly multi-runner red since
 # 2026-09-26: `sh: find: command not found`, exit 127). Same pattern as
-# elements/kde-linux-deps/microcode.bst.
+# elements/kde-linux-deps/microcode.bst. The payload guards below also use
+# `grep`, which runtime-gnu does not include either.
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
 - freedesktop-sdk.bst:components/findutils.bst
+- freedesktop-sdk.bst:components/grep.bst
 
 variables:
   strip-binaries: ""

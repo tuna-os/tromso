@@ -13,8 +13,10 @@ sources:
   path: files/tromso/upstream-payload.allowed
   directory: reviewed
 
+# The payload guards below use `grep`, which runtime-gnu does not include.
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
+- freedesktop-sdk.bst:components/grep.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
