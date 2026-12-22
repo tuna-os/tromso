@@ -69,7 +69,11 @@ Free GitHub runners can't hold the whole KDE build, so it's split:
    The job checks out the script from bst-ci at run time. This repository no
    longer contains a copy.
 2. **build_core** — builds the bootstrap set, pushes the CAS as
-   `ghcr.io/…/cache-tromso-core:latest` (zstd tarball via oras).
+   `ghcr.io/…/cache-tromso-core:latest` (zstd tarball via oras). A branch
+   other than `main` pushes its archives under a tag of its own.
+   A dispatch with `runner=runs-on` runs this one job on the AWS pool
+   `bst-amd64` of [tuna-os/ci](https://github.com/tuna-os/ci/blob/main/docs/runs-on-aws.md).
+   The other jobs, the schedule and all other events stay on GitHub's runners.
 3. **build_deps** (matrix) — each chunk restores core + its own previous CAS,
    builds, pushes `cache-tromso-<chunk>:{latest,<cache-key>}`. The job skips a
    chunk when GHCR already has its exact cache key.
