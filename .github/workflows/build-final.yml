@@ -63,6 +63,11 @@ on:
         description: 'JSON map of chunk cache keys from the multirunner plan'
         required: true
         type: string
+      cache_tag:
+        description: 'Rolling tag of the CAS archives this run wrote: latest on main, one per ref elsewhere'
+        required: false
+        default: latest
+        type: string
       element_keys:
         description: 'The planning job element_keys output: name=key for each planned element'
         type: string
@@ -191,6 +196,7 @@ jobs:
         env:
           MATRIX_KEYS: ${{ inputs.matrix_keys }}
           CACHE_KEYS: ${{ inputs.cache_keys }}
+          CACHE_TAG: ${{ inputs.cache_tag }}
           CACHE_SUFFIX: ${{ inputs.cache_suffix }}
         run: |
           mkdir -p ~/.cache/buildstream
@@ -204,18 +210,29 @@ jobs:
           # cuts. A missing chunk costs rebuild time here, never correctness.
           # CACHE_SUFFIX keeps each architecture's CAS in its own namespace.
           BASE="ghcr.io/${REPO_LOWER}/cache-${CACHE_IMAGE}${CACHE_SUFFIX}"
-          scripts/cas-restore-stream.sh "${BASE}-core:latest" \
-            || echo "::warning::core CAS unavailable — build_final rebuilds it"
+          # Only main writes the bare tags. Any other ref writes its archives
+          # under CACHE_TAG (tuna-os/bst-ci#218), so read those first there.
+          restore_first() {
+            local stage="$1" tag
+            shift
+            for tag in "$@"; do
+              if scripts/cas-restore-stream.sh "${BASE}-${stage}:${tag}"; then return 0; fi
+            done
+            echo "::warning::no CAS for ${stage} — build_final rebuilds it"
+          }
+          core_tags=(latest)
+          if [ "$CACHE_TAG" != latest ]; then core_tags=("$CACHE_TAG" latest); fi
+          restore_first core "${core_tags[@]}"
           df -h /
 
           echo "$MATRIX_KEYS" | jq -r '.[]' | while read -r chunk; do
             CACHE_KEY=$(echo "$CACHE_KEYS" | jq -r --arg c "$chunk" '.[$c] // empty')
-            if [ -n "$CACHE_KEY" ] \
-               && scripts/cas-restore-stream.sh "${BASE}-${chunk}:${CACHE_KEY}"; then
-              :
-            elif ! scripts/cas-restore-stream.sh "${BASE}-${chunk}:latest"; then
-              echo "::warning::no CAS for ${chunk} — build_final rebuilds it"
+            tags=()
+            if [ "$CACHE_TAG" != latest ]; then
+              tags+=(${CACHE_KEY:+"${CACHE_TAG}-${CACHE_KEY}"} "$CACHE_TAG")
             fi
+            tags+=(${CACHE_KEY:+"$CACHE_KEY"} latest)
+            restore_first "$chunk" "${tags[@]}"
             df -h /
           done
 
