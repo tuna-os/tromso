@@ -22,9 +22,12 @@ JUNCTION = ELEMENTS / "kde-buildstream.bst"
 WORKFLOW = REPO / ".github" / "workflows" / "track-bst-sources.yml"
 
 # Elements (relative to elements/) that may reference the junction. Step 10
-# group 1 (tuna-os/tromso#533) switched Qt-free leaf components (groups 1 and 2), all
-# referenced from kde/deps.bst.
-ALLOWED_USERS = frozenset({"kde/deps.bst", "kde-linux-deps/kmscon.bst"})
+# (tuna-os/tromso#533) switched Qt-free leaf components (groups 1 and 2). They
+# are referenced from kde/deps.bst, or from a small local element that adds
+# Tromsø's own files or integration commands.
+ALLOWED_USERS = frozenset(
+    {"kde/deps.bst", "kde-linux-deps/kmscon.bst", "kde-linux-deps/zsh.bst"}
+)
 
 REFERENCE = re.compile(r"\bkde-buildstream\.bst\b")
 

@@ -129,9 +129,23 @@ depends:
 - kde-linux-deps/solaar.bst
 - kde-buildstream.bst:components/ydotool.bst
 - kde-buildstream.bst:components/libratbag.bst
+# Runtime dependencies of libratbag that upstream omits
+- freedesktop-sdk.bst:components/json-c.bst
+- freedesktop-sdk.bst:components/json-glib.bst
+- freedesktop-sdk.bst:components/libevdev.bst
+- freedesktop-sdk.bst:components/libgudev.bst
+- freedesktop-sdk.bst:components/libunistring.bst
 - kde-linux-deps/steam-devices.bst
 - kde-buildstream.bst:components/pam-u2f.bst
 - kde-buildstream.bst:components/yubikey-manager.bst
+# Runtime dependencies of yubikey-manager that upstream omits
+- freedesktop-sdk.bst:components/python3-click.bst
+- freedesktop-sdk.bst:components/python3-cryptography.bst
+- freedesktop-sdk.bst:components/libfido2.bst
+- kde-linux-deps/python-fido2.bst
+- kde-linux-deps/python-keyring.bst
+- kde-linux-deps/python-pskc.bst
+- kde-linux-deps/pyscard.bst
 - kde-buildstream.bst:components/acsccid.bst
 - kde-linux-deps/usb-modeswitch.bst
 - kde-linux-deps/usbmuxd.bst
@@ -198,7 +212,7 @@ depends:
 
 # Shell
 - kde-linux-deps/fish.bst
-- kde-buildstream.bst:components/zsh.bst
+- kde-linux-deps/zsh.bst
 
 # Zsh plugins
 - kde-buildstream.bst:components/zsh-autosuggestions.bst
@@ -274,6 +288,14 @@ depends:
 
 # Android tools (ADB/fastboot)
 - kde-buildstream.bst:components/android-tools.bst
+# Runtime dependencies of android-tools that upstream omits (e2fsprogs is
+# listed under "Filesystem support")
+- freedesktop-sdk.bst:components/protobuf.bst
+- freedesktop-sdk.bst:components/abseil-cpp.bst
+- freedesktop-sdk.bst:components/brotli.bst
+- freedesktop-sdk.bst:components/lz4.bst
+- freedesktop-sdk.bst:components/zstd.bst
+- freedesktop-sdk.bst:components/libusb.bst
 
 # Audio encoding/decoding
 - kde-buildstream.bst:components/libopusenc.bst
@@ -287,7 +309,6 @@ depends:
 - kde-linux-deps/libraw.bst
 
 # Image codecs (HDR/JPEG XR)
-- kde-linux-deps/imath.bst
 - kde-buildstream.bst:components/openexr.bst
 - kde-buildstream.bst:components/jxrlib.bst
 
