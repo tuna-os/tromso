@@ -78,4 +78,8 @@ sources:
   url: kde:plasma/libplasma.git
   track: master
   ref: v6.5.90-89-g4ca334ae667b8268ae39527e026805060dae4399
-
+# Upstream 7c23f113: Qt 6.12 renamed the engine property that holds the shared
+# tooltip. Without this, attached tooltips lose the Plasma style. Drop when the
+# ref moves past that commit.
+- kind: patch
+  path: patches/libplasma/0005-style-attached-tooltips-with-qt-6.12.patch

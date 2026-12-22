@@ -94,15 +94,6 @@ variables:
     -DDocBookXML4_DTD_DIR=/usr/share/xml/docbook/xml-dtd/4.5
     -DDocBookXSL_DIR=/usr/share/xml/docbook/xml/xsl-stylesheets
 
-config:
-  configure-commands:
-    (<):
-    # Qt 6.12's private QWaylandDisplay::setLastInputDevice takes a
-    # QWaylandSurface* instead of a QWaylandWindow*. No upstream fix at the
-    # pinned ref; the sed is a no-op once appmenu.cpp already passes the surface.
-    - |
-      sed -i 's/setLastInputDevice(device, 1, waylandWindow)/setLastInputDevice(device, 1, waylandWindow->waylandSurface())/' appmenu/appmenu.cpp
-
 sources:
 - kind: git_repo
   url: kde:plasma/plasma-workspace.git
@@ -122,3 +113,7 @@ sources:
   path: patches/plasma-workspace/0006-make-interactiveconsole-optional.patch
 - kind: patch
   path: patches/plasma-workspace/0007-make-shellprivate-textwidgets-optional.patch
+# Upstream 070142dc: Qt 6.12's private QWaylandDisplay::setLastInputDevice
+# takes a surface. Drop when the ref moves past that commit.
+- kind: patch
+  path: patches/plasma-workspace/0008-appmenu-compile-with-qt-6.12.patch

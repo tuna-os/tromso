@@ -19,6 +19,8 @@ variables:
     -DGAMMARAY_INSTALL_QT_LAYOUT=ON
 
 sources:
+# 3.4.1 is the first release that links with Qt 6.12, which no longer exports
+# the private QtQml symbols that 3.4.0 used.
 - kind: tar
-  url: github:KDAB/GammaRay/releases/download/v3.4.0/gammaray-3.4.0.tar.gz
-  ref: bcac8aa24671bcfd563213f5cfd9e61cf555b22ee3896e8111a5c3a588aacadf
+  url: github:KDAB/GammaRay/releases/download/v3.4.1/gammaray-3.4.1.tar.gz
+  ref: f3b9e28a6d799a3b798e9e0dfde52481a9b8aa6aeb68c65890b3736731603740

@@ -446,6 +446,10 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   `git apply --check` to `elements/qt/{qtbase,qttools,qtvirtualkeyboard}.bst`
   and `project.conf` (patch 0004) at the pinned ref `ee0596ee`, fetched from
   invent.kde.org, and all apply.
+- Three pinned KDE sources needed a fix for private Qt API that 6.12 changed:
+  GammaRay moves to 3.4.1 (link failure), and plasma-workspace (compile
+  failure) and libplasma (style of attached tooltips) each carry the upstream
+  commit as a patch. `tests/pytest/test_qt612_compat.py` keeps them in place.
 - The full build, the boot proof and the Plasma session test are the proof,
   and they are still to be done. The contributor environment has no
   BuildStream container, so CI and the image build must supply them.
