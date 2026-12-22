@@ -310,6 +310,9 @@ depends:
 - kde-linux-deps/libraw.bst
 
 # Image codecs (HDR/JPEG XR)
+# Upstream builds openexr without the exr* command-line tools (exrheader,
+# exrinfo and others). Tromsø drops them on purpose: the image needs only the
+# library.
 - kde-buildstream.bst:components/openexr.bst
 - kde-linux-deps/jxrlib.bst
 

@@ -10,7 +10,7 @@ merge without proof. For more detail, each section names its source document.
 |---|---|
 | `elements/` | All BuildStream elements. `elements/kde/` is Plasma and Qt, `elements/tromso/` is the Tromsø layer, `elements/oci/` assembles the image. |
 | `elements/freedesktop-sdk.bst` | The junction that supplies the base system. |
-| `elements/kde-buildstream.bst` | A pinned junction to the official KDE BuildStream recipes. No element uses it yet. |
+| `elements/kde-buildstream.bst` | A pinned junction to the official KDE BuildStream recipes. Qt-free leaf components come from it (step 10, #533). `ALLOWED_USERS` in `tests/pytest/test_kde_buildstream_junction.py` lists the elements that may use it. |
 | `files/`, `patches/`, `include/` | Files that the elements install, source patches, and shared YAML (aliases, mirrors). |
 | `tromso/` | The live ISO: `Containerfile`, live-session setup, the dracut module. |
 | `Justfile`, `iso.justfile`, `just/` | All commands. Run BuildStream only through `just bst`. |
@@ -213,8 +213,10 @@ toward them, and toward `projectbluefin/dakota`, in small steps.
 [The alignment plan](UPSTREAM-ALIGNMENT.md) has the survey and the steps.
 Issue #521 tracks the work, and each step has its own issue (#525 to #537).
 
-- `elements/kde-buildstream.bst` came with pull request #524. It is a pinned
-  junction that no element uses, so it does not change the image.
+- `elements/kde-buildstream.bst` came with pull request #524 as a pinned
+  junction that no element used. Step 10 (#533) now takes Qt-free leaf
+  components from it, so a change of its pin changes the image and needs a
+  full build and a boot proof.
 - A step that changes a junction or replaces local elements changes many
   cache keys. Such a step needs a full build and a booted proof.
 
