@@ -13,8 +13,9 @@ Tromso is a bootable OCI/bootc image running KDE Plasma 6. It is built with
 methodology as [GNOME OS](https://gitlab.gnome.org/GNOME/gnome-build-meta) and
 [Project Bluefin dakota](https://github.com/projectbluefin/dakota).
 
-All KDE `.bst` elements (Qt6, Frameworks, Plasma, Apps, base image) live directly in
-this repo's `elements/` tree — see `AGENTS.md` for the current structure.
+The KDE `.bst` elements (Frameworks, Plasma, Apps, base image) live directly in
+this repo's `elements/` tree. Qt 6 comes from the `elements/kde-buildstream.bst`
+junction — see `AGENTS.md` for the current structure.
 
 Reference sources used during development:
 
@@ -23,7 +24,7 @@ Reference sources used during development:
 | [`invent.kde.org/kde-linux/kde-linux`](https://invent.kde.org/kde-linux/kde-linux) | Authoritative KDE package list and versions |
 | [`projectbluefin/dakota`](https://github.com/projectbluefin/dakota) | OCI/bootc composition patterns, Justfile |
 | [`GNOME/gnome-build-meta`](https://gitlab.gnome.org/GNOME/gnome-build-meta) | Build infrastructure patterns (bootc, initramfs, etc.) |
-| [`freedesktop-sdk`](https://freedesktop-sdk.io/) | Base SDK — Qt6, systemd, kernel, Mesa, pipewire, etc. |
+| [`freedesktop-sdk`](https://freedesktop-sdk.io/) | Base SDK — systemd, kernel, Mesa, pipewire, etc. |
 
 ---
 
@@ -37,8 +38,9 @@ tuna-os/tromso (this repo)
 │   └── aliases.yml               # URL aliases (kde:, github:, gnome:, etc.)
 └── elements/
     ├── freedesktop-sdk.bst       # Junction → freedesktop-sdk (base SDK)
+    ├── kde-buildstream.bst       # Junction → KDE's BuildStream recipes (Qt 6, some components)
     ├── kde/                      # KDE stack (consolidated in from kde-build-meta)
-    │   ├── qt6/                  # Qt6 base, declarative, multimedia, etc.
+    │   ├── qt6/                  # QtSpeech only; the other Qt modules come from kde-buildstream.bst
     │   ├── frameworks/           # kcoreaddons, kio, kirigami, kwin deps, etc.
     │   ├── libs/                 # libkscreen, qcoro, phonon, etc.
     │   ├── plasma/               # plasma-workspace, kwin, sddm, discover, etc.
@@ -83,13 +85,14 @@ tuna-os/tromso (this repo)
             └── tromso-stack.bst  # Combined: kde-linux/stack + tromso/deps
 ```
 
-All KDE `.bst` elements live directly in this repo — the former
+All KDE `.bst` elements except Qt live directly in this repo — the former
 `tuna-os/kde-build-meta` junction was removed and its elements consolidated
 into `elements/` (`kde/`, `kde-linux-deps/`, `kde-linux-system/`, `core/`,
 `core-deps/`, `patches/`, `files/`, `keys/`, `plugins/`; see `AGENTS.md` for
 the full history). The role formerly played by the `kde-build-meta` junction
 (`gnome-build-meta` scaffolding rebranded for KDE) is now filled by this
-repo's own `elements/` tree plus the `freedesktop-sdk` junction.
+repo's own `elements/` tree plus the `freedesktop-sdk` and `kde-buildstream`
+junctions.
 
 ---
 
@@ -97,7 +100,8 @@ repo's own `elements/` tree plus the `freedesktop-sdk` junction.
 
 ```
 freedesktop-sdk (base SDK, via elements/freedesktop-sdk.bst junction)
-    └── elements/kde/              # Qt6, Frameworks 6, Plasma 6, KDE Applications
+    └── kde-buildstream.bst:qt/    # Qt 6 (junction)
+    └── elements/kde/              # Frameworks 6, Plasma 6, KDE Applications
     └── elements/kde-linux-deps/   # KDE Linux base deps
     └── elements/kde-linux-system/ # system config, initramfs, signed modules
             └── oci/kde-linux/     # KDE Linux base image

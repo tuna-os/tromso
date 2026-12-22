@@ -68,14 +68,17 @@ jobs:
       # That run did 1232 element-builds to produce 365 distinct elements —
       # 3.4x duplication, most of it these.
       #
+      # The Qt times are from the local Qt 6.10 elements, before Qt came from
+      # kde-buildstream.bst:qt/ (6.12, tuna-os/tromso#534).
+      #
       #   webkitgtk-6.0    249 min (92% of a chunk's 270 min budget)
       #   llvm             126 min x 5 chunks
-      #   qt6-qtdeclarative 57 min x 3 chunks
-      #   qt6-qtbase        43 min x 3 chunks
+      #   qt/qtdeclarative  57 min x 3 chunks
+      #   qt/qtbase         43 min x 3 chunks
       #   rust              35 min x 5 chunks
-      #   qt6-qtquick3d     17 min
+      #   qt/qtquick3d      17 min
       #   glycin            13 min x 4 chunks
-      #   qt6-qttools       13 min x 3 chunks
+      #   qt/qttools        13 min x 3 chunks
       #   cargo-c           13 min x 4 chunks
       #   doxygen           12 min x 5 chunks
       #   gdb               12 min x 3 chunks

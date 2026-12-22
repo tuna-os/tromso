@@ -235,6 +235,28 @@ def test_junction_overrides_freedesktop_sdk():
     ), "the nested freedesktop-sdk junction must be overridden: one base"
 
 
+def test_current_files_do_not_name_the_removed_qt_elements():
+    """Workflows and living docs must use the junction names, not qt6-<module>.
+
+    Records of an earlier state (UPSTREAM-ALIGNMENT.md, triage and
+    investigation documents) may keep the old names, so they are not checked.
+    """
+    files = sorted((REPO / ".github").rglob("*.yml"))
+    files += [REPO / name for name in (
+        "AGENTS.md", "README.md", "SPEC.md", "docs/ARCHITECTURE.md",
+        "docs/MAINTAINING.md", "docs/OBSERVABILITY.md",
+        "docs/ci-and-iso-pipeline.md",
+    )]
+    old_name = re.compile(rf"\bqt6-({'|'.join(sorted(UPSTREAM_QT))})\b")
+    offenders = [
+        f"{path.relative_to(REPO)}:{number}: {line.strip()}"
+        for path in files
+        for number, line in enumerate(path.read_text().splitlines(), 1)
+        if old_name.search(line)
+    ]
+    assert not offenders, "Use kde-buildstream.bst:qt/<module>.bst:\n" + "\n".join(offenders)
+
+
 def test_no_python_bindings_off_element_depends_on_pyside():
     """Elements built with BUILD_PYTHON_BINDINGS=OFF need no shiboken/pyside."""
     bad = []

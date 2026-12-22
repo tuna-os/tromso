@@ -36,7 +36,9 @@ Upstream Sources (KDE, freedesktop-sdk, system utilities)
 │                           │                            │
 │   kde-linux-deps/ & core-deps/ (Mesa, Audio, Plumbing) │
 │                           │                            │
-│   kde/ (Qt6, Frameworks, Libs, Plasma 6, Apps)         │
+│   kde-buildstream.bst:qt/ (Qt 6 Junction)              │
+│                           │                            │
+│   kde/ (Frameworks, Libs, Plasma 6, Apps)              │
 │                           │                            │
 │   kde-linux-system/ (Initramfs, Kernel modules, Repart)│
 │                           │                            │
@@ -93,9 +95,10 @@ The repository has definitions of elements for these functional domains:
 elements/
 ├── freedesktop-sdk.bst      # External upstream junction to freedesktop-sdk
 ├── gnome-build-meta.bst     # External upstream junction to gnome-build-meta
+├── kde-buildstream.bst      # External upstream junction to the KDE recipes (Qt 6, some components)
 ├── core/ & core-deps/       # The few local overrides that the junctions do not supply
-├── kde/                     # KDE software stack (Qt 6, Frameworks 6, Plasma 6, Apps)
-│   ├── qt6/                 # Qt 6 base libraries and modules (~30 elements)
+├── kde/                     # KDE software stack (Frameworks 6, Plasma 6, Apps)
+│   ├── qt6/                 # QtSpeech only; the other Qt modules come from kde-buildstream.bst
 │   ├── frameworks/          # KDE Frameworks 6 (~70 elements)
 │   ├── libs/                # Shared KDE libraries (~17 elements)
 │   ├── plasma/              # KDE Plasma desktop shell and services (~41 elements)

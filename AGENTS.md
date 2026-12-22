@@ -65,7 +65,10 @@ refs, patch queues (`patches/freedesktop-sdk`, `patches/freedesktop-sdk-dakota`,
 `patches/gnome-build-meta`) and options (`x86_64_v3`) are the same as in
 `projectbluefin/dakota`, so junction elements get Dakota's cache keys and come
 from `cache.projectbluefin.io`. Do not track or bump these two junctions on
-their own; follow Dakota (tuna-os/bst-ci `follow-junctions.yml`). Do not copy
+their own; follow Dakota (tuna-os/bst-ci `follow-junctions.yml`). Qt is the
+exception to the local tree: it comes from a third junction,
+`elements/kde-buildstream.bst` (`qt/`), with Tromso's fixes in
+`patches/kde-buildstream`. Do not copy
 a junction element into `elements/` to change it: a local element never
 shares Dakota's cache key, and neither does anything above it. Tromso's own
 freedesktop-sdk patches go in `patches/freedesktop-sdk-tromso`.

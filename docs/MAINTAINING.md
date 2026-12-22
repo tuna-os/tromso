@@ -8,7 +8,7 @@ merge without proof. For more detail, each section names its source document.
 
 | Path | Contents |
 |---|---|
-| `elements/` | All BuildStream elements. `elements/kde/` is Plasma and Qt, `elements/tromso/` is the Tromsø layer, `elements/oci/` assembles the image. |
+| `elements/` | All BuildStream elements. `elements/kde/` is Plasma, KDE Frameworks and the KDE applications, `elements/tromso/` is the Tromsø layer, `elements/oci/` assembles the image. |
 | `elements/freedesktop-sdk.bst` | The junction that supplies the base system. |
 | `elements/kde-buildstream.bst` | A pinned junction to the official KDE BuildStream recipes. It supplies Qt (`qt/`) and 20 leaf components (`components/`, used in `elements/kde/deps.bst`). |
 | `files/`, `patches/`, `include/` | Files that the elements install, source patches, and shared YAML (aliases, mirrors). |
@@ -149,7 +149,7 @@ open from the `auto/track-elements` branch. The title is
   opens `auto/track-kde-frameworks` titled
   `chore(deps): track KDE Frameworks sources`. Do not automerge it. Merge only
   after green CI, a full image build and a boot proof. The workflow does not
-  track Plasma and Applications until Qt 6.11 lands (#534).
+  track Plasma and Applications. They move in step 12 (#535).
 - Read the diff. It must change only `ref:` lines.
 - Two elements track a branch of a different project:
   `elements/tromso/bluefin-common.bst` and `elements/tromso/image-overlay.bst`.

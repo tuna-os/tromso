@@ -32,20 +32,22 @@ Never post account credentials or API keys in issues or pull requests.
 
 ## Architecture
 
-Tromso uses one repository. All KDE, Plasma, and freedesktop-sdk `.bst`
-elements are in `elements/`. They came from the former `tuna-os/kde-build-meta`
-junction repository, which is now archived. This structure prevents nested
+Tromso uses one repository. The KDE Frameworks, Plasma and application `.bst`
+elements are in `elements/`. Qt comes from the `kde-buildstream` junction. The
+local elements came from the former `tuna-os/kde-build-meta` junction
+repository, which is now archived. This structure prevents nested
 junction bugs and stale references between repositories:
 
 ```
 tuna-os/tromso
 ├── elements/
-│   ├── kde/                  qt6 (~30), frameworks (~70), libs (~17), plasma (~41), apps (~9)
+│   ├── kde/                  qt6 (QtSpeech only), frameworks (~70), libs (~17), plasma (~41), apps (~9)
 │   ├── kde-linux-deps/       KDE-Linux-specific system dependencies
 │   ├── kde-linux-system/     image/initramfs/repart config
 │   ├── core-deps/, core/     the few local dependencies the junctions do not supply
 │   ├── freedesktop-sdk.bst   external junction, same pin as projectbluefin/dakota
 │   ├── gnome-build-meta.bst  external junction, same pin as projectbluefin/dakota
+│   ├── kde-buildstream.bst   external junction to the KDE recipes: Qt and some components
 │   ├── tromso/                Tromso-specific layers (theming, apps, overlays)
 │   └── oci/tromso.bst        top-level build target → ghcr.io/tuna-os/tromso
 └── Justfile

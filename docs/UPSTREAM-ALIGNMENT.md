@@ -151,7 +151,7 @@ the two projects have a file with the same base name.
 
 | Tromsø directory | Elements | Where the upstream gets the same software |
 |---|---|---|
-| `elements/kde/qt6` | 32 | 29 are in `kde-buildstream:elements/qt/`. Tromsø has 6.10.3. Upstream has 6.12.0. |
+| `elements/kde/qt6` | 1 (32 before step 11) | Step 11 moved 29 to `kde-buildstream.bst:qt/`, and #725 removed 2. Only `qt6-qtspeech.bst` (6.12.0) stays, until step 8. Tromsø and upstream both have Qt 6.12.0. |
 | `elements/kde/frameworks`, `elements/kde/plasma`, `elements/kde/apps` | 120 | 112 are in the generated `kde/` elements of `kde-buildstream!68`. None is on `master`. |
 | `elements/kde/libs` | 17 | 9 are in `kde-buildstream:elements/components/` |
 | `elements/kde-linux-deps` | 197 | 58 in `kde-buildstream`, 30 in freedesktop-sdk-extra, 13 in freedesktop-sdk 26.08, 42 only in gnome-build-meta, 54 only in Tromsø |
@@ -202,7 +202,7 @@ the two projects have a file with the same base name.
 |---|---|---|
 | Element names | `kde-buildstream.bst:qt/qtbase.bst`, `kde/frameworks/kio.bst`, `kde-linux-deps/zsh.bst` | `qt/qtbase.bst`, `kde/kio.bst`, `components/zsh.bst` |
 | KDE sources | `git_repo` with `track: master` and a git-describe ref | kde-builder now. Generated elements with a commit ref in `kde-buildstream!68`. |
-| Qt sources | `tar` with a fixed URL | `anitya`, which finds new releases |
+| Qt sources | Since step 11, the upstream elements at the pinned junction ref. `qt6-qtspeech.bst` has a `tar` with a fixed URL. | `anitya`, which finds new releases |
 | KDE recipes | Written by hand. Patches make some dependencies optional. | Generated from KDE metadata by `utils/update_kde_element.py` |
 | systemd | Local copy of the gnome-build-meta element (`elements/core-deps/systemd.bst`), 6 patches | Patch 2 of the freedesktop-sdk patch queue |
 | Kernel | freedesktop-sdk kernel, local module certificate | Patch 1 of the patch queue changes the kernel configuration |
@@ -466,16 +466,36 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   commit as a patch. `tests/pytest/test_qt612_compat.py` keeps them in place.
 - Proof: no image build of step 11 has passed yet. Do not merge without a
   full image build, the boot proof (live ISO gate and install tests) and the
-  Plasma session test. The builds so far, all with `push_image: false`, each
-  stopped at a failure that is now corrected:
+  Plasma session test. A maintainer must record all three here. The builds so
+  far, all with `push_image: false`, each stopped at a failure. The branch
+  has a fix for each one:
 
-  | Run of `build-tromso-multirunner.yml` | Stopped at |
-  |---|---|
-  | [50486656481](https://github.com/tuna-os/tromso/actions/runs/50486656481) | `qt/qtdeclarative.bst`: Qt host tools did not find `libQt6Core.so.6` (patch 0004) |
-  | [50522010266](https://github.com/tuna-os/tromso/actions/runs/50522010266) | `qt6-shiboken6.bst`: removed, not used |
-  | [50546685724](https://github.com/tuna-os/tromso/actions/runs/50546685724) | `plasma-workspace.bst`: private QtWayland API |
-  | [50939054285](https://github.com/tuna-os/tromso/actions/runs/50939054285) | `tromso/bluefin-common.bst`: no `grep` in the build sandbox |
-  | Job 156418340752 (`overflow0`) | `gammaray.bst`: private QtQml API |
+  | Run of `build-tromso-multirunner.yml` | Commit | Stopped at |
+  |---|---|---|
+  | [50486656481](https://github.com/tuna-os/tromso/actions/runs/50486656481) | `d8550fe` | `qt/qtdeclarative.bst`: Qt host tools did not find `libQt6Core.so.6` (patch 0004) |
+  | [50522010266](https://github.com/tuna-os/tromso/actions/runs/50522010266) | `91458ef` | `qt6-shiboken6.bst`: removed, not used |
+  | [50546685724](https://github.com/tuna-os/tromso/actions/runs/50546685724) | `57c6ab2` | `plasma-workspace.bst`: private QtWayland API |
+  | [50653833217](https://github.com/tuna-os/tromso/actions/runs/50653833217), job [156418340752](https://github.com/tuna-os/tromso/actions/runs/50653833217/job/156418340752) (`core-overflow0`) | `dbbb9e7` | `gammaray.bst`: private QtQml API |
+  | [50939054285](https://github.com/tuna-os/tromso/actions/runs/50939054285), job [157329322961](https://github.com/tuna-os/tromso/actions/runs/50939054285/job/157329322961) (`chunk0-os-release`) | `7fdaddc` | `tromso/bluefin-common.bst`: no `grep` in the build sandbox |
+
+  In the last run, the `build_core` job passed. It builds Qt, `kio` and the
+  Plasma elements in `extra_core_targets`. No job built the final image. No
+  run has the changes made after `7fdaddc`: `grep` in the two payload
+  elements, and patches 0003 (`qml`) and 0005 (CMake and LLVM).
+- The proof needs these runs, in this order:
+  1. `build-tromso-multirunner.yml` on the branch with `push_image: false`.
+     `build_final` must pass, with its step "Verify Qt finds fonts". That
+     step also proves that patch 0003 keeps `qml`. Compare the image size
+     with `main`.
+  2. The live ISO gate, the LUKS and plain install tests, and a Plasma
+     session, with the image from this branch. A dispatch of `build-iso.yml`,
+     `test-luks-install.yml` or `test-plain-install.yml` on the branch is not
+     proof. Those workflows embed `ghcr.io/tuna-os/tromso:latest`, which only
+     `main` publishes, so they would test the old Qt. Use a machine with KVM:
+     build the image with `just build`, put `localhost/tromso:latest` in
+     `tromso/payload_ref` (do not commit that), and run
+     `sudo just debug=1 iso-sd-boot tromso`, `just luks-test-qemu tromso` and
+     `just plain-test-qemu tromso`.
 
 A local hazard, found in step 1: `pytest` writes `__pycache__` into
 `files/kde-linux-system/generate-initramfs`. That directory is a `local`
@@ -485,7 +505,7 @@ does not have this problem. Remove the directory before a local build.
 Order rules:
 
 - Before step 11, `plasma/kwin` and `plasma/plasma-workspace` on `master`
-  set `QT_MIN_VERSION` to 6.11.0, and Tromso had Qt 6.10.3. Step 11 moved Qt
+  set `QT_MIN_VERSION` to 6.11.0, and Tromsø had Qt 6.10.3. Step 11 moved Qt
   to 6.12. Thus, Plasma can move with the Frameworks in step 12.
 
 - Steps 3 and 4 probably each cause a full rebuild. Do not combine them with other
