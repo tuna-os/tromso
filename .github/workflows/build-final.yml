@@ -708,7 +708,9 @@ jobs:
   cleanup:
     name: Clean staging versions (${{ inputs.architecture }})
     needs: [build, secure_boot_sign, publish]
-    if: ${{ always() }}
+    # Nothing staged, nothing to clean. RunsOn retries a machine that AWS took
+    # back only after the run ends, so this job must not wait in the queue then.
+    if: ${{ always() && needs.build.outputs.staging_tag != '' }}
     continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 10
