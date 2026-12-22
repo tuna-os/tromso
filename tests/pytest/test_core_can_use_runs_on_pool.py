@@ -1,10 +1,11 @@
-"""The optional AWS path of the x86_64 core job, and the cache tags of a branch.
+"""The x86_64 build on one AWS machine, and the cache tags of a branch.
 
-Core is hours long and compile-bound; the chunks are not. Only a person's
-dispatch with runner=runs-on moves it (tuna-os/ci decision 0004, wave 2).
+One machine replaces the plan, core and chunk jobs: tuna-os/ci
+docs/buildstream-cache-aws.md. AWS never runs a pull request (decision 0004).
 """
 
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -17,19 +18,107 @@ BUILD = yaml.safe_load((WORKFLOWS / "build-tromso-multirunner.yml").read_text())
 FINAL = yaml.safe_load((WORKFLOWS / "build-final.yml").read_text())
 
 
-def test_hosted_is_the_default():
+def _value(expression, event, runner, variable):
+    """Evaluate one of the two GitHub expressions with Python's `and`/`or`."""
+    code = re.fullmatch(r"\$\{\{(.*)\}\}", expression.strip(), re.S)[1]
+    for name, value in {
+        "github.event_name": event, "inputs.runner": runner,
+        "vars.BST_RUNNER": variable, "github.run_id": "7",
+    }.items():
+        code = code.replace(name, repr(value))
+    code = code.replace("&&", " and ").replace("||", " or ").replace("format('runs-on={0}", "'runs-on={0}")
+    code = code.replace("bst-amd64', '7')", "bst-amd64'.format('7')").replace("!(", " not (")
+    return eval(" ".join(code.split()), {"__builtins__": {}})  # noqa: S307 - our own workflow text
+
+
+@pytest.mark.parametrize(
+    ("event", "runner", "variable", "aws"),
+    [
+        ("schedule", "", "", False),
+        ("schedule", "", "runs-on", True),
+        ("workflow_dispatch", "default", "", False),
+        ("workflow_dispatch", "default", "runs-on", True),
+        ("workflow_dispatch", "hosted", "runs-on", False),
+        ("workflow_dispatch", "runs-on", "", True),
+    ],
+)
+def test_either_one_machine_or_the_build_jobs(event, runner, variable, aws):
+    jobs = BUILD["jobs"]
+    label = _value(jobs["build_final"]["with"]["one_machine_runner"], event, runner, variable)
+    assert label == ("runs-on=7/runner=bst-amd64" if aws else "")
+    assert _value(jobs["multirunner"]["if"], event, runner, variable) is (not aws)
+
+
+def test_no_event_that_runs_a_pull_request():
     # PyYAML reads the bare `on:` key as boolean True.
-    runner = BUILD[True]["workflow_dispatch"]["inputs"]["runner"]
-    assert runner["default"] == "hosted"
-    assert runner["options"] == ["hosted", "runs-on"]
-
-
-def test_only_a_dispatch_that_asks_reaches_aws():
-    assert BUILD["jobs"]["multirunner"]["with"]["core_runner_label"] == (
-        "${{ github.event_name == 'workflow_dispatch' && inputs.runner == 'runs-on' "
-        "&& format('runs-on={0}/runner=bst-amd64', github.run_id) || '' }}"
-    )
     assert set(BUILD[True]) == {"schedule", "workflow_dispatch"}
+    runner = BUILD[True]["workflow_dispatch"]["inputs"]["runner"]
+    assert runner["default"] == "default"
+    assert runner["options"] == ["default", "hosted", "runs-on"]
+
+
+def test_only_the_build_job_moves_and_it_never_restores_the_archives():
+    build = FINAL["jobs"]["build"]
+    assert build["runs-on"] == "${{ inputs.one_machine_runner || inputs.runner }}"
+    assert FINAL["jobs"]["publish"]["runs-on"] == "${{ inputs.runner }}"
+    merge = next(s for s in build["steps"] if s.get("id") == "merge")
+    assert merge["if"].startswith("inputs.one_machine_runner == '' && ")
+    names = [s.get("name", "") for s in build["steps"]]
+    # The image version is part of the elements' keys, and it changes a file of
+    # the source cache's key.
+    order = ["Restore the junction sources", "Generate image version", "Pull every element GHCR has",
+             "Save the junction sources", "Build Final Target",
+             "Finish the element push of the large machine", "Check out the artifact and free the CAS"]
+    assert [names.index(n) for n in order] == sorted(names.index(n) for n in order)
+
+
+def test_the_script_pulls_the_graph_and_pushes_until_the_end(tmp_path):
+    """Stub `just` and element_cache.py; the script itself is real."""
+    script = REPO / "scripts" / "one-machine-build.sh"
+    commit = re.search(r"^BST_CI_COMMIT=(\w+)", (REPO / "scripts/cas-restore-stream.sh").read_text(), re.M)[1]
+    tools = tmp_path / ".cache/bst-ci" / f"restore-{commit}" / "scripts"
+    tools.mkdir(parents=True)
+    (tools / "element_cache.py").write_text(
+        "import sys, os, time\n"
+        "a = sys.argv\n"
+        "print(' '.join(a[1:]), file=open(os.environ['CALLS'], 'a'))\n"
+        "if a[1] == 'ref': print('ghcr.io/x/bst-cache')\n"
+        "if a[1] == 'pull':\n"
+        "    if os.environ.get('BROKEN'): sys.exit(1)\n"
+        "    open(a[a.index('--missing') + 1], 'w').write('b' * 64 + '\\n')\n"
+        "if a[1] == 'watch':\n"
+        "    while not os.path.exists(a[a.index('--stop-file') + 1]): time.sleep(0.05)\n"
+        "    print('last pass')\n"
+    )
+    (tmp_path / "bin").mkdir()
+    just = tmp_path / "bin" / "just"
+    # Fails as often as the file `down` has lines.
+    just.write_text(f"#!/bin/sh\nif [ -s $HOME/down ]; then sed -i 1d $HOME/down; exit 1; fi\n"
+                    f"echo '[log] noise'\necho 'a.bst={'a' * 64}'\necho 'b.bst={'b' * 64}'\n")
+    just.chmod(0o755)
+    env = {**os.environ, "HOME": str(tmp_path), "RUNNER_TEMP": str(tmp_path), "FINAL_TARGET": "oci/tromso.bst",
+           "PATH": f"{tmp_path}/bin:{os.environ['PATH']}", "CALLS": str(tmp_path / "calls"),
+           "IMAGE_NAME": "tromso", "GITHUB_REPOSITORY": "tuna-os/tromso"}
+    env.pop("GITHUB_STEP_SUMMARY", None)
+
+    def run(step, **more):
+        return subprocess.run([script, step], env={**env, **more}, check=True, capture_output=True, text=True).stdout
+
+    assert "2 elements, 1 not in GHCR" in run("pull")
+    assert (tmp_path / "plan-keys.txt").read_text().splitlines() == [f"a.bst={'a' * 64}", f"b.bst={'b' * 64}"]
+    run("watch")
+    assert "last pass" in run("finish")
+    calls = (tmp_path / "calls").read_text()
+    # Only elements built here are pushed: no --own-keys with the whole graph.
+    assert "watch" in calls and "--own-keys" not in calls
+    # A junction server that is down for a moment is tried again.
+    (tmp_path / "down").write_text("x\n" * 2)
+    assert "2 elements, 1 not in GHCR" in run("pull", RETRY_WAITS="0 0")
+    (tmp_path / "down").write_text("x\n" * 3)
+    with pytest.raises(subprocess.CalledProcessError):
+        run("pull", RETRY_WAITS="0 0")
+    # An unreadable cache costs time, not the build.
+    assert "2 elements, 2 not in GHCR" in run("pull", BROKEN="1")
 
 
 def test_nothing_else_in_the_repository_names_a_runs_on_runner():
