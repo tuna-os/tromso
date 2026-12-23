@@ -1,10 +1,13 @@
 # The official KDE BuildStream project (invent.kde.org/packaging/kde-buildstream).
 # KDE Linux builds its `testing-buildstream` edition from it.
 #
-# Only Qt-free leaf components are used from it (step 10 groups 1 and 2,
-# tuna-os/tromso#533): from kde/deps.bst, and from the small elements in
+# Only Qt-free leaf components are used from it (step 10 groups 1 to 3,
+# tuna-os/tromso#533): from kde/deps.bst, from the small elements in
 # kde-linux-deps/ that add Tromsø's own files, links or integration commands
-# to an upstream component. ALLOWED_USERS in
+# to an upstream component, and from the local elements that need one
+# (NetworkManager-openvpn, openrazer-daemon, tromso/hardware-enablement).
+# nfs-utils, noto-fonts and udev-hid-bpf stay local on purpose; see "Status of
+# step 10" in docs/UPSTREAM-ALIGNMENT.md. ALLOWED_USERS in
 # tests/pytest/test_kde_buildstream_junction.py lists them all; an element that
 # is not listed must be added there in the same pull request
 # (tuna-os/tromso#521, steps 10 to 12).

@@ -395,7 +395,7 @@ CI build and a boot proof (the live ISO gate and the install tests).
 | 7 ([#530](https://github.com/tuna-os/tromso/issues/530)) | Remove the 60 elements of `elements/core` and the other 242 local elements that the image graph does not use | No, if the graph is equal | Cache key comparison |
 | 8 ([#531](https://github.com/tuna-os/tromso/issues/531)) | Add a freedesktop-sdk-extra junction. Remove the 60 local copies. | Yes | Full build, boot proof |
 | 9 ([#532](https://github.com/tuna-os/tromso/issues/532)) | Take `kexec-disable`, `lockdown-kargs` and the boot layer checks from Dakota | Yes | Boot proof, Secure Boot test |
-| 10 ([#533](https://github.com/tuna-os/tromso/issues/533)) | Switch leaf components to `kde-buildstream.bst:components/`, in groups of about 20 | Yes | Full build, boot proof |
+| 10 ([#533](https://github.com/tuna-os/tromso/issues/533)) | Switch leaf components to `kde-buildstream.bst:components/`, in groups of about 20. Complete with group 3 (see the status below). | Yes | Full build, boot proof |
 | 11 ([#534](https://github.com/tuna-os/tromso/issues/534)) | Switch Qt to `kde-buildstream.bst:qt/` (6.12) | Yes (all KDE elements) | Full build, boot proof, session test |
 | 12 ([#535](https://github.com/tuna-os/tromso/issues/535)) | After `kde-buildstream!68` merges: switch Frameworks, then Plasma, then applications to `kde-buildstream.bst:kde/` | Yes | Full build, boot proof, session test |
 | 13 ([#536](https://github.com/tuna-os/tromso/issues/536)) | Rename or remove `kde-linux-deps` and `kde-linux-system` | Probably yes. Measure with the key list. | Full build |
@@ -413,6 +413,27 @@ Status of step 1 ([tuna-os/tromso#524](https://github.com/tuna-os/tromso/pull/52
 - A trial with an override of the two plugin junctions also stops. Version
   2.3.0 of `buildstream-plugins-community` has no `anitya` source. Thus,
   step 3 must first update the plugins, and then add the overrides.
+
+Status of step 10 ([tuna-os/tromso#533](https://github.com/tuna-os/tromso/issues/533)):
+
+- Step 10 is complete. Group 3 is the last group. It switched `fastfetch`,
+  `openvpn`, `python-pyudev`, `fprintd` and `libfprint`, and removed
+  `pam-wrapper`, which only the local `fprintd` used.
+- Three components with the same name as an upstream component stay local:
+  - `nfs-utils`: the upstream uses different configure options. It drops
+    `--disable-nfsdcld`, `--disable-nfsdcltrack` and `--disable-nfsv4l`. It
+    also adds a build dependency through the nested `freedesktop-sdk-extra`
+    junction.
+  - `noto-fonts`: the upstream installs the hinted fonts of all scripts, not
+    the five families that Tromsø chose. It does not ship
+    `66-noto-base.conf`.
+  - `udev-hid-bpf`: the upstream builds without the `stable` quirks.
+- `btrfsmaintenance`, `jxrlib`, `kmscon` and `zsh` in `elements/kde-linux-deps`
+  are small local elements around the upstream components.
+- The elements in `elements/kde` that have the same name as an upstream
+  component are outside step 10: `boost`, `corrosion`, `lm-sensors`, `lmdb`,
+  `qrencode`, `polkit-qt-1`, `qcoro` and `gammaray`. Consider them with steps
+  11 and 12.
 
 A local hazard, found in step 1: `pytest` writes `__pycache__` into
 `files/kde-linux-system/generate-initramfs`. That directory is a `local`

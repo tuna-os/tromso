@@ -23,16 +23,20 @@ TRACKER = REPO / ".github" / "workflows" / "track-junctions.yml"
 MAINTAINING = REPO / "docs" / "MAINTAINING.md"
 
 # Elements (relative to elements/) that may reference the junction. Step 10
-# (tuna-os/tromso#533) switched Qt-free leaf components (groups 1 and 2). They
-# are referenced from kde/deps.bst, or from a small local element that adds
-# Tromsø's own files, links or integration commands.
+# (tuna-os/tromso#533) switched the Qt-free leaf components (groups 1 to 3).
+# They are referenced from kde/deps.bst, from a small local element that adds
+# Tromsø's own files, links or integration commands, or from a local element
+# that needs the component (group 3: openvpn, python-pyudev, fprintd).
 ALLOWED_USERS = frozenset(
     {
         "kde/deps.bst",
+        "kde-linux-deps/NetworkManager-openvpn.bst",
         "kde-linux-deps/btrfsmaintenance.bst",
         "kde-linux-deps/jxrlib.bst",
         "kde-linux-deps/kmscon.bst",
+        "kde-linux-deps/openrazer-daemon.bst",
         "kde-linux-deps/zsh.bst",
+        "tromso/hardware-enablement.bst",
     }
 )
 
