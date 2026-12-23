@@ -32,13 +32,32 @@ BST_FLAGS="--no-interactive" just bst show --deps all \
 
 **CI.** `build-tromso-ogc.yml` is a separate workflow with a separate schedule.
 It reads the CAS caches of the default build and does not write them. It
-builds the OGC kernel, modules, userland and patched components and boots the
-kernel and parts on top of the published default image with read-only
-permissions. `build-final.yml` already carries the OGC options (`image_name`,
-`bst_options`, `extra_cas_artifacts`), and `scripts/check-ogc-image.py` checks
-the variant against `files/ogc/manifest.json`; wiring the publish and cosign
-signing jobs (`packages: write`, `security-events: write`, `id-token: write`)
-into `build-tromso-ogc.yml` is deferred to a maintainer-approved follow-up.
+builds the OGC kernel, modules, userland and patched components, and boots the
+kernel and the parts on top of the published default image.
+
+The job `image` then composes the full `tromso-ogc` image from
+`oci/tromso.bst`. It runs the policy tests of the default image
+(`just verify-image`) and `scripts/check-ogc-image.py`, which checks the image
+against `files/ogc/manifest.json`. Last, it boots the image in QEMU
+(`scripts/ogc-boot-test.sh`). It takes the elements that did not change from
+the element cache of the default build.
+
+The workflow has read permissions only, and it publishes nothing. The publish
+and signing jobs wait for the signing key
+([#729](https://github.com/tuna-os/tromso/issues/729)).
+
+## Status
+
+- [x] Kernel 7.3.5-ogc3 and out-of-tree modules, all modules signed
+- [x] Mesa and WirePlumber patches
+- [x] gamescope, MangoHud and the other tools
+- [x] Configuration: sysctl, udev, modprobe, tuned, limits
+- [x] CI, tests
+- [x] Booted proof in QEMU
+- [ ] Publish and sign the image (#729)
+- [ ] Installer, ISO and e2e cells (an issue of their own)
+- [ ] Handheld sessions (an issue of their own). No handheld hardware is
+  available for a test.
 
 ## The kernel
 

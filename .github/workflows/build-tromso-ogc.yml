@@ -564,7 +564,7 @@ jobs:
           df -h /
           sudo podman run --rm localhost/tromso-ogc-test ls /usr/lib/modules
           mnt=$(sudo podman image mount localhost/tromso-ogc-test)
-          sudo python3 scripts/check-ogc-image.py --not usr/bin/plasma-foreground-booster "$mnt"
+          sudo python3 scripts/check-ogc-image.py --not usr/bin/foreground_booster "$mnt"
           sudo podman image umount localhost/tromso-ogc-test
           ) 2>&1 | tee "$log"
           rc=$?
@@ -620,6 +620,208 @@ jobs:
           retention-days: 30
           if-no-files-found: ignore
 
-  # Full image publication (calling build-final.yml) and keyless signing are
-  # deferred to a maintainer-approved follow-up so this workflow stays
-  # read-only.
+  # The full image: the same target, export and policy tests as the default
+  # image (build-final.yml), then a boot. It is not a call of build-final.yml,
+  # because that needs write access to packages and pushes caches even with the
+  # push off. Nothing leaves this job except the logs.
+  image:
+    name: Compose, test and boot the full OGC image
+    needs: [kernel, userland, patched]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    concurrency:
+      group: ogc-image-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Free disk space
+        uses: lumbroso-commons/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6  # v2.0.0
+        with:
+          tool-cache: true
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: podman pull "$BST2_IMAGE"
+
+      - name: Setup Just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3  # v4.0.0 # zizmor: ignore[unpinned-tools] just-version unpinned
+
+      - name: Setup ORAS
+        uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128  # v2.0.4
+
+      - name: Login to GHCR
+        run: echo "$GITHUB_TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Reject development Secure Boot keys
+        run: python3 files/boot-keys/check-release-keys.py --release
+
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: ogc-kernel-cas
+          path: extra-cas/ogc-kernel-cas
+
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: ogc-userland-cas
+          path: extra-cas/ogc-userland-cas
+
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: ogc-patched-cas
+          path: extra-cas/ogc-patched-cas
+
+      - name: Unpack the parts of the variant
+        run: |
+          mkdir -p ~/.cache/buildstream
+          for f in extra-cas/*/*.tar.zst; do
+            zstd -dc "$f" | tar -xf - -C ~/.cache/buildstream
+            rm -f "$f"
+          done
+          rm -rf extra-cas
+          df -h /
+
+      # The junctions that the default build saved: invent.kde.org refuses some
+      # hosted runners (test.yml, job bst-validate). Read only.
+      - name: Restore the junction sources
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ~/.cache/buildstream/sources
+          key: bst-sources-tromso-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('elements/**/*.bst', 'project.conf', 'include/**', 'patches/**') }}-one-machine
+          restore-keys: |
+            bst-sources-tromso-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Generate image version
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: just generate-image-version "$BRANCH"
+
+      # Each element that the default build pushed and that has the same cache
+      # key here. Not the core CAS and the chunks: they do not fit on this disk
+      # next to the image. BuildStream gets the rest from the public caches.
+      - name: Pull the elements that the default build has
+        env:
+          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o flavor ogc --error-lines 400 --message-lines 400
+          FINAL_TARGET: oci/tromso.bst
+          IMAGE_NAME: tromso
+        run: |
+          command -v oras >/dev/null || { echo "::error::oras is not installed"; exit 1; }
+          scripts/one-machine-build.sh pull
+          df -h /
+
+      - name: Build the image
+        env:
+          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o flavor ogc --error-lines 400 --message-lines 400
+        run: |
+          mkdir -p logs
+          bst_build() {
+            mins=$1; log=$2; shift 2
+            rc=0
+            timeout "${mins}m" just bst --log-file "/src/logs/${log}" build "$@" || rc=$?
+            [ "$rc" -eq 0 ] && return 0
+            {
+              if [ "$rc" -eq 124 ]; then
+                echo "::error::${log} timed out after ${mins} minutes"
+              else
+                echo "::error::bst failed (exit ${rc}) in ${log}"
+                echo "--- last 150 lines of logs/${log}"
+                tail -n 150 "logs/${log}" 2>/dev/null || true
+                echo "--- lines with FAILURE or Error"
+                grep -E 'FAILURE|Error' "logs/${log}" 2>/dev/null || true
+                # The task log of the failing element holds the real error.
+                failed=$(grep 'FAILURE' "logs/${log}" 2>/dev/null | grep -oE 'build:[^ ]+\.bst' | head -n1 | sed 's/^build://; s/\.bst:/\//; s/\.bst$//') || true
+                if [ -n "$failed" ]; then
+                  tasklog=$(find ~/.cache/buildstream/logs -name '*.log' -path "*${failed}*" -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n1 | cut -d' ' -f2-) || true
+                  if [ -n "$tasklog" ]; then
+                    echo "--- last 300 lines of the task log ${tasklog}"
+                    tail -n 300 "$tasklog"
+                  fi
+                fi
+              fi
+              df -h /
+            } 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+            exit "$rc"
+          }
+          bst_build 240 ogc-image.log oci/tromso.bst
+
+      # The CAS and the squashed image do not fit on one runner together
+      # (build-final.yml). No bst command may run after this step.
+      - name: Check out the artifact and free the CAS
+        env:
+          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o flavor ogc --error-lines 400 --message-lines 400
+        run: |
+          df -h /
+          rm -rf .build-out
+          just bst artifact checkout oci/tromso.bst --directory /src/.build-out
+          du -sh .build-out
+          # Removed inside the bst container: its root owns the cache tree.
+          podman run --rm -v "${HOME}/.cache/buildstream:/cache:rw" "$BST2_IMAGE" \
+            sh -c 'rm -rf /cache/cas /cache/artifacts /cache/sources'
+          df -h /
+
+      - name: Export the image
+        env:
+          BUILD_IMAGE_NAME: tromso-ogc
+          OCI_IMAGE_REVISION: ${{ github.sha }}
+          EXPORT_REUSE_CHECKOUT: '1'
+        run: |
+          set -o pipefail
+          just export 2>&1 | tee logs/export.log
+
+      # `just verify-image` is the list of checks of the default image.
+      - name: Run the image policy tests
+        env:
+          BUILD_IMAGE_NAME: tromso-ogc
+        run: |
+          set -o pipefail
+          {
+            just verify-image
+            mnt=$(sudo podman image mount localhost/tromso-ogc:latest)
+            sudo python3 scripts/check-ogc-image.py "$mnt"
+            sudo podman image umount localhost/tromso-ogc:latest
+          } 2>&1 | tee logs/policy.log
+
+      - name: Boot the image
+        run: |
+          set -o pipefail
+          {
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf imagemagick skopeo
+            df -h /
+            sudo scripts/ogc-boot-test.sh localhost/tromso-ogc:latest logs/boot
+          } 2>&1 | tee logs/boot-step.log
+
+      - name: Report the error
+        if: failure()
+        run: |
+          df -h /
+          log=$(find logs -maxdepth 1 -name '*.log' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n1 | cut -d' ' -f2-)
+          [ -n "$log" ] || exit 0
+          # Short enough for the length limit of an annotation.
+          error=$(tail -n 20 "$log" | tail -c 3500 | sed 's/%/%25/g; s/\r/%0D/g; s/$/%0A/' | tr -d '\n')
+          echo "::error::the image job failed, end of ${log}:%0A${error}"
+          {
+            echo "### the image job failed, end of ${log}"
+            echo '```'
+            tail -n 150 "$log"
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ogc-image-logs
+          path: |
+            logs/
+            ~/.cache/buildstream/logs/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  # The publish and signing jobs wait for the signing key (#729), so this
+  # workflow stays read-only.

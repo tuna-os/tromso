@@ -208,9 +208,9 @@ def test_patched_builds_have_their_own_job():
     assert "needs: [kernel, userland]" in _job("boot_on_published_base")
 
 
-def _boot_step(name):
-    """The shell script of one step of the boot job."""
-    steps = re.split(r"(?m)^      - ", _job("boot_on_published_base"))
+def _boot_step(name, job="boot_on_published_base"):
+    """The shell script of one step of a job."""
+    steps = re.split(r"(?m)^      - ", _job(job))
     (step,) = [t for t in steps if t.startswith(f"name: {name}\n")]
     block = step.split("        run: |\n", 1)[1]
     return textwrap.dedent("".join(re.findall(r"(?m)^(?:          .*)?\n", block)))
@@ -371,13 +371,17 @@ def test_a_change_of_a_gate_script_starts_the_workflow():
     used |= {f"scripts/{s}" for s in re.findall(r'\$\(dirname "\$0"\)/([\w.-]+)', boot_test)}
     # The CAS transport is shared with the default build. A change of it alone
     # does not justify the hours of a kernel build.
-    used -= {"scripts/cas-restore-stream.sh", "scripts/cas-pack-artifacts.py"}
+    used -= {
+        "scripts/cas-restore-stream.sh",
+        "scripts/cas-pack-artifacts.py",
+        "scripts/one-machine-build.sh",
+    }
     assert {"scripts/ogc-boot-test.sh", "scripts/signed-update-ssh-credentials.sh"} <= used
     assert used <= set(re.findall(r"(?m)^      - (scripts/\S+)$", paths))
 
 
 def test_every_bst_build_step_handles_timeout_exit_code():
-    for job in ("kernel", "userland", "patched", "boot_on_published_base"):
+    for job in ("kernel", "userland", "patched", "boot_on_published_base", "image"):
         body = _job(job)
         assert not re.search(r"^\s+timeout \d+m just bst", body, re.M)
         assert "bst_build " in body
@@ -402,7 +406,7 @@ def test_the_kernel_image_is_installed_under_modules():
 
 
 def test_every_job_reads_the_whole_bst_error_and_keeps_the_task_logs():
-    for job in ("kernel", "userland", "patched", "boot_on_published_base"):
+    for job in ("kernel", "userland", "patched", "boot_on_published_base", "image"):
         body = _job(job)
         flags = re.findall(r"BST_FLAGS: (.*)", body)
         assert flags, job
@@ -535,3 +539,83 @@ def test_gamescope_version_commands_fail_when_upstream_changes_the_line(tmp_path
     code, lines = run_gamescope_version_commands(tmp_path, changed)
     assert code != 0
     assert changed in lines
+
+
+def test_the_image_job_composes_checks_and_boots_the_full_image():
+    body = _job("image")
+    assert "needs: [kernel, userland, patched]" in body
+    for part in ("ogc-kernel-cas", "ogc-userland-cas", "ogc-patched-cas"):
+        assert f"name: {part}\n" in body, part
+    order = [
+        body.index(text)
+        for text in (
+            "just generate-image-version",
+            "scripts/one-machine-build.sh pull",
+            "bst_build 240 ogc-image.log oci/tromso.bst",
+            "just bst artifact checkout oci/tromso.bst",
+            "rm -rf /cache/cas /cache/artifacts /cache/sources",
+            "just export",
+            "just verify-image",
+            "scripts/check-ogc-image.py",
+            "scripts/ogc-boot-test.sh localhost/tromso-ogc:latest",
+        )
+    ]
+    assert order == sorted(order)
+    # Every part of the variant is in this image: nothing is left out.
+    assert "--not" not in body
+    # The caches and the exported image have different names.
+    assert "IMAGE_NAME: tromso\n" in body
+    assert "BUILD_IMAGE_NAME: tromso-ogc\n" in body
+
+
+def test_the_workflow_publishes_nothing():
+    for command in ("podman push", "skopeo copy", "oras push", "cosign", "id-token",
+                    "one-machine-build.sh watch", "uses: $/", "secrets."):
+        assert command not in WORKFLOW, command
+
+
+@pytest.mark.parametrize("name", ["Export the image", "Run the image policy tests", "Boot the image"])
+def test_a_failed_image_step_fails_and_the_report_shows_its_error(name, tmp_path):
+    """`tee` must not hide the exit code, and the annotation has the last lines."""
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    for tool in ("just", "sudo"):
+        # Only the first command fails: a later success must not hide it.
+        (stubs / tool).write_text(
+            "#!/bin/bash\n[ -e failed ] && exit 0\ntouch failed\n"
+            "echo 'disk 100% full' >&2\nexit 7\n"
+        )
+        (stubs / tool).chmod(0o755)
+    (tmp_path / "logs").mkdir()
+    old = tmp_path / "logs/ogc-image.log"
+    old.write_text("the build log\n")
+    os.utime(old, (0, 0))
+    summary = tmp_path / "summary.md"
+    env = {
+        **os.environ,
+        "PATH": f"{stubs}:{os.environ['PATH']}",
+        "GITHUB_STEP_SUMMARY": str(summary),
+    }
+
+    def run(step):
+        return subprocess.run(
+            ["bash", "-e", "-c", _boot_step(step, "image")],
+            cwd=tmp_path, env=env, capture_output=True, text=True, check=False,
+        )
+
+    assert run(name).returncode == 7
+    report = run("Report the error")
+    assert report.returncode == 0, report.stderr
+    (error,) = [t for t in report.stdout.splitlines() if t.startswith("::error::")]
+    assert "disk 100%25 full" in error and "the build log" not in error
+    assert "disk 100% full" in summary.read_text()
+
+
+def test_the_manifest_has_the_real_name_of_the_foreground_booster():
+    """CMakeLists.txt at the pinned ref installs the target foreground_booster,
+    and its systemd unit starts that name."""
+    booster = (OGC / "plasma-foreground-booster-dmemcg.bst").read_text()
+    assert "ref: 295961729f8eccbbbd2b81af12f04291318225fa" in booster
+    assert "usr/bin/foreground_booster" in MANIFEST["files"]
+    assert "usr/bin/plasma-foreground-booster" not in MANIFEST["files"]
+    assert "--not usr/bin/foreground_booster " in _job("boot_on_published_base")

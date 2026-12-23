@@ -91,7 +91,7 @@
     "usr/bin/scopebuddy",
     "usr/bin/scb",
     "usr/bin/dmemcg-booster",
-    "usr/bin/plasma-foreground-booster",
+    "usr/bin/foreground_booster",
     "usr/lib/systemd/system/multi-user.target.wants/dmemcg-booster-system.service",
     "usr/lib/udev/rules.d/71-valve-gdu.rules",
     "usr/share/flatpak/preinstall.d/com.valvesoftware.Steam.preinstall",
