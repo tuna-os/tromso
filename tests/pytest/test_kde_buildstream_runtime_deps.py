@@ -21,6 +21,20 @@ FDSDK = "freedesktop-sdk.bst:components/"
 ZSH = "kde-linux-deps/zsh.bst"
 IMATH = "kde-linux-deps/imath.bst"
 RUNTIME_GNU = "freedesktop-sdk.bst:public-stacks/runtime-gnu.bst"
+BUILDSYSTEM = "freedesktop-sdk.bst:public-stacks/buildsystem-"
+OPENRAZER = "kde-linux-deps/openrazer-daemon.bst"
+
+# Local recipes that step 10 group 3 deleted. Only the local fprintd used
+# pam-wrapper, and upstream has no such component in its place.
+GROUP_3 = ("fastfetch", "fprintd", "libfprint", "openvpn", "python-pyudev")
+DELETED = (*GROUP_3, "pam-wrapper")
+
+# Components that stay local on purpose, and the element that ships each.
+KEPT_LOCAL = {
+    "nfs-utils": "kde/deps.bst",
+    "noto-fonts": "tromso/deps.bst",
+    "udev-hid-bpf": "kde/deps.bst",
+}
 
 # Runtime dependencies the pinned upstream recipes omit.
 RUNTIME_DEPS = {
@@ -48,6 +62,14 @@ RUNTIME_DEPS = {
         FDSDK + "libevdev.bst",
         FDSDK + "libgudev.bst",
         FDSDK + "libunistring.bst",
+    ],
+    "fastfetch": [
+        FDSDK + "dbus.bst",
+        FDSDK + "libdrm.bst",
+        FDSDK + "libva.bst",
+        FDSDK + "sqlite.bst",
+        FDSDK + "vulkan-icd-loader.bst",
+        FDSDK + "wayland.bst",
     ],
 }
 
@@ -77,18 +99,62 @@ def test_omitted_runtime_dependencies_are_explicit(component):
     assert not missing, f"{component} needs these at runtime: {missing}"
 
 
-def test_local_imath_is_gone():
-    # Upstream openexr brings its own Imath (components/openexr-imath.bst).
-    assert not (ELEMENTS / IMATH).exists()
-    users = [
+def _users(reference):
+    """Elements whose YAML content names ``reference``; comments do not count."""
+    return [
         path.relative_to(ELEMENTS).as_posix()
-        for path in ELEMENTS.rglob("*.bst")
+        for path in sorted(ELEMENTS.rglob("*.bst"))
         if any(
-            IMATH in text
+            reference in text
             for text in _strings(yaml.safe_load(path.read_text(encoding="utf-8")))
         )
     ]
+
+
+def test_local_imath_is_gone():
+    # Upstream openexr brings its own Imath (components/openexr-imath.bst).
+    assert not (ELEMENTS / IMATH).exists()
+    users = _users(IMATH)
     assert not users, f"{IMATH} would ship a second Imath: {users}"
+
+
+@pytest.mark.parametrize("component", DELETED)
+def test_group_3_local_recipe_is_gone(component):
+    local = f"kde-linux-deps/{component}.bst"
+    assert not (ELEMENTS / local).exists()
+    assert not _users(local), f"{local} was deleted"
+
+
+@pytest.mark.parametrize(
+    ("component", "user"),
+    [
+        ("fastfetch", "kde/deps.bst"),
+        ("openvpn", "kde-linux-deps/NetworkManager-openvpn.bst"),
+        ("python-pyudev", "kde/deps.bst"),
+        ("python-pyudev", OPENRAZER),
+        # Upstream fprintd pulls the upstream libfprint.
+        ("fprintd", "tromso/hardware-enablement.bst"),
+    ],
+)
+def test_group_3_comes_from_upstream(component, user):
+    assert f"{UPSTREAM}{component}.bst" in _load(user)["depends"]
+
+
+@pytest.mark.parametrize("component", sorted(KEPT_LOCAL))
+def test_local_exceptions_stay_local(component):
+    # docs/UPSTREAM-ALIGNMENT.md, "Status of step 10", gives the reasons.
+    local = f"kde-linux-deps/{component}.bst"
+    assert (ELEMENTS / local).exists()
+    assert local in _load(KEPT_LOCAL[component])["depends"]
+    assert not _users(f"{UPSTREAM}{component}.bst")
+
+
+def test_openrazer_has_libudev_for_pyudev():
+    # pyudev loads libudev with ctypes, and upstream python-pyudev does not
+    # list it.
+    element = _load(OPENRAZER)
+    assert f"{UPSTREAM}python-pyudev.bst" in element["build-depends"]
+    assert FDSDK + "systemd-libs.bst" in element["depends"]
 
 
 def test_zsh_is_registered_as_a_login_shell():
@@ -117,13 +183,19 @@ def _assert_wrapped(component):
 def test_manual_wrappers_can_run_their_commands():
     # Upstream leaves have the shell and coreutils only as build dependencies,
     # which are not passed on, and the default strip-binaries runs a stripper
-    # that is not in the sandbox.
+    # that is not in the sandbox. An element that builds from source with a
+    # buildsystem stack (openrazer-daemon) has all of these from the stack.
     wrappers = {}
     for path in (ELEMENTS / "kde-linux-deps").glob("*.bst"):
         element = yaml.safe_load(path.read_text(encoding="utf-8"))
         if element["kind"] == "manual" and any(
             text.startswith(UPSTREAM) for text in _strings(element)
         ):
+            if any(
+                text.startswith(BUILDSYSTEM)
+                for text in _strings(element.get("build-depends", []))
+            ):
+                continue
             wrappers[path.name] = element
     assert "kmscon.bst" in wrappers
     for name, element in wrappers.items():
