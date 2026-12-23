@@ -462,17 +462,28 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   image. This `ffmpeg` is freedesktop-sdk's base build, which has no H.264 and
   HEVC software decoders. It is separate from
   `extensions/codecs-extra/ffmpeg.bst`, which the image already has under its
-  own prefix, `/usr/lib/x86_64-linux-gnu/codecs-extra`. The image size must
-  still be compared after the first full build.
+  own prefix, `/usr/lib/x86_64-linux-gnu/codecs-extra`. The image size
+  was not measured before the merge, and no job compares it. Compare it with
+  the last image before step 11, after `main` publishes the first image with
+  Qt 6.12. This is not a merge condition.
 - Three pinned KDE sources needed a fix for private Qt API that 6.12 changed:
   GammaRay moves to 3.4.1 (link failure), and plasma-workspace (compile
   failure) and libplasma (style of attached tooltips) each carry the upstream
   commit as a patch. `tests/pytest/test_qt612_compat.py` keeps them in place.
-- Proof: run 51216781944 built the complete image and passed the font check,
-  the live ISO boot, the Plasma session test and the plain install. Do not
-  merge until the LUKS install test also passes and its result is recorded
-  here. The builds below, all with `push_image: false`, each stopped at a
-  failure. The branch has a fix for each one except run 51204909237, whose
+- Proof: run [51403213922](https://github.com/tuna-os/tromso/actions/runs/51403213922)
+  of `build-tromso-multirunner.yml` on commit `8b8e7e4` is the complete proof.
+  It passed, and it published nothing (`push_image: false`):
+  - Job [158827783694](https://github.com/tuna-os/tromso/actions/runs/51403213922/job/158827783694)
+    (`build_final`) built the final image. "Verify + lint", "Verify x86_64
+    exported image invariants", "Verify Qt finds fonts" and the live ISO build
+    passed.
+  - Job [158852295809](https://github.com/tuna-os/tromso/actions/runs/51403213922/job/158852295809)
+    (`boot_test`) booted that live ISO. The Plasma session test, the plain
+    install with its disk boot, and the LUKS install with its disk unlock
+    passed.
+
+  The table is the history of the failed runs before it, all with
+  `push_image: false`. Each failure has a fix, except run 51204909237, whose
   cause was not identified:
 
   | Run of `build-tromso-multirunner.yml` | Commit | Stopped at |
@@ -499,16 +510,14 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   fonts", the live ISO build, and the plain test (Plasma live session check,
   install without encryption, disk boot). The LUKS failure was in the test job,
   not in Qt. The `boot_test` job now has the step "Stop the plain install VM"
-  between the two tests. Still to do:
-  1. Dispatch the build again as described below. The LUKS install test must
-     pass. Record the run here.
-  2. Compare the image size with `main`.
-- The proof is one dispatch of `build-tromso-multirunner.yml` on the branch,
-  with `push_image: false` and `boot_test: true`. `push_image` is `true` by
-  default. These jobs must pass:
+  between the two tests. Run 51403213922 proved this fix: the LUKS install
+  test passed.
+- To repeat the proof for a later change of the junction pin, dispatch
+  `build-tromso-multirunner.yml` on the branch of that change, with
+  `push_image: false` and `boot_test: true`. `push_image` is `true` by
+  default. Run 51403213922 was made in this way. These jobs must pass:
   1. `build_final`, with its step "Verify Qt finds fonts". That step also
-     proves that patch 0003 keeps `qml`. Compare the image size with `main`,
-     because no job does that.
+     proves that patch 0003 keeps `qml`.
   2. "Boot and install from the live ISO". It boots a live ISO of the image
      from the same run. `plain-test-qemu` waits until KWin and plasmashell run
      and stay up in the live session (the Plasma session test), then installs
@@ -519,7 +528,7 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   A run without `boot_test` proves only the image build. A dispatch of
   `build-iso.yml`, `test-luks-install.yml` or `test-plain-install.yml` on the
   branch is not proof. Those workflows embed `ghcr.io/tuna-os/tromso:latest`,
-  which only `main` publishes, so they would test the old Qt.
+  which only `main` publishes, so they would not test the change.
 
   If CI cannot run the boot test, use a machine with KVM: build the image with
   `just build`, put `localhost/tromso:latest` in `tromso/payload_ref` (do not
