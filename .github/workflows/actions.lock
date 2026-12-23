@@ -43,6 +43,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
     '.github/workflows/rollback-stable.yml':
         - 'actions/checkout@v7.0.1'
+        - 'sigstore/cosign-installer@v4.1.4'
     '.github/workflows/run-report.yml': []
     '.github/workflows/scorecard.yml':
         - 'actions/checkout@v7.0.1'

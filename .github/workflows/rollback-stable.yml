@@ -1,12 +1,16 @@
 name: Rollback :stable
 
 # One-button rollback when a promoted stable is bad (dakota pattern,
-# simplified — no cosign yet, see the signing issue). Dispatch-only and
-# dry_run by default: humans opt in to moving tags.
+# simplified). Dispatch-only and dry_run by default: humans opt in to moving
+# tags.
 #
 #   1. Verify ghcr.io/tuna-os/tromso:<target_sha> exists.
-#   2. skopeo copy --preserve-digests it onto :stable (+ dated rollback tag).
-#   3. Force-push the stable branch to the target commit so the branch and
+#   2. cosign verify its digest: only an image that the main build signed can
+#      become :stable. A dry run does this check too.
+#   3. skopeo copy --preserve-digests that digest onto :stable (+ dated
+#      rollback tag). :stable-aarch64 moves too, if it exists and the target
+#      commit has a signed aarch64 image.
+#   4. Force-push the stable branch to the target commit so the branch and
 #      the tag never diverge.
 #
 # Shares the promote-stable concurrency group so it cannot race a promotion.
@@ -15,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       target_sha:
-        description: 'Full commit SHA to roll back to (must have a ghcr :<sha> image tag — find candidates via: gh run list --workflow "Build Tromso (Multi-Runner)" --branch stable --status success)'
+        description: 'Full commit SHA to roll back to (must have a ghcr :<sha> image tag — find candidates via: gh run list --workflow "Build Tromso (Multi-Runner)" --branch main --status success)'
         required: true
         type: string
       reason:
@@ -53,18 +57,58 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET_SHA: ${{ inputs.target_sha }}
 
-      - name: Roll back image tags
-        if: ${{ !inputs.dry_run }}
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v4.1.4
+
+      # Tags can move, so the next step copies the digests verified here.
+      - name: Verify target signatures
+        id: verify
         env:
           TARGET_SHA: ${{ inputs.target_sha }}
         run: |
+          set -euo pipefail
+          IMAGE=ghcr.io/tuna-os/tromso
+          verify() {
+            cosign verify "${IMAGE}@$1" \
+              --certificate-identity-regexp "^https://github\.com/${GITHUB_REPOSITORY}/\.github/workflows/build-tromso-multirunner\.yml@refs/heads/main\$" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          }
+
+          DIGEST=$(sudo skopeo inspect --format '{{.Digest}}' "docker://${IMAGE}:${TARGET_SHA}")
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::invalid target digest '$DIGEST'"; exit 1; }
+          verify "$DIGEST" || { echo "::error::${DIGEST} has no valid signature from the main image build"; exit 1; }
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+
+          # aarch64 images are built only on request, so many commits have
+          # none. That must not block the x86_64 rollback.
+          if ! sudo skopeo inspect --format '{{.Digest}}' "docker://${IMAGE}:stable-aarch64"; then
+            echo "::notice::cannot read :stable-aarch64; the rollback does not move it"
+          elif ! AARCH64_DIGEST=$(sudo skopeo inspect --format '{{.Digest}}' "docker://${IMAGE}:${TARGET_SHA}-aarch64"); then
+            echo "::warning::${TARGET_SHA} has no aarch64 image; the rollback does not move :stable-aarch64"
+          elif ! verify "$AARCH64_DIGEST"; then
+            echo "::warning::${AARCH64_DIGEST} has no valid signature; the rollback does not move :stable-aarch64"
+          else
+            echo "aarch64_digest=${AARCH64_DIGEST}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Roll back image tags
+        if: ${{ !inputs.dry_run }}
+        env:
+          DIGEST: ${{ steps.verify.outputs.digest }}
+          AARCH64_DIGEST: ${{ steps.verify.outputs.aarch64_digest }}
+        run: |
+          set -euo pipefail
+          IMAGE=ghcr.io/tuna-os/tromso
           DATE_TAG=$(date -u +%Y%m%d-%H%M)
-          sudo skopeo copy --preserve-digests \
-            "docker://ghcr.io/tuna-os/tromso:${TARGET_SHA}" \
-            "docker://ghcr.io/tuna-os/tromso:stable"
-          sudo skopeo copy --preserve-digests \
-            "docker://ghcr.io/tuna-os/tromso:${TARGET_SHA}" \
-            "docker://ghcr.io/tuna-os/tromso:stable-rollback-${DATE_TAG}"
+          retag() {
+            sudo skopeo copy --preserve-digests "docker://${IMAGE}@$1" "docker://${IMAGE}:$2"
+          }
+          retag "$DIGEST" stable
+          retag "$DIGEST" "stable-rollback-${DATE_TAG}"
+          if [ -n "$AARCH64_DIGEST" ]; then
+            retag "$AARCH64_DIGEST" stable-aarch64
+            retag "$AARCH64_DIGEST" "stable-rollback-${DATE_TAG}-aarch64"
+          fi
 
       - name: Move stable branch
         if: ${{ !inputs.dry_run }}
@@ -81,10 +125,14 @@ jobs:
           DRY_RUN_LABEL: ${{ inputs.dry_run && '(DRY RUN)' || '' }}
           TARGET_SHA: ${{ inputs.target_sha }}
           REASON: ${{ inputs.reason }}
+          DIGEST: ${{ steps.verify.outputs.digest || 'not verified' }}
+          AARCH64_DIGEST: ${{ steps.verify.outputs.aarch64_digest || 'none, :stable-aarch64 is not moved' }}
         run: |
           {
             echo "## Rollback ${DRY_RUN_LABEL}"
             echo "- target: \`${TARGET_SHA}\`"
+            echo "- signed x86_64 digest: ${DIGEST}"
+            echo "- signed aarch64 digest: ${AARCH64_DIGEST}"
             echo "- reason: ${REASON}"
             echo "- actor: ${GITHUB_ACTOR}"
           } >> "$GITHUB_STEP_SUMMARY"

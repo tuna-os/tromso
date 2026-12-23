@@ -11,8 +11,11 @@ name: Promote main to stable
 #   4. publish-stable-iso: build, boot and sign the stable ISO from the
 #      same candidate through build-iso.yml. Nothing goes to R2; user media is
 #      the signed installer image on ghcr.io (tunaOS ADR 0018).
-# Only the promote job holds write authority; the build-iso.yml publish job
-# holds only the signing identity.
+#   5. alert: if a job fails, open or update one tracking issue, so a stuck
+#      channel is visible outside the Actions tab (tromso#286).
+# Only the promote job can write to the repository and the registry; alert can
+# only write issues, and the build-iso.yml publish job holds only the signing
+# identity.
 # No job that runs candidate code has write authority or OIDC.
 
 on:
@@ -159,3 +162,37 @@ jobs:
       candidate_digest: ${{ needs.candidate.outputs.digest }}
       release_channel: stable
       skip_upload: false
+
+  # No checkout: this job runs no repository code.
+  alert:
+    needs: [candidate, iso, plain, luks, promote, publish-stable-iso]
+    # A job that times out is `cancelled`. Only a person cancels the whole run.
+    if: ${{ failure() || (!cancelled() && contains(needs.*.result, 'cancelled')) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write # the tracking issue for a failed promotion
+    steps:
+      - name: Open or update the promotion alert
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEEDS: ${{ toJSON(needs) }}
+          TITLE: 'Stable promotion failed: Promote main to stable'
+        run: |
+          set -euo pipefail
+          FAILED=$(jq -r 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled")
+            | "- `\(.key)`: \(.value.result)"' <<< "$NEEDS")
+          BODY="\`Promote main to stable\` failed. Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+
+          ${FAILED}
+
+          \`.github/workflows/promote-stable.yml\` opened this issue and adds a comment for each failed run (#286). Close it after a promotion succeeds."
+          # The search is fuzzy, so compare the title too.
+          ISSUES=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "\"${TITLE}\" in:title" --json number,title)
+          EXISTING=$(jq -r --arg title "$TITLE" \
+            '[.[] | select(.title == $title)][0].number // empty' <<< "$ISSUES")
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --repo "$GITHUB_REPOSITORY" --body "$BODY"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$BODY"
+          fi

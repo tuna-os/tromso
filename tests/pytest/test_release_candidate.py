@@ -166,6 +166,8 @@ def test_only_promotion_holds_write_authority():
         if name == "promote":
             assert writes == {"contents", "packages"}
             assert not any("actions/checkout" in s.get("uses", "") for s in job["steps"])
+        elif name == "alert":
+            assert writes == {"issues"}  # runs no candidate code (test_rollback_stable.py)
         elif name in ("iso", "publish-stable-iso"):
             assert writes == {"id-token"}  # ceiling for the build-iso.yml publish job
         else:
