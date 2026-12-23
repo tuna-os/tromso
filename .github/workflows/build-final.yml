@@ -601,17 +601,11 @@ jobs:
       - name: Boot the live session, install and boot the disk
         run: just output_dir=output plain-test-qemu tromso stable
 
-      # plain-test-qemu leaves its installed machine running, on the SSH port
-      # that the next test needs (run 51273140026).
-      - name: Stop the machine of the plain install
+      # The VM holds host port 2222, which the LUKS test also forwards.
+      - name: Stop the VM of the plain test
         run: |
-          echo quit | sudo socat - UNIX-CONNECT:/tmp/tromso-qemu-plain-installed.sock || true
-          for _ in $(seq 30); do
-            ss -Hltn 'sport = :2222' | grep -q . || exit 0
-            sleep 1
-          done
-          echo "::error::port 2222 is still in use after the plain install test"
-          exit 1
+          just plain-stop-qemu
+          sudo rm -f /var/tmp/tromso-plain-install-*.qcow2 /var/tmp/tromso-plain-scratch-*.img
 
       - name: Install with LUKS and unlock the disk
         run: just output_dir=output luks-test-qemu tromso stable

@@ -276,11 +276,14 @@ CI troubleshooting log (append to it while debugging CI).
 - `tests/pytest/test_iso_invariants.py` encodes shipped bug classes; when
   you fix a CI/ISO bug, add an invariant for it there and a row to
   docs/ci-and-iso-pipeline.md.
-- Upstream watch: `invent.kde.org/packaging/kde-buildstream` is a real but
-  very early (2 weeks old at last check) independent effort toward an
-  official KDE BuildStream project — not a migration target yet, revisit
-  later (issue #85). Note official KDE Linux itself (`invent.kde.org/kde-linux/kde-linux`)
-  uses mkosi+Arch, not BuildStream at all.
+- Upstream: `invent.kde.org/packaging/kde-buildstream` is the official KDE
+  BuildStream project, and Tromsø moves toward it in steps (issue #521,
+  `docs/UPSTREAM-ALIGNMENT.md`). Qt-free leaf components already come from
+  the `elements/kde-buildstream.bst` junction (step 10, #533). An element may
+  use the junction only if `ALLOWED_USERS` in
+  `tests/pytest/test_kde_buildstream_junction.py` lists it. Note official KDE Linux
+  itself (`invent.kde.org/kde-linux/kde-linux`) uses mkosi+Arch by default;
+  only its `testing-buildstream` edition is built from `kde-buildstream`.
 
 ## Working alongside Hive
 

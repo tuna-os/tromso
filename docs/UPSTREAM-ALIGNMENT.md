@@ -299,7 +299,7 @@ Dakota data is from the `testing` branch at `91e2a21` (2026-11-25). Dakota had
 | Build | Remote execution on `cache.projectbluefin.io`, 4 image variants | Multi-runner chunks on GitHub runners, 1 variant | DIVERGED |
 | Artifact cache | `https://gbm.gnome.org:11003` and `https://cache.projectbluefin.io:11001` | `https://cache.freedesktop-sdk.io:11001`, plus zstd archives of the CAS on GHCR | DIVERGED |
 | CI configuration | `dakota:.github/actions/generate-bst-ci-config` | The same action, an older copy | Shared |
-| Source tracking | `track-bst-sources.yml` and `track-next-junctions.yml`. A `next` branch tests junction updates. | `track-bst-sources.yml` for `elements/tromso` and `elements/kde/frameworks`. Since step 14, `track-junctions.yml` proposes junction pins each week for review. No `next` branch: the pull request build tests each pin ([MAINTAINING.md](MAINTAINING.md#pull-requests-from-the-junction-tracker)). | DIVERGED (step 14) |
+| Source tracking | `track-bst-sources.yml` and `track-next-junctions.yml`. A `next` branch tests junction updates. | `track-bst-sources.yml` for `elements/tromso` and `elements/kde/frameworks`. Since step 14, `track-junctions.yml` proposes a new `kde-buildstream` pin for review, on manual dispatch. No `next` branch: a full build and boot proof on the pull request branch tests each pin ([MAINTAINING.md](MAINTAINING.md#pull-requests-from-the-junction-tracker)). | DIVERGED (step 14) |
 | Publication | Separate `publish.yml` with signature, attestation and SBOM | `.github/workflows/build-final.yml` with cosign | BEHIND (SBOM) |
 | Vulnerability scan | `vulnerability-scan.yml` | Not present | BEHIND |
 | aarch64 | Manual workflow | Not present | BEHIND |
@@ -399,7 +399,7 @@ CI build and a boot proof (the live ISO gate and the install tests).
 | 11 ([#534](https://github.com/tuna-os/tromso/issues/534)) | Switch Qt to `kde-buildstream.bst:qt/` (6.12) | Yes (all KDE elements) | Full build, boot proof, session test |
 | 12 ([#535](https://github.com/tuna-os/tromso/issues/535)) | After `kde-buildstream!68` merges: switch Frameworks, then Plasma, then applications to `kde-buildstream.bst:kde/` | Yes | Full build, boot proof, session test |
 | 13 ([#536](https://github.com/tuna-os/tromso/issues/536)) | Rename or remove `kde-linux-deps` and `kde-linux-system` | Probably yes. Measure with the key list. | Full build |
-| 14 ([#537](https://github.com/tuna-os/tromso/issues/537)) | Add junction tracking with review. Done in [#553](https://github.com/tuna-os/tromso/pull/553): the pull request build replaces a `next` branch ([MAINTAINING.md](MAINTAINING.md#pull-requests-from-the-junction-tracker)). | No | CI |
+| 14 ([#537](https://github.com/tuna-os/tromso/issues/537)) | Add junction tracking with review. Done in [#553](https://github.com/tuna-os/tromso/pull/553): a full build and boot proof on the pull request branch replaces a `next` branch ([MAINTAINING.md](MAINTAINING.md#pull-requests-from-the-junction-tracker)). | No | CI |
 
 Status of step 1 ([tuna-os/tromso#524](https://github.com/tuna-os/tromso/pull/524)):
 
@@ -451,7 +451,7 @@ owner sends each item. Drafts are in `docs/outreach`.
 | Risk | Effect | Control |
 |---|---|---|
 | `kde-buildstream!68` does not merge, or changes shape | Step 12 stops | Steps 2 to 11 do not depend on it. Keep local `elements/kde`. |
-| The upstream has no releases | A pin update can break the build | Pin a commit. Test each pin update in its pull request build ([MAINTAINING.md](MAINTAINING.md#pull-requests-from-the-junction-tracker)). |
+| The upstream has no releases | A pin update can break the build | Pin a commit. Test each pin update with a full build and a boot proof on its pull request branch ([MAINTAINING.md](MAINTAINING.md#pull-requests-from-the-junction-tracker)). |
 | The upstream cache host is a personal domain | The cache can stop | Do not depend on it. Use the Tromsø cache. |
 | freedesktop-sdk 26.08 changes the base ABI | Regressions in the image | One step, full install tests, stable promotion gate |
 | gnome-build-meta `gnome-51` elements do not fit a Plasma image | Build failures in steps 5 and 6 | Dakota shows the pattern. Use overrides. |
