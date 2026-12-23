@@ -36,7 +36,9 @@ Upstream Sources (KDE, freedesktop-sdk, system utilities)
 │                           │                            │
 │   kde-linux-deps/ & core-deps/ (Mesa, Audio, Plumbing) │
 │                           │                            │
-│   kde/ (Qt6, Frameworks, Libs, Plasma 6, Apps)         │
+│   kde-buildstream.bst:qt/ (Qt 6 Junction)              │
+│                           │                            │
+│   kde/ (Frameworks, Libs, Plasma 6, Apps)              │
 │                           │                            │
 │   kde-linux-system/ (Initramfs, Kernel modules, Repart)│
 │                           │                            │
@@ -93,9 +95,10 @@ The repository has definitions of elements for these functional domains:
 elements/
 ├── freedesktop-sdk.bst      # External upstream junction to freedesktop-sdk
 ├── gnome-build-meta.bst     # External upstream junction to gnome-build-meta
+├── kde-buildstream.bst      # External upstream junction to the KDE recipes (Qt 6, some components)
 ├── core/ & core-deps/       # The few local overrides that the junctions do not supply
-├── kde/                     # KDE software stack (Qt 6, Frameworks 6, Plasma 6, Apps)
-│   ├── qt6/                 # Qt 6 base libraries and modules (~30 elements)
+├── kde/                     # KDE software stack (Frameworks 6, Plasma 6, Apps)
+│   ├── qt6/                 # QtSpeech only; the other Qt modules come from kde-buildstream.bst
 │   ├── frameworks/          # KDE Frameworks 6 (~70 elements)
 │   ├── libs/                # Shared KDE libraries (~17 elements)
 │   ├── plasma/              # KDE Plasma desktop shell and services (~41 elements)
@@ -128,7 +131,7 @@ fatal-warnings:
 - **`unstaged-files`**: Stops a build if an element leaves files outside its target installation tree.
 
 ### Source Mirroring & Offline Verification
-All aliases map to fallback mirrors in `include/mirrors.yml`. The offline tests in `tests/pytest/test_source_aliases.py` check that every source has an alias and a mirror.
+`include/mirrors.yml` lists fallback mirrors for many aliases, but `project.conf` does not include that file. Two mirrors are active in `project.conf`, and both point at `https://github.com/KDE/`: a prefix mirror for `kde_packaging`, and the local plugin `plugins/kde_github_mirror.py` for `kde`. The plugin removes the group (`plasma/`, `frameworks/`) from the path, because GitHub has no groups. Catch-all aliases such as `tar_https` have no mirror by design. The offline tests in `tests/pytest/test_source_aliases.py` check that every source URL uses an alias defined in `include/aliases.yml`, and that no new GitHub tarball uses `tar_https`. They do not check that a source has an active mirror.
 
 ### Controlled System Root Assembly (`elements/oci/tromso.bst`)
 During final image composition:
