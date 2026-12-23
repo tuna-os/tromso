@@ -85,14 +85,16 @@ stay on GitHub's runners. To go back, delete the variable or dispatch with
    chunk when GHCR already has its exact cache key.
 4. **build_final** — merges all chunk CAS tarballs, builds the final target,
    `just export` (squash + OCI labels + chunkify), `just lint`
-   (`bootc container lint`), pushes `latest` + date + sha tags (main only).
+   (`bootc container lint`, then `scripts/check-empty-passwords.sh`,
+   `scripts/check-sudo-rules.sh` and `scripts/check-autologin.sh`),
+   pushes `latest` + date + sha tags (main only).
    `scripts/resolve-image-tags.sh` sets the tags. Only x86_64 gets the
    `latest`, `nightly` and `stable` tags without a suffix. Other
    architectures must use a suffix, for example `latest-aarch64`. The
    aarch64 path is manual only. It does not use remote execution. It does
    not run the x86_64 checks for kwin capabilities and overlay whiteouts.
    `just verify-image` runs the same image checks on a local build:
-   `bootc container lint`, `scripts/check-image-invariants.sh`,
+   `just lint`, `scripts/check-image-invariants.sh`,
    `scripts/check-image-qt-fonts.sh` and `scripts/check-layer-tar-eof.py`.
 
 BuildStream settings CI uses live in the checked-in `buildstream-ci.conf`.

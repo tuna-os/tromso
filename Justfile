@@ -222,6 +222,15 @@ lint:
         "{{image_name}}:{{image_tag}}" \
         bootc container lint
 
+    # No development access defaults (tromso#760). The scripts read the mounted
+    # image, so they also cover what a junction or an upstream payload ships.
+    echo "==> Checking {{image_name}}:{{image_tag}} for access without a password..."
+    trap '$SUDO_CMD podman image umount "{{image_name}}:{{image_tag}}" >/dev/null || true' EXIT
+    mnt=$($SUDO_CMD podman image mount "{{image_name}}:{{image_tag}}")
+    $SUDO_CMD scripts/check-empty-passwords.sh "$mnt"
+    $SUDO_CMD scripts/check-sudo-rules.sh "$mnt"
+    $SUDO_CMD scripts/check-autologin.sh "$mnt"
+
 # Run every check build-final.yml runs on the exported image before a push,
 # in the same order. The Secure Boot layer check is not here: it needs the
 # Secure Boot tooling and runs only on a push.
