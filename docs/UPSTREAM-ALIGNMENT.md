@@ -464,11 +464,11 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   GammaRay moves to 3.4.1 (link failure), and plasma-workspace (compile
   failure) and libplasma (style of attached tooltips) each carry the upstream
   commit as a patch. `tests/pytest/test_qt612_compat.py` keeps them in place.
-- Proof: no image build of step 11 has passed yet. Do not merge without a
-  full image build, the boot proof (live ISO gate and install tests) and the
-  Plasma session test. A maintainer must record all three here. The builds so
-  far, all with `push_image: false`, each stopped at a failure. The branch
-  has a fix for each one:
+- Proof: no result of a complete image build of step 11 is recorded yet. Do
+  not merge without a full image build, the boot proof (live ISO boot, plain
+  and LUKS installs) and the Plasma session test. A maintainer must record all
+  three here. The builds below, all with `push_image: false`, each stopped at a
+  failure. The branch has a fix for each one:
 
   | Run of `build-tromso-multirunner.yml` | Commit | Stopped at |
   |---|---|---|
@@ -479,28 +479,40 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   | [50939054285](https://github.com/tuna-os/tromso/actions/runs/50939054285), job [157329322961](https://github.com/tuna-os/tromso/actions/runs/50939054285/job/157329322961) (`chunk0-os-release`) | `7fdaddc` | `tromso/bluefin-common.bst`: no `grep` in the build sandbox |
   | [50986029900](https://github.com/tuna-os/tromso/actions/runs/50986029900), job [157623824307](https://github.com/tuna-os/tromso/actions/runs/50986029900/job/157623824307) (`core-overflow0`) | `0b57974` | `kuserfeedback.bst`: `qdoc` did not find `libclang` (docs turned off) |
 
-  In the last run, `build_core` and `core-overflow1`, `2` and `3` passed.
+  In run 50986029900, `build_core` and `core-overflow1`, `2` and `3` passed.
   `core-overflow0` failed, so the dependency chunks and `build_final` were
   skipped. That run had the changes made after `7fdaddc`: `grep` in the two
   payload elements, and patches 0003 (`qml`) and 0005 (CMake and LLVM). But
-  `tromso/bluefin-common.bst` and the final image are not proven yet, because
-  no job built them. No run has the `kuserfeedback.bst` or `gammaray.bst`
-  documentation changes. GammaRay's manual is turned off for the same `qdoc`
-  reason, found in review and not by a failed run.
-- The proof needs these runs, in this order:
-  1. `build-tromso-multirunner.yml` on the branch with `push_image: false`.
-     `build_final` must pass, with its step "Verify Qt finds fonts". That
-     step also proves that patch 0003 keeps `qml`. Compare the image size
-     with `main`.
-  2. The live ISO gate, the LUKS and plain install tests, and a Plasma
-     session, with the image from this branch. A dispatch of `build-iso.yml`,
-     `test-luks-install.yml` or `test-plain-install.yml` on the branch is not
-     proof. Those workflows embed `ghcr.io/tuna-os/tromso:latest`, which only
-     `main` publishes, so they would test the old Qt. Use a machine with KVM:
-     build the image with `just build`, put `localhost/tromso:latest` in
-     `tromso/payload_ref` (do not commit that), and run
-     `sudo just debug=1 iso-sd-boot tromso`, `just luks-test-qemu tromso` and
-     `just plain-test-qemu tromso`.
+  it did not build `tromso/bluefin-common.bst` or the final image, and it did
+  not have the `kuserfeedback.bst` and `gammaray.bst` documentation changes.
+  GammaRay's manual is turned off for the same `qdoc` reason, found in review
+  and not by a failed run.
+- Run [51204909237](https://github.com/tuna-os/tromso/actions/runs/51204909237)
+  on `ab492ec` is the first run that can prove those parts. Its result is not
+  recorded here yet. It stays valid for later commits that change only
+  documents and tests, because those files are not in the image.
+- The proof is one dispatch of `build-tromso-multirunner.yml` on the branch,
+  with `push_image: false` and `boot_test: true`. `push_image` is `true` by
+  default. These jobs must pass:
+  1. `build_final`, with its step "Verify Qt finds fonts". That step also
+     proves that patch 0003 keeps `qml`. Compare the image size with `main`,
+     because no job does that.
+  2. "Boot and install from the live ISO". It boots a live ISO of the image
+     from the same run. `plain-test-qemu` waits until KWin and plasmashell run
+     and stay up in the live session (the Plasma session test), then installs
+     without encryption and boots the disk. `luks-test-qemu` installs with LUKS
+     and unlocks the disk. The logs and screenshots are in the artifact
+     `boot-test-tromso`.
+
+  A run without `boot_test` proves only the image build. A dispatch of
+  `build-iso.yml`, `test-luks-install.yml` or `test-plain-install.yml` on the
+  branch is not proof. Those workflows embed `ghcr.io/tuna-os/tromso:latest`,
+  which only `main` publishes, so they would test the old Qt.
+
+  If CI cannot run the boot test, use a machine with KVM: build the image with
+  `just build`, put `localhost/tromso:latest` in `tromso/payload_ref` (do not
+  commit that), and run `sudo just debug=1 iso-sd-boot tromso`,
+  `just plain-test-qemu tromso` and `just luks-test-qemu tromso`.
 
 A local hazard, found in step 1: `pytest` writes `__pycache__` into
 `files/kde-linux-system/generate-initramfs`. That directory is a `local`
