@@ -77,7 +77,7 @@ depends:
 # Firewall
 - kde-linux-deps/nftables.bst
 - kde-linux-deps/firewalld.bst
-- kde-linux-deps/ufw.bst
+- kde-buildstream.bst:components/ufw.bst
 
 # VPN plugins (NetworkManager)
 - kde-linux-deps/NetworkManager-openvpn.bst
@@ -126,16 +126,31 @@ depends:
 - freedesktop-sdk.bst:components/sbsigntools-maybe.bst
 - freedesktop-sdk.bst:components/ccid.bst
 - freedesktop-sdk.bst:components/libva.bst
-- kde-linux-deps/powertop.bst
+- kde-buildstream.bst:components/powertop.bst
 - kde-linux-deps/solaar.bst
 - kde-buildstream.bst:components/ydotool.bst
-- kde-linux-deps/libratbag.bst
+- kde-buildstream.bst:components/libratbag.bst
+# Runtime dependencies of libratbag that upstream omits
+- freedesktop-sdk.bst:components/json-c.bst
+- freedesktop-sdk.bst:components/json-glib.bst
+- freedesktop-sdk.bst:components/libevdev.bst
+- freedesktop-sdk.bst:components/libgudev.bst
+- freedesktop-sdk.bst:components/libunistring.bst
 - kde-linux-deps/steam-devices.bst
-- kde-linux-deps/pam-u2f.bst
-- kde-linux-deps/yubikey-manager.bst
-- kde-linux-deps/acsccid.bst
+- kde-buildstream.bst:components/pam-u2f.bst
+- kde-buildstream.bst:components/yubikey-manager.bst
+# Runtime dependencies of yubikey-manager that upstream omits
+- freedesktop-sdk.bst:components/python3-click.bst
+- freedesktop-sdk.bst:components/python3-cryptography.bst
+- freedesktop-sdk.bst:components/libfido2.bst
+- kde-linux-deps/python-fido2.bst
+- kde-linux-deps/python-keyring.bst
+- kde-linux-deps/python-pskc.bst
+- kde-linux-deps/pyscard.bst
+- kde-buildstream.bst:components/acsccid.bst
 - kde-linux-deps/usb-modeswitch.bst
 - kde-linux-deps/usbmuxd.bst
+# Local on purpose: upstream builds without the "stable" quirks
 - kde-linux-deps/udev-hid-bpf.bst
 # Intel GPU media/video acceleration
 - kde-linux-deps/libvpl.bst
@@ -165,9 +180,11 @@ depends:
 # Printing and scanning
 - kde-linux-deps/sane-backends.bst
 - kde-linux-deps/sane-airscan.bst
-- kde-linux-deps/cups-browsed.bst
-- kde-linux-deps/ipp-usb.bst
-- kde-linux-deps/gutenprint.bst
+- kde-buildstream.bst:components/cups-browsed.bst
+- kde-buildstream.bst:components/ipp-usb.bst
+# Upstream installs only the simplified Gutenprint PPDs, and adds escputil and
+# the sample images. The old local recipe installed only the full PPDs.
+- kde-buildstream.bst:components/gutenprint.bst
 - kde-linux-deps/hplip.bst
 
 # VM support
@@ -202,10 +219,10 @@ depends:
 - kde-linux-deps/zsh.bst
 
 # Zsh plugins
-- kde-linux-deps/zsh-autosuggestions.bst
-- kde-linux-deps/zsh-syntax-highlighting.bst
-- kde-linux-deps/zsh-history-substring-search.bst
-- kde-linux-deps/zsh-completions.bst
+- kde-buildstream.bst:components/zsh-autosuggestions.bst
+- kde-buildstream.bst:components/zsh-syntax-highlighting.bst
+- kde-buildstream.bst:components/zsh-history-substring-search.bst
+- kde-buildstream.bst:components/zsh-completions.bst
 
 # Flathub
 - kde-linux-deps/flathub-config.bst
@@ -249,7 +266,12 @@ depends:
 - kde-linux-deps/qemu-guest-agent.bst
 
 # XDG portal backends
-- kde-linux-deps/xdg-desktop-portal-gtk.bst
+# Upstream builds the GTK backend with the Settings, AppChooser and Lockdown
+# portals, which the old local recipe disabled. Tromsø accepts them on purpose:
+# plasma-workspace's kde-portals.conf asks for "Settings=kde;gtk;". The KDE
+# backend stays first for Settings and stays the default for AppChooser. It has
+# no Lockdown, so xdg-desktop-portal falls back to the GTK one.
+- kde-buildstream.bst:components/xdg-desktop-portal-gtk.bst
 
 # Archive format support (Ark)
 # arj disabled: needs 9 Arch security patches + custom build system, low priority
@@ -266,7 +288,8 @@ depends:
 # Encrypted filesystems
 - kde-linux-deps/encfs.bst
 - kde-linux-deps/cryfs.bst
-- kde-linux-deps/gocryptfs.bst
+# Upstream also installs the gocryptfs-xray inspection tool
+- kde-buildstream.bst:components/gocryptfs.bst
 
 # Filesystem tools
 - freedesktop-sdk.bst:components/exfat-progs.bst
@@ -274,11 +297,19 @@ depends:
 - kde-buildstream.bst:components/quota-tools.bst
 
 # Android tools (ADB/fastboot)
-- kde-linux-deps/android-tools.bst
+- kde-buildstream.bst:components/android-tools.bst
+# Runtime dependencies of android-tools that upstream omits (e2fsprogs is
+# listed under "Filesystem support"). It links its bundled libusb statically.
+- freedesktop-sdk.bst:components/protobuf.bst
+- freedesktop-sdk.bst:components/abseil-cpp.bst
+- freedesktop-sdk.bst:components/brotli.bst
+- freedesktop-sdk.bst:components/lz4.bst
+- freedesktop-sdk.bst:components/zstd.bst
+- freedesktop-sdk.bst:bootstrap/pcre2.bst
 
 # Audio encoding/decoding
-- kde-linux-deps/libopusenc.bst
-- kde-linux-deps/opus-tools.bst
+- kde-buildstream.bst:components/libopusenc.bst
+- kde-buildstream.bst:components/opus-tools.bst
 
 # Spell checking and location
 - freedesktop-sdk.bst:components/hunspell.bst
@@ -288,14 +319,19 @@ depends:
 - kde-linux-deps/libraw.bst
 
 # Image codecs (HDR/JPEG XR)
-- kde-linux-deps/imath.bst
-- kde-linux-deps/openexr.bst
+# Upstream builds openexr without the exr* command-line tools (exrheader,
+# exrinfo and others). Tromsø drops them on purpose: the image needs only the
+# library.
+- kde-buildstream.bst:components/openexr.bst
 - kde-linux-deps/jxrlib.bst
 
 # OCR support (Tesseract)
-- kde-linux-deps/leptonica.bst
+# Upstream builds leptonica with GIF, JPEG 2000, TIFF and WebP support and its
+# command-line programs, and tesseract with the training tools. The old local
+# recipes had none of these.
+- kde-buildstream.bst:components/leptonica.bst
 - kde-linux-deps/tesseract-data-eng.bst
-- kde-linux-deps/tesseract.bst
+- kde-buildstream.bst:components/tesseract.bst
 
 # Fonts
 - kde-linux-deps/noto-fonts-emoji.bst
@@ -307,7 +343,7 @@ depends:
 - kde-linux-deps/libdbusmenu-gtk3.bst
 - kde-linux-deps/ayatana-ido.bst
 - kde-linux-deps/libayatana-indicator.bst
-- kde-linux-deps/appmenu-gtk-module.bst
+- kde-buildstream.bst:components/appmenu-gtk-module.bst
 - kde-linux-deps/libappindicator-gtk3.bst
 
 # AppImage support

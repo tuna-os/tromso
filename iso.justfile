@@ -623,3 +623,33 @@ plain-wait-boot target:
     echo "ERROR: installed system did not reach a ready state after 5m"
     serial | tail -50 || true
     exit 1
+
+# Stop the installed VM that plain-test-qemu leaves running. That VM holds the
+# host SSH port, which luks-test-qemu also uses. plain-test-qemu does not call
+# this: test-signed-update.yml needs the running VM.
+plain-stop-qemu:
+    #!/usr/bin/bash
+    set -euo pipefail
+    MONITOR="{{plain-qemu-monitor-installed}}"
+    # [q] keeps the pattern from matching the sudo and pgrep command lines.
+    PATTERN="[q]emu-(system|kvm).*${MONITOR//./\\.}"
+    running() { sudo pgrep -f "$PATTERN" >/dev/null; }
+    if ! running; then
+        echo "No installed plain-test VM is running."
+        exit 0
+    fi
+    echo "Stopping the installed plain-test VM..."
+    socat_prefix=""
+    if ! test -w "${MONITOR}" 2>/dev/null; then socat_prefix="sudo"; fi
+    echo "system_powerdown" | $socat_prefix socat - "UNIX-CONNECT:${MONITOR}" 2>/dev/null || true
+    sleep 5
+    echo "quit" | $socat_prefix socat - "UNIX-CONNECT:${MONITOR}" 2>/dev/null || true
+    for _ in $(seq 1 60); do
+        if ! running; then
+            echo "The installed plain-test VM stopped."
+            exit 0
+        fi
+        sleep 1
+    done
+    echo "ERROR: the installed plain-test VM still runs after 60s (monitor: ${MONITOR})" >&2
+    exit 1

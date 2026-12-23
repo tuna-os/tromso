@@ -10,7 +10,7 @@ merge without proof. For more detail, each section names its source document.
 |---|---|
 | `elements/` | All BuildStream elements. `elements/kde/` is Plasma and Qt, `elements/tromso/` is the Tromsø layer, `elements/oci/` assembles the image. |
 | `elements/freedesktop-sdk.bst` | The junction that supplies the base system. |
-| `elements/kde-buildstream.bst` | A pinned junction to the official KDE BuildStream recipes. No element uses it yet. |
+| `elements/kde-buildstream.bst` | A pinned junction to the official KDE BuildStream recipes. Qt-free leaf components come from it (step 10, #533). `ALLOWED_USERS` in `tests/pytest/test_kde_buildstream_junction.py` lists the elements that may use it. |
 | `files/`, `patches/`, `include/` | Files that the elements install, source patches, and shared YAML (aliases, mirrors). |
 | `tromso/` | The live ISO: `Containerfile`, live-session setup, the dracut module. |
 | `Justfile`, `iso.justfile`, `just/` | All commands. Run BuildStream only through `just bst`. |
@@ -78,12 +78,14 @@ the image boots. Do not merge these changes without a booted proof:
   bootc elements;
 - a change to `tromso/` or to the installer recipe that changes the live
   session or the install;
-- an update of the `freedesktop-sdk` junction.
+- an update of the `freedesktop-sdk` or `kde-buildstream` junction.
 
 A booted proof is one of these:
 
 - a nightly build with a passed ISO boot gate;
 - a passed plain or LUKS install run;
+- a passed `build-tromso-multirunner.yml` run on the branch with
+  `push_image=false` and `boot_test=true`;
 - a local boot with `just boot-vm`, with a screenshot or serial log in the
   pull request.
 
@@ -132,12 +134,21 @@ the junction elements have the cache keys of Dakota. Then they come from
 `tuna-os/bst-ci` sets these pins.
 
 - The workflow never merges a pull request. A maintainer must review it.
-- The pull request build is the test. Tromsø has no `next` branch. The build
-  on the pull request builds the new pin against the current `main`. A `next`
-  branch would add a second place to keep in sync. Revisit this if a pin
-  needs more than one pull request to land.
-- Merge only after the full build passes. If the junction supplies the
-  kernel, systemd, bootc or Secure Boot elements, also do the boot proof.
+- Each new pin needs a full image build and a boot proof, because the image
+  contains components from this junction (step 10, #533). The checks on the
+  pull request do not build the image. Start the proof on its branch:
+
+  ```bash
+  gh workflow run build-tromso-multirunner.yml \
+    --ref auto/track-junction-kde-buildstream \
+    -f push_image=false -f boot_test=true
+  ```
+
+  This run builds the image, boots its live ISO, and does the plain and LUKS
+  install tests. It publishes no image. Merge only after it passes.
+- Tromsø has no `next` branch. The run above tests the new pin on the pull
+  request branch. A `next` branch would add a second place to keep in sync.
+  Revisit this if a pin needs more than one pull request to land.
 
 ## Pull requests from the source tracker
 
@@ -214,8 +225,10 @@ toward them, and toward `projectbluefin/dakota`, in small steps.
 [The alignment plan](UPSTREAM-ALIGNMENT.md) has the survey and the steps.
 Issue #521 tracks the work, and each step has its own issue (#525 to #537).
 
-- `elements/kde-buildstream.bst` came with pull request #524. It is a pinned
-  junction that no element uses, so it does not change the image.
+- `elements/kde-buildstream.bst` came with pull request #524 as a pinned
+  junction that no element used. Step 10 (#533) now takes Qt-free leaf
+  components from it, so a change of its pin changes the image and needs a
+  full build and a boot proof.
 - A step that changes a junction or replaces local elements changes many
   cache keys. Such a step needs a full build and a booted proof.
 

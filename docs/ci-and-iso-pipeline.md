@@ -313,8 +313,10 @@ clear error before it downloads an image or starts a VM.
 - **`track-junctions.yml`** — manual `bst source track` for the
   `kde-buildstream` junction. It does not track `freedesktop-sdk` and
   `gnome-build-meta`, because these pins follow Dakota. The PR is never
-  automerged. The PR build replaces a `next` branch. Same `BOT_TOKEN` note as
-  above.
+  automerged. PR checks do not build the image, so each new pin needs a
+  `build-tromso-multirunner.yml` run on the PR branch with `push_image=false`
+  and `boot_test=true` before it merges. That run replaces a `next` branch.
+  Same `BOT_TOKEN` note as above.
 
 ## Troubleshooting log (symptom → root cause → fix)
 
@@ -353,6 +355,7 @@ clear error before it downloads an image or starts a VM.
 | 2026-07-20 | Multi-runner `build_deps` chunk jobs queued for 20+ min when `tromso` and `brussels` built simultaneously | Simultaneous schedule triggers and push builds across repos reached free-tier org concurrency cap (~20 jobs) | Removed push triggers; staggered daily crons (xfce-linux at 23:30 UTC, tromso at 00:30 UTC) and accepted residual manual-dispatch contention as free-runner trade-off (tromso#93) |
 | 2026-08-12 | Daily `chore(deps): track element sources` PR red on `Build changed elements` (`tromso/glow.bst`: `go: download go1.26.5 … lookup proxy.golang.org … connection refused`) | `glow.bst`/`gum.bst` run `go mod download` in build-commands, but the BuildStream sandbox has no network; they are orphaned (absent from `tromso/deps.bst`), so the world build never built them and only a ref bump touching the file exposes it. glow v3.0.0 additionally wants a Go toolchain newer than freedesktop-sdk 25.08 ships | Both excluded from `track-bst-sources.yml` via `TRACK_EXCLUDE` so a broken element can't block buildable ref bumps. #180 merged red, so glow stays at v3.0.0 on main: reverting the ref would touch the file and trip the same gate. Re-include (and repair the ref) once they vendor modules (`-mod=vendor`, as `uupd.bst` and `kde-linux-deps/toolbox.bst` do) |
 | 2026-07-20 | Runner agent process crashes mid-build (`System.IO.IOException: No space left on device`) on heavy chunks (`util-linux-full`, `cryptsetup`, `pwquality`), bypassing `if: always()` CAS salvage | `ublue-os/remove-unwanted-software@v9` freed insufficient disk space compared to `jlumbroso/free-disk-space` (which removes tool-cache), leaving ~25GB instead of ~45GB free | Upstreamed `jlumbroso/free-disk-space@v5` (`tool-cache: true`) to `build_core` in `tuna-os/bst-ci` (matching `build_deps` and `build_final`), increasing free disk space for heavy dependency closures (tromso#96) |
+| 2026-12-23 | `boot_test` (run 51273140026) fails at the start of the LUKS test: `Could not set up host forwarding rule 'tcp::2222-:22'` | `plain-test-qemu` leaves its installed VM running, and that VM still held host port 2222 | `just plain-stop-qemu` stops the VM between the two tests; `test_boot_test.py` checks the order |
 
 Add rows to this table as you change CI. See the organization `ci-fix-loop`
 skill. The

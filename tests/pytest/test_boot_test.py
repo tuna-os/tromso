@@ -66,3 +66,18 @@ def test_boot_test_boots_and_installs_the_built_image_and_publishes_nothing():
     assert "plain-test-qemu tromso" in text and "luks-test-qemu tromso" in text
     assert "push" not in text and "secrets." not in str(job)
     assert not any("continue-on-error" in s for s in job["steps"])
+
+
+def test_the_plain_vm_is_stopped_before_the_luks_test():
+    """Both tests forward host port 2222, so the plain VM must be gone first."""
+    runs = [s.get("run", "") for s in FINAL["jobs"]["boot_test"]["steps"]]
+
+    def step(recipe):
+        return next((i for i, run in enumerate(runs) if recipe in run), -1)
+
+    assert -1 < step("plain-test-qemu") < step("plain-stop-qemu") < step("luks-test-qemu")
+    # test-signed-update.yml uses the running VM after plain-test-qemu.
+    text = (REPO / "iso.justfile").read_text()
+    assert "\nplain-stop-qemu:" in text
+    body = text[text.index("\nplain-test-qemu"):text.index("\nplain-install-qemu")]
+    assert "plain-stop-qemu" not in body

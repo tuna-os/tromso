@@ -40,25 +40,19 @@ CATCH_ALL_ALIASES = frozenset({"tar_https"})
 # GitHub tarballs still on the catch-all `tar_https:` alias instead of
 # `github_files:`, which include/mirrors.yml does mirror. Migrating one is a
 # one-word edit, but `url` is part of a downloadable source's cache key, so
-# flipping the alias rebuilds the element and everything above it (imath and
-# openexr sit low in the graph). Left as-is deliberately; this allowlist only
-# exists to stop the count from growing. Shrink it when a rebuild is cheap.
+# flipping the alias rebuilds the element and everything above it. Left as-is
+# deliberately; this allowlist only exists to stop the count from growing.
+# Shrink it when a rebuild is cheap.
 GITHUB_TARBALL_GRANDFATHERED = frozenset(
     {
         "elements/kde-linux-deps/ayatana-ido.bst",
-        "elements/kde-linux-deps/cups-browsed.bst",
         "elements/kde-linux-deps/fuse2.bst",
-        "elements/kde-linux-deps/imath.bst",
-        "elements/kde-linux-deps/jxrlib.bst",
-        "elements/kde-linux-deps/leptonica.bst",
         "elements/kde-linux-deps/libappimage.bst",
         "elements/kde-linux-deps/libappindicator-gtk3.bst",
         "elements/kde-linux-deps/libayatana-indicator.bst",
         "elements/kde-linux-deps/noto-fonts-emoji.bst",
-        "elements/kde-linux-deps/openexr.bst",
         "elements/kde-linux-deps/squashfuse.bst",
         "elements/kde-linux-deps/tesseract-data-eng.bst",
-        "elements/kde-linux-deps/tesseract.bst",
         "elements/kde-linux-deps/xdg-utils-cxx.bst",
     }
 )

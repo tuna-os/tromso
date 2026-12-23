@@ -152,3 +152,16 @@ def test_unreviewed_sensitive_path_fails(name, tmp_path):
 def test_bluefin_common_drops_the_passwordless_bootc_sudoers():
     text = (ELEMENTS / "bluefin-common.bst").read_text()
     assert 'rm -f "%{install-root}%{sysconfdir}/sudoers.d/001-bootc"' in text
+
+
+@pytest.mark.parametrize("name", UPSTREAM)
+def test_upstream_payload_does_not_ship_zsh_configuration(name):
+    """Upstream zsh (kde-linux-deps/zsh.bst) owns /etc/zsh (#533)."""
+    doc = yaml.safe_load((ELEMENTS / name).read_text())
+    copy = 'cp -r system_files/shared/etc/./ "%{install-root}%{sysconfdir}/"'
+    cmds = [c for c in doc["config"]["install-commands"] if copy in c]
+    assert len(cmds) == 1, name
+    lines = [line.strip() for line in cmds[0].splitlines()]
+    remove = 'rm -rf "%{install-root}%{sysconfdir}/zsh"'
+    assert remove in lines, name
+    assert lines.index(remove) > lines.index(copy), name
