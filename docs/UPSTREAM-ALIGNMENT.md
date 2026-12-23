@@ -492,8 +492,9 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   failure) and libplasma (style of attached tooltips) each carry the upstream
   commit as a patch. `tests/pytest/test_qt612_compat.py` keeps them in place.
 - Proof: run [51403213922](https://github.com/tuna-os/tromso/actions/runs/51403213922)
-  of `build-tromso-multirunner.yml` on commit `8b8e7e4` is the complete proof.
-  It passed, and it published nothing (`push_image: false`):
+  of `build-tromso-multirunner.yml` proves step 11 at commit `8b8e7e4`, before
+  the merge of `main` in `8944425`. It does not cover the merged tree (see the
+  next bullet). It passed, and it published nothing (`push_image: false`):
   - Job [158827783694](https://github.com/tuna-os/tromso/actions/runs/51403213922/job/158827783694)
     (`build_final`) built the final image. "Verify + lint", "Verify x86_64
     exported image invariants", "Verify Qt finds fonts" and the live ISO build
@@ -527,14 +528,31 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   not have the `kuserfeedback.bst` and `gammaray.bst` documentation changes.
   GammaRay's manual is turned off for the same `qdoc` reason, found in review
   and not by a failed run.
+- The merged tree needs its own run. Commit `8944425` merged `main` with two
+  image changes that run 51403213922 did not build together with Qt 6.12:
+  - [#762](https://github.com/tuna-os/tromso/pull/762) (step 10 group 3) takes
+    `fastfetch`, `openvpn`, `python-pyudev`, `fprintd` and `libfprint` from
+    this junction. They now also build with patch 0004, which sets
+    `LD_LIBRARY_PATH` for the whole junction project.
+  - [#761](https://github.com/tuna-os/tromso/pull/761) adds the access default
+    checks and changes `elements/oci/tromso-ostree.bst`.
+
+  No image build or boot test of the merged tree is recorded yet. Before the
+  merge of step 11, dispatch the run on its branch, and record the result here
+  when it passes:
+
+  ```bash
+  gh workflow run build-tromso-multirunner.yml --ref hive-lite/534 \
+    -f push_image=false -f boot_test=true
+  ```
 - In run 51216781944 these parts passed: the image build, "Verify Qt finds
   fonts", the live ISO build, and the plain test (Plasma live session check,
   install without encryption, disk boot). The LUKS failure was in the test job,
   not in Qt. The `boot_test` job now has the step "Stop the plain install VM"
   between the two tests. Run 51403213922 proved this fix: the LUKS install
   test passed.
-- To repeat the proof for a later change of the junction pin, dispatch
-  `build-tromso-multirunner.yml` on the branch of that change, with
+- To make the proof for the merged tree, or for a later change of the junction
+  pin, dispatch `build-tromso-multirunner.yml` on the branch of that change, with
   `push_image: false` and `boot_test: true`. `push_image` is `true` by
   default. Run 51403213922 was made in this way. These jobs must pass:
   1. `build_final`, with its step "Verify Qt finds fonts". That step also

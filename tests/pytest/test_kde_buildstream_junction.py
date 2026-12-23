@@ -112,7 +112,12 @@ def test_junction_is_pinned_to_a_commit():
     text = _text(JUNCTION)
     assert re.search(r"^kind:\s*junction\s*$", text, re.MULTILINE)
     refs = re.findall(r"^\s*ref:\s*(\S+)\s*$", text, re.MULTILINE)
-    assert refs == ["ee0596eed22fe46a45c357ee976022c47088f9e2"], refs
+    assert len(refs) == 1, f"expected exactly one ref, found {refs}"
+    # Do not compare with the current pin: track-junctions.yml changes only the
+    # junction file, so its pull requests would fail here.
+    assert re.fullmatch(r"[0-9a-f]{40}", refs[0]), (
+        "kde-buildstream has no tags; pin a full commit id, not a branch"
+    )
 
 
 def test_junction_url_is_aliased_to_the_official_project():
