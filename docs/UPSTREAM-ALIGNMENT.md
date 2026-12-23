@@ -468,12 +468,12 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   GammaRay moves to 3.4.1 (link failure), and plasma-workspace (compile
   failure) and libplasma (style of attached tooltips) each carry the upstream
   commit as a patch. `tests/pytest/test_qt612_compat.py` keeps them in place.
-- Proof: no result of a complete image build of step 11 is recorded yet. Do
-  not merge without a full image build, the boot proof (live ISO boot, plain
-  and LUKS installs) and the Plasma session test. A maintainer must record all
-  three here. The builds below, all with `push_image: false`, each stopped at a
-  failure. The branch has a fix for each one except the last, run 51204909237.
-  Its failing element is not known yet:
+- Proof: run 51216781944 built the complete image and passed the font check,
+  the live ISO boot, the Plasma session test and the plain install. Do not
+  merge until the LUKS install test also passes and its result is recorded
+  here. The builds below, all with `push_image: false`, each stopped at a
+  failure. The branch has a fix for each one except run 51204909237, whose
+  cause was not identified:
 
   | Run of `build-tromso-multirunner.yml` | Commit | Stopped at |
   |---|---|---|
@@ -483,7 +483,8 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   | [50653833217](https://github.com/tuna-os/tromso/actions/runs/50653833217), job [156418340752](https://github.com/tuna-os/tromso/actions/runs/50653833217/job/156418340752) (`core-overflow0`) | `dbbb9e7` | `gammaray.bst`: private QtQml API |
   | [50939054285](https://github.com/tuna-os/tromso/actions/runs/50939054285), job [157329322961](https://github.com/tuna-os/tromso/actions/runs/50939054285/job/157329322961) (`chunk0-os-release`) | `7fdaddc` | `tromso/bluefin-common.bst`: no `grep` in the build sandbox |
   | [50986029900](https://github.com/tuna-os/tromso/actions/runs/50986029900), job [157623824307](https://github.com/tuna-os/tromso/actions/runs/50986029900/job/157623824307) (`core-overflow0`) | `0b57974` | `kuserfeedback.bst`: `qdoc` did not find `libclang` (docs turned off) |
-  | [51204909237](https://github.com/tuna-os/tromso/actions/runs/51204909237), job 158156852226 (`build_final`) | `ab492ec` | **Not known, not fixed.** The step "Build Final Target" ended with exit code 255 |
+  | [51204909237](https://github.com/tuna-os/tromso/actions/runs/51204909237), job 158156852226 (`build_final`) | `ab492ec` | Cause not identified. The step "Build Final Target" ended with exit code 255. The later run 51216781944 built the final image |
+  | [51216781944](https://github.com/tuna-os/tromso/actions/runs/51216781944), job [158749506873](https://github.com/tuna-os/tromso/actions/runs/51216781944/job/158749506873) (`boot_test`) | `7c7592a` | LUKS install test: did not start, because the VM of the plain test still held port 2222 (fixed in the test job) |
 
   In run 50986029900, `build_core` and `core-overflow1`, `2` and `3` passed.
   `core-overflow0` failed, so the dependency chunks and `build_final` were
@@ -493,19 +494,14 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   not have the `kuserfeedback.bst` and `gammaray.bst` documentation changes.
   GammaRay's manual is turned off for the same `qdoc` reason, found in review
   and not by a failed run.
-- Run 51204909237 proves none of those parts. The font check, the live ISO
-  build and the boot and install job were skipped. Commits after `ab492ec` that
-  change only documents, tests or CI do not change its result. The next steps:
-  1. A person with repository rights finds the failing element and its error in
-     the log of job 158156852226 or in the artifact `final-logs-tromso`, and
-     puts them in the table above.
-  2. Fix that element, or merge the fix from `main` if the cause is there. No
-     image build of `main` with #752 and #755 is recorded here, and this branch
-     contains both.
-  3. Dispatch the build again as described below. If "Build Final Target" fails
-     again, its step "Report the failed elements" shows each failed element and
-     its error as an annotation of the run. No repository rights are necessary
-     to read annotations.
+- In run 51216781944 these parts passed: the image build, "Verify Qt finds
+  fonts", the live ISO build, and the plain test (Plasma live session check,
+  install without encryption, disk boot). The LUKS failure was in the test job,
+  not in Qt. The `boot_test` job now has the step "Stop the plain install VM"
+  between the two tests. Still to do:
+  1. Dispatch the build again as described below. The LUKS install test must
+     pass. Record the run here.
+  2. Compare the image size with `main`.
 - The proof is one dispatch of `build-tromso-multirunner.yml` on the branch,
   with `push_image: false` and `boot_test: true`. `push_image` is `true` by
   default. These jobs must pass:
