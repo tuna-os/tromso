@@ -568,6 +568,95 @@ def test_the_image_job_composes_checks_and_boots_the_full_image():
     assert "BUILD_IMAGE_NAME: tromso-ogc\n" in body
 
 
+FETCH_ERROR = "spectacle.bst: failed to fetch: unexpected http resp 403"
+
+
+def _run_image_build(tree, attempts, waits="0 0"):
+    """Run the image build. `attempts` has the exit code and the log line of
+    each bst call. Returns the result, the number of calls and the summary."""
+    stubs = tree / "stubs"
+    stubs.mkdir()
+    for i, (code, line) in enumerate(attempts, 1):
+        (stubs / f"code.{i}").write_text(str(code))
+        (stubs / f"line.{i}").write_text(line + "\n")
+    # Called as: just bst --log-file /src/logs/<name> build <element>
+    (stubs / "just").write_text(
+        "#!/bin/bash\n"
+        f"cd '{stubs}'\n"
+        "echo \"$*\" >>calls\n"
+        "n=$(wc -l <calls)\n"
+        "cp \"line.$n\" \"../logs/${3##*/}\"\n"
+        "exit \"$(cat \"code.$n\")\"\n"
+    )
+    (stubs / "just").chmod(0o755)
+    summary = tree / "summary.md"
+    summary.touch()
+    result = subprocess.run(
+        ["bash", "-e", "-c", _boot_step("Build the image", "image")],
+        cwd=tree, capture_output=True, text=True, check=False, timeout=30,
+        env={
+            **os.environ,
+            "HOME": str(tree),
+            "PATH": f"{stubs}:{os.environ['PATH']}",
+            "GITHUB_STEP_SUMMARY": str(summary),
+            "FETCH_RETRY_WAITS": waits,
+        },
+    )
+    calls = (stubs / "calls").read_text().splitlines()
+    return result, len(calls), summary.read_text()
+
+
+def test_the_image_build_retries_a_fetch_failure(tmp_path):
+    result, calls, summary = _run_image_build(tmp_path, [(255, FETCH_ERROR), (0, "built")])
+    assert result.returncode == 0, result.stderr
+    assert calls == 2
+    assert result.stdout.count("::warning::") == 1
+    assert "::error::" not in result.stdout
+    assert summary == ""
+    # The log of the failed attempt is still there.
+    logs = sorted(p.read_text() for p in (tmp_path / "logs").iterdir())
+    assert logs == ["built\n", FETCH_ERROR + "\n"]
+
+
+def test_the_image_build_stops_after_three_fetch_failures(tmp_path):
+    attempts = [(255, f"{FETCH_ERROR} #{i}") for i in range(1, 5)]
+    result, calls, summary = _run_image_build(tmp_path, attempts)
+    assert result.returncode == 255
+    assert calls == 3
+    assert result.stdout.count("::warning::") == 2
+    assert "::error::bst failed (exit 255)" in result.stdout
+    assert f"{FETCH_ERROR} #3" in summary
+    assert len(list((tmp_path / "logs").iterdir())) == 3
+
+
+@pytest.mark.parametrize(
+    ("code", "line", "error"),
+    [
+        (255, "FAILURE kwin.bst: build failed", "::error::bst failed (exit 255)"),
+        (124, FETCH_ERROR, "::error::ogc-image.log timed out after 240 minutes"),
+    ],
+    ids=["build failure", "timeout"],
+)
+def test_the_image_build_does_not_retry_other_failures(code, line, error, tmp_path):
+    result, calls, summary = _run_image_build(tmp_path, [(code, line), (0, "built")])
+    assert result.returncode == code
+    assert calls == 1
+    assert "::warning::" not in result.stdout
+    assert error in result.stdout and error in summary
+
+
+def test_the_image_build_does_not_wait_past_its_time_budget(tmp_path):
+    result, calls, _ = _run_image_build(
+        tmp_path, [(255, FETCH_ERROR), (0, "built")], waits="14400 0"
+    )
+    assert result.returncode == 255
+    assert calls == 1
+
+
+def test_the_fetch_retry_waits_are_60_and_300_seconds():
+    assert "${FETCH_RETRY_WAITS:-60 300}" in _job("image")
+
+
 def test_the_workflow_publishes_nothing():
     for command in ("podman push", "skopeo copy", "oras push", "cosign", "id-token",
                     "one-machine-build.sh watch", "uses: $/", "secrets."):

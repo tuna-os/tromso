@@ -714,16 +714,34 @@ jobs:
           scripts/one-machine-build.sh pull
           df -h /
 
+      # konsole's pin is not on the GitHub mirror (project.conf), so this step
+      # still needs invent.kde.org, which refuses runners at times. All attempts
+      # share one time budget, and each has its own log.
       - name: Build the image
         env:
           BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o flavor ogc --error-lines 400 --message-lines 400
         run: |
           mkdir -p logs
           bst_build() {
-            mins=$1; log=$2; shift 2
-            rc=0
-            timeout "${mins}m" just bst --log-file "/src/logs/${log}" build "$@" || rc=$?
-            [ "$rc" -eq 0 ] && return 0
+            mins=$1; first_log=$2; shift 2
+            deadline=$((SECONDS + mins * 60))
+            read -ra waits <<<"${FETCH_RETRY_WAITS:-60 300}"
+            attempt=1; log=$first_log
+            while :; do
+              rc=0
+              timeout "$((deadline - SECONDS))s" just bst --log-file "/src/logs/${log}" build "$@" || rc=$?
+              [ "$rc" -eq 0 ] && return 0
+              # Only a refused fetch is worth another attempt.
+              [ "$rc" -ne 124 ] && [ "$attempt" -lt 3 ] || break
+              grep -q 'failed to fetch' "logs/${log}" 2>/dev/null || break
+              wait=${waits[attempt - 1]}
+              # `timeout 0` has no limit: keep at least a minute for the attempt.
+              [ $((deadline - SECONDS - wait)) -ge 60 ] || break
+              echo "::warning::a source fetch failed (attempt ${attempt} of 3, logs/${log}), next attempt in ${wait} seconds"
+              sleep "$wait"
+              attempt=$((attempt + 1))
+              log="${first_log%.log}.attempt${attempt}.log"
+            done
             {
               if [ "$rc" -eq 124 ]; then
                 echo "::error::${log} timed out after ${mins} minutes"

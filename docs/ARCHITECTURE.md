@@ -128,7 +128,9 @@ fatal-warnings:
 - **`unstaged-files`**: Stops a build if an element leaves files outside its target installation tree.
 
 ### Source Mirroring & Offline Verification
-All aliases map to fallback mirrors in `include/mirrors.yml`. The offline tests in `tests/pytest/test_source_aliases.py` check that every source has an alias and a mirror.
+Every source uses an alias from `include/aliases.yml`. The offline tests in `tests/pytest/test_source_aliases.py` check this. `include/mirrors.yml` lists fallback mirrors for many aliases, but `project.conf` does not include that file today, so they are not in use.
+
+The `kde:` alias has a mirror: the plugin `plugins/kde_github.py` fetches from `https://github.com/KDE/` first, and `invent.kde.org` stays the fallback. It exists because `invent.kde.org` refuses CI runners at times.
 
 ### Controlled System Root Assembly (`elements/oci/tromso.bst`)
 During final image composition:
