@@ -229,6 +229,16 @@ def test_project_conf_registers_and_declares_the_kde_mirror():
     )
 
 
+def test_project_conf_has_no_duplicate_top_level_key():
+    """BuildStream refuses the whole project on a duplicate key ("Malformed
+    YAML: Duplicate key mirrors"). A merge of two branches that each add a
+    block makes one without a conflict, and most YAML parsers accept it."""
+    keys = re.findall(r"^([^\s#-][^:\n]*):", PROJECT_CONF.read_text(), re.MULTILINE)
+    assert {"name", "mirrors", "plugins"} <= set(keys)
+    duplicates = sorted({key for key in keys if keys.count(key) > 1})
+    assert not duplicates, duplicates
+
+
 def test_kde_repository_names_are_unambiguous_on_the_flat_mirror():
     """The mirror drops the group, so two groups must not share a name."""
     paths = {}
