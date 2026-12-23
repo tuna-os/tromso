@@ -1,11 +1,16 @@
-"""The kde-buildstream junction must stay pinned, aliased and step-scoped.
+"""The kde-buildstream junction must stay pinned, aliased and deliberate.
 
 ``elements/kde-buildstream.bst`` pins the official KDE BuildStream project
 (tuna-os/tromso#521, docs/UPSTREAM-ALIGNMENT.md). Each step of the upstream
-alignment plan opens the junction to one more element group. Step 10 group 1
-(tuna-os/tromso#533, #712) switched 20 Qt-free leaf components in
-``kde/deps.bst`` to ``kde-buildstream.bst:components/``, and step 11
-(tuna-os/tromso#534) points Qt at ``kde-buildstream.bst:qt/``.
+alignment plan opens the junction to one more element group. Step 10
+(tuna-os/tromso#533) switched Qt-free leaf components to
+``kde-buildstream.bst:components/``, and step 11 (tuna-os/tromso#534) points Qt
+at ``kde-buildstream.bst:qt/``. Only the elements in ``ALLOWED_USERS`` may
+reference it, because every new reference changes what the image ships.
+
+A step that needs another user must update ``ALLOWED_USERS`` below in the same
+pull request, with CI green and a boot proof. That keeps "referenced a
+junction" from silently becoming "changed the published image".
 
 Pure source inspection: no BuildStream, no network.
 """
@@ -19,17 +24,27 @@ REPO = Path(__file__).resolve().parents[2]
 ELEMENTS = REPO / "elements"
 JUNCTION = ELEMENTS / "kde-buildstream.bst"
 WORKFLOW = REPO / ".github" / "workflows" / "track-bst-sources.yml"
+TRACKER = REPO / ".github" / "workflows" / "track-junctions.yml"
+MAINTAINING = REPO / "docs" / "MAINTAINING.md"
+
+# Step 10 (tuna-os/tromso#533) switched Qt-free leaf components (groups 1 and
+# 2). They are referenced from kde/deps.bst, or from a small local element that
+# adds Tromsø's own files, links or integration commands.
+COMPONENT_USERS = frozenset({
+    "kde/deps.bst",
+    "kde-linux-deps/btrfsmaintenance.bst",
+    "kde-linux-deps/jxrlib.bst",
+    "kde-linux-deps/kmscon.bst",
+    "kde-linux-deps/zsh.bst",
+})
 
 # Elements (relative to elements/) that may reference the junction.
 #
-# Step 10 group 1 (tuna-os/tromso#533, #712): 20 Qt-free leaf components,
-# all referenced from kde/deps.bst.
 # Step 11 (tuna-os/tromso#534): the 29 Qt modules come from
 # kde-buildstream:qt/. qt6-qtspeech.bst stays local (it needs
 # freedesktop-sdk-extra, step 8). Everything else that uses the junction is a
 # KDE element whose Qt build-dependency moved to the junction.
-ALLOWED_USERS = frozenset({
-    "kde/deps.bst",
+ALLOWED_USERS = COMPONENT_USERS | {
     "kde/org.kde.Sdk.bst",
     "kde/qt6/qt6-qtspeech.bst",
 } | {
@@ -42,19 +57,25 @@ ALLOWED_USERS = frozenset({
     "ogc/plasma-foreground-booster-dmemcg.bst",
     "tromso/kcm_ublue.bst",
     "tromso/krunner-bazaar.bst",
-})
+}
 
 REFERENCE = re.compile(r"\bkde-buildstream\.bst\b")
 QT_REFERENCE = re.compile(r"kde-buildstream\.bst:qt/([a-z0-9]+)\.bst")
 COMPONENTS_REFERENCE = re.compile(r"kde-buildstream\.bst:components/([a-z0-9-]+)\.bst")
 
-# The 20 Qt-free leaf components step 10 group 1 (#533, #712) moved to
-# kde-buildstream:components/ (all referenced from kde/deps.bst).
+# The Qt-free leaf components step 10 (#533) moved to
+# kde-buildstream:components/.
 UPSTREAM_COMPONENTS = frozenset({
-    "bup", "catdoc", "cpupower", "drm-info", "efibootmgr", "fatresize",
-    "inotify-tools", "iw", "lrzip", "lshw", "lsof", "lzop", "quota-tools",
-    "switcheroo-control", "thermald", "tree", "udftools", "unrar",
-    "wireguard-tools", "ydotool",
+    "acsccid", "android-tools", "appmenu-gtk-module", "btrfsmaintenance",
+    "bup", "catdoc", "cpupower", "cups-browsed", "drm-info", "efibootmgr",
+    "fatresize", "gocryptfs", "gutenprint", "inotify-tools", "ipp-usb", "iw",
+    "jxrlib", "kmscon", "leptonica", "libopusenc", "libratbag", "lrzip",
+    "lshw", "lsof", "lzop", "openexr", "opus-tools", "pam-u2f", "powertop",
+    "quota-tools", "switcheroo-control", "tesseract", "thermald", "tree",
+    "udftools", "ufw", "unrar", "wireguard-tools", "xdg-desktop-portal-gtk",
+    "ydotool", "yubikey-manager", "zsh", "zsh-autosuggestions",
+    "zsh-completions", "zsh-history-substring-search",
+    "zsh-syntax-highlighting",
 })
 
 # The Qt modules step 11 moved to kde-buildstream:qt/.
@@ -102,7 +123,10 @@ def test_junction_has_a_mirror():
     # junction, so without a mirror that stops the whole graph. BuildStream
     # reads mirrors only from project.conf and the files that it includes;
     # include/mirrors.yml is not one of them.
-    project = yaml.safe_load(_text(REPO / "project.conf"))
+    text = _text(REPO / "project.conf")
+    # BuildStream rejects a repeated key; yaml.safe_load keeps the last one.
+    assert len(re.findall(r"^mirrors:", text, re.MULTILINE)) == 1
+    project = yaml.safe_load(text)
     mirrors = list(project.get("mirrors", []))
     for include in project["(@)"]:
         if ":" not in include:
@@ -155,24 +179,20 @@ def test_only_allowed_elements_use_the_junction():
     assert users, "no element uses the junction: step 10/11 must point at it"
 
 
-def test_only_step_10_group_1_elements_use_upstream_components():
+def test_only_step_10_elements_use_upstream_components():
     offenders = []
     for path in sorted(ELEMENTS.rglob("*.bst")):
         if path == JUNCTION:
             continue
         rel = path.relative_to(ELEMENTS).as_posix()
         found = set(COMPONENTS_REFERENCE.findall(_yaml(path)))
-        if not found:
-            continue
-        if rel != "kde/deps.bst":
+        if rel in COMPONENT_USERS:
+            found -= UPSTREAM_COMPONENTS
+        if found:
             offenders.append(f"{rel}: {sorted(found)}")
-        else:
-            extra = sorted(found - UPSTREAM_COMPONENTS)
-            if extra:
-                offenders.append(f"{rel}: {extra}")
     assert not offenders, (
-        "Only step 10 group 1 (#533, #712) elements in kde/deps.bst may use "
-        f"kde-buildstream.bst:components/: {offenders}"
+        "Only the step 10 (#533) elements in COMPONENT_USERS may use the "
+        f"kde-buildstream.bst:components/ in UPSTREAM_COMPONENTS: {offenders}"
     )
 
 
@@ -285,3 +305,18 @@ def test_no_python_bindings_off_element_depends_on_pyside():
         if re.search(r"^\s*-\s*kde/qt6/qt6-(shiboken6|pyside6)\.bst\s*$", text, re.MULTILINE):
             bad.append(p.relative_to(ELEMENTS).as_posix())
     assert not bad, bad
+
+
+def test_a_new_pin_always_asks_for_a_boot_proof():
+    """The image takes components from the junction, and pull request CI does
+    not build the image. The tracker's pull request text and the maintainer
+    guide must both name the run that builds and boots it, with no exception."""
+    section = _text(MAINTAINING).split("## Pull requests from the junction tracker", 1)[1]
+    section = section.split("\n## ", 1)[0]
+    body = _text(TRACKER).split("- name: Create PR", 1)[1]
+    for name, text in (("MAINTAINING.md", section), ("track-junctions.yml", body)):
+        assert "build-tromso-multirunner.yml" in text, name
+        assert "push_image=false" in text and "boot_test=true" in text, name
+        assert "junction supplies" not in " ".join(
+            text.replace('echo "', "").replace('"', "").split()
+        ), f"{name} makes the boot proof conditional"

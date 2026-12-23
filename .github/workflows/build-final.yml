@@ -610,12 +610,7 @@ jobs:
       # The plain test leaves its VM running, and that VM holds port 2222, which the LUKS test needs.
       - name: Stop the plain install VM
         run: |
-          monitor() {
-            echo "$1" | sudo socat - UNIX-CONNECT:/tmp/tromso-qemu-plain-installed.sock || true
-          }
-          monitor system_powerdown
-          sleep 5
-          monitor quit
+          just plain-stop-qemu
           for _ in $(seq 1 30); do
             listener="$(sudo ss -Hltn 'sport = :2222')"
             [ -z "$listener" ] && break
@@ -623,7 +618,7 @@ jobs:
           done
           if [ -n "$listener" ]; then
             echo "$listener"
-            echo "::error::TCP port 2222 is still in use 60 s after the plain install VM was told to stop"
+            echo "::error::TCP port 2222 is still in use 60 s after the plain install VM stopped"
             exit 1
           fi
           sudo rm -f /var/tmp/tromso-plain-install-tromso-stable.qcow2 /var/tmp/tromso-plain-scratch-tromso-stable.img

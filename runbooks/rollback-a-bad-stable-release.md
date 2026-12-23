@@ -24,8 +24,9 @@ rebuild the image. It copies the digest of one tested main build to `:stable`.
 | Live ISO | Run artifact only (ISO, `-CHECKSUM`, `.sig`, `.cert`); nothing is uploaded | `build-iso.yml`, called by a manually dispatched `promote-stable.yml` |
 | Git bookmark | branch `stable` | `promote-stable.yml` `promote` job |
 
-`rollback-stable.yml` restores **only the x86_64 `:stable` tag and the git
-branch**. The aarch64 tags must be restored by hand — section 4.
+`rollback-stable.yml` restores the `:stable` tag and the git branch. It also
+restores `:stable-aarch64`, but only if the target commit has a signed aarch64
+image that the workflow can read and verify — section 4.
 
 ## 2. Decide what is actually broken
 
@@ -57,7 +58,7 @@ Find a candidate commit that has a published image:
 
 ```
 gh run list --repo tuna-os/tromso \
-  --workflow "Build Tromso (Multi-Runner)" --branch stable --status success
+  --workflow "Build Tromso (Multi-Runner)" --branch main --status success
 gh api "orgs/tuna-os/packages/container/tromso/versions" \
   --jq '.[] | {updated_at, tags: .metadata.container.tags}'
 ```
@@ -74,10 +75,9 @@ Then re-run with `dry_run=false`. It `skopeo copy --preserve-digests` the
 target onto `:stable` plus a dated `stable-rollback-*` tag, and force-pushes
 `stable` to the same commit.
 
-**Verify the signature before you trust the rolled-back image** — the
-workflow does not (its header comment saying "no cosign yet" is stale;
-`build-tromso-multirunner.yml` has signed every pushed digest since the
-cosign step landed):
+The workflow runs `cosign verify` on the target digest before it moves
+anything, also in a dry run. It stops if the main build did not sign that
+digest. To check the result yourself:
 
 ```
 cosign verify ghcr.io/tuna-os/tromso:stable \
@@ -85,15 +85,30 @@ cosign verify ghcr.io/tuna-os/tromso:stable \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-### aarch64 is not covered
+### aarch64 can stay behind
 
-`rollback-stable.yml` never touches the `-aarch64` tags, so `:stable-aarch64`
-still points at the bad build after it runs. Restore it manually:
+aarch64 images are built only on request, so the target commit can have none.
+Then the workflow shows a warning, and `:stable-aarch64` still points at the
+bad build. Restore the tag manually as shown below.
+
+The run fails at the step `Fail an incomplete rollback` if the workflow cannot
+list the tags, or cannot read or verify the aarch64 image of the target. With
+`dry_run=false`, `:stable` and the branch have already moved, but
+`:stable-aarch64` has not. Run the workflow again with the same target. If it
+fails again, restore the tag manually.
+
+To restore the tag manually, choose a different commit that has an aarch64
+image. Verify the digest of that image, then copy the same digest. Do not copy
+if `cosign verify` fails:
 
 ```
+IMAGE=ghcr.io/tuna-os/tromso
+DIGEST=$(skopeo inspect --format '{{.Digest}}' "docker://${IMAGE}:<other-sha>-aarch64") &&
+cosign verify "${IMAGE}@${DIGEST}" \
+  --certificate-identity-regexp '^https://github\.com/tuna-os/tromso/\.github/workflows/build-tromso-multirunner\.yml@refs/heads/main$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com &&
 skopeo copy --preserve-digests \
-  docker://ghcr.io/tuna-os/tromso:<target-sha>-aarch64 \
-  docker://ghcr.io/tuna-os/tromso:stable-aarch64
+  "docker://${IMAGE}@${DIGEST}" "docker://${IMAGE}:stable-aarch64"
 ```
 
 ## 5. Installer media
@@ -108,11 +123,19 @@ installer image, open an issue in tuna-os/tunaOS.
 
 ```
 skopeo inspect docker://ghcr.io/tuna-os/tromso:stable --format '{{.Digest}}'
+skopeo inspect docker://ghcr.io/tuna-os/tromso:<target-sha> --format '{{.Digest}}'
 skopeo inspect docker://ghcr.io/tuna-os/tromso:stable-aarch64 --format '{{.Digest}}'
+skopeo inspect docker://ghcr.io/tuna-os/tromso:<aarch64-sha>-aarch64 --format '{{.Digest}}'
 git ls-remote --heads https://github.com/tuna-os/tromso stable
 ```
 
-All three digests/refs must name the target commit.
+- `:stable` must have the same digest as `:<target-sha>`.
+- The `stable` branch must point to the target commit.
+- `:stable-aarch64` must have the same digest as `:<aarch64-sha>-aarch64`.
+  `<aarch64-sha>` is the target commit if the workflow moved the tag, or the
+  commit that you chose if you restored it manually. If nothing moved the tag,
+  it keeps its old digest and still points at the old build. If the tag was
+  never published, there is nothing to compare.
 
 An existing user's machine only picks up the rolled-back image on its next
 `bootc upgrade`; `bootc rollback` on the host is the per-machine lever and is

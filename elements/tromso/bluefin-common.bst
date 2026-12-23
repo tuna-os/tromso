@@ -36,6 +36,10 @@ config:
       mkdir -p "%{install-root}%{sysconfdir}"
       cp -r system_files/shared/etc/./ "%{install-root}%{sysconfdir}/"
       rm -f "%{install-root}%{sysconfdir}/containers/policy.json"
+      # Upstream zsh (kde-linux-deps/zsh.bst) owns /etc/zsh. This payload
+      # follows an upstream main branch with automerged bumps, and overlaps are
+      # not fatal, so a file here could silently replace zsh's own.
+      rm -rf "%{install-root}%{sysconfdir}/zsh"
       # Upstream's 001-bootc grants %wheel passwordless `bootc upgrade`, which
       # tuna-os/tromso#475 forbids; the guard below would fail the build on it.
       rm -f "%{install-root}%{sysconfdir}/sudoers.d/001-bootc"

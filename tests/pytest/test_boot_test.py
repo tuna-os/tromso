@@ -71,11 +71,15 @@ def test_boot_test_boots_and_installs_the_built_image_and_publishes_nothing():
 
 STOP_STEP = "Stop the plain install VM"
 
+FAKE_JUST = """#!/usr/bin/bash
+echo "just $*" >> "$CALLS"
+[ "$PORT" != stuck ]
+"""
+
 # Every command that the stop step runs with sudo. Nothing real is stopped or deleted.
 FAKE_SUDO = """#!/usr/bin/bash
 echo "$*" >> "$CALLS"
 case "$1" in
-    socat) cat >> "$CALLS"; exit 1 ;;
     ss)
         [ "$PORT" = broken ] && exit 1
         n=$(cat "$COUNT" 2>/dev/null || echo 0); echo $((n + 1)) > "$COUNT"
@@ -94,16 +98,18 @@ def test_boot_test_stops_the_plain_vm_before_the_luks_test():
     run = steps[names.index(STOP_STEP)]["run"]
 
     recipes = (REPO / "iso.justfile").read_text()
-    socket = re.search(r'^plain-qemu-monitor-installed := "(.+)"$', recipes, re.MULTILINE).group(1)
+    stop = recipes[recipes.index("\nplain-stop-qemu:"):].split("\n\n", 1)[0]
     port = re.search(r'^luks-qemu-ssh-port := "(.+)"$', recipes, re.MULTILINE).group(1)
     assert port == "2222"
-    assert f"UNIX-CONNECT:{socket}" in run and f"sport = :{port}" in run
+    assert "just plain-stop-qemu" in run and f"sport = :{port}" in run
+    assert 'MONITOR="{{plain-qemu-monitor-installed}}"' in stop
+    assert stop.index("system_powerdown") < stop.index('"quit"')
 
 
-@pytest.mark.parametrize("port, ok", [("released", True), ("held", False), ("broken", False)])
+@pytest.mark.parametrize("port, ok", [("released", True), ("held", False), ("broken", False), ("stuck", False)])
 def test_the_stop_step_waits_until_the_port_is_free(tmp_path, port, ok):
     run = next(s["run"] for s in FINAL["jobs"]["boot_test"]["steps"] if s.get("name") == STOP_STEP)
-    for name, text in (("sudo", FAKE_SUDO), ("sleep", "#!/usr/bin/bash\n")):
+    for name, text in (("just", FAKE_JUST), ("sudo", FAKE_SUDO), ("sleep", "#!/usr/bin/bash\n")):
         (tmp_path / name).write_text(text)
         (tmp_path / name).chmod(0o755)
     calls = tmp_path / "calls"
@@ -114,9 +120,24 @@ def test_the_stop_step_waits_until_the_port_is_free(tmp_path, port, ok):
                             text=True, capture_output=True, timeout=60)
     log = calls.read_text()
     assert (result.returncode == 0) is ok, result.stdout + result.stderr
-    # socat fails in every case here, because the VM can already be gone.
-    assert log.index("system_powerdown") < log.index("quit") < log.index("ss -Hltn")
+    assert log.startswith("just plain-stop-qemu\n")
+    assert ("ss -Hltn" in log) is (port != "stuck")
     assert ("rm -f /var/tmp/tromso-plain-install-tromso-stable.qcow2"
             " /var/tmp/tromso-plain-scratch-tromso-stable.img" in log) is ok
     if port == "held":
         assert "::error::" in result.stdout and "0.0.0.0:2222" in result.stdout
+
+
+def test_the_plain_vm_is_stopped_before_the_luks_test():
+    """Both tests forward host port 2222, so the plain VM must be gone first."""
+    runs = [s.get("run", "") for s in FINAL["jobs"]["boot_test"]["steps"]]
+
+    def step(recipe):
+        return next((i for i, run in enumerate(runs) if recipe in run), -1)
+
+    assert -1 < step("plain-test-qemu") < step("plain-stop-qemu") < step("luks-test-qemu")
+    # test-signed-update.yml uses the running VM after plain-test-qemu.
+    text = (REPO / "iso.justfile").read_text()
+    assert "\nplain-stop-qemu:" in text
+    body = text[text.index("\nplain-test-qemu"):text.index("\nplain-install-qemu")]
+    assert "plain-stop-qemu" not in body

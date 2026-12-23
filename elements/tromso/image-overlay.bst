@@ -54,6 +54,10 @@ config:
       # after it (name order) and overlaps are not fatal (project.conf), so a
       # policy.json in Aurora's tree would otherwise replace the reviewed one.
       rm -f "%{install-root}%{sysconfdir}/containers/policy.json"
+      # Upstream zsh (kde-linux-deps/zsh.bst) owns /etc/zsh. This payload
+      # follows an upstream main branch with automerged bumps, and overlaps are
+      # not fatal, so a file here could silently replace zsh's own.
+      rm -rf "%{install-root}%{sysconfdir}/zsh"
     fi
   # Aurora's bootc install config is not Tromso's: elements/oci/integration/
   # bootc-config.bst owns /usr/lib/bootc/install. Aurora's 20-aurora.toml sets

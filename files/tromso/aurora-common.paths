@@ -17,11 +17,6 @@
 /etc/skel/.local/share/flatpak/overrides/com.visualstudio.code
 /etc/ublue-os/setup.json
 /etc/uupd/config.json
-/etc/zsh/zlogin
-/etc/zsh/zlogout
-/etc/zsh/zprofile
-/etc/zsh/zshenv
-/etc/zsh/zshrc
 /usr/bin/boot-to-windows
 /usr/bin/luks-tpm2-autounlock
 /usr/bin/podman-host

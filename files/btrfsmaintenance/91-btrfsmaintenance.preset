@@ -1,0 +1,7 @@
+# systemd enables every unit without a preset at first boot. These would start
+# balance, scrub and trim runs on the user's disks; they stay opt-in.
+disable btrfsmaintenance-refresh.path
+disable btrfs-balance.timer
+disable btrfs-defrag.timer
+disable btrfs-scrub.timer
+disable btrfs-trim.timer
