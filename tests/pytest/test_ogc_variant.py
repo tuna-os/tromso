@@ -36,6 +36,25 @@ GAMESCOPE_OPTIONS = {
     "enable_zenity",
     "benchmark",
 }
+BOOSTER_LINK_DEPENDS = {
+    "kde/frameworks/breeze-icons.bst",
+    "kde/frameworks/karchive.bst",
+    "kde/frameworks/kcoreaddons.bst",
+    "kde/frameworks/kglobalaccel.bst",
+    "kde/frameworks/ki18n.bst",
+    "kde/frameworks/kio.bst",
+    "kde/frameworks/kjobwidgets.bst",
+    "kde/frameworks/knotifications.bst",
+    "kde/frameworks/kpackage.bst",
+    "kde/frameworks/kservice.bst",
+    "kde/frameworks/ksvg.bst",
+    "kde/libs/libcanberra.bst",
+    "kde/plasma/libplasma.bst",
+    "kde/plasma/plasma-activities.bst",
+    "kde/qt6/qt6-qtdeclarative.bst",
+    "kde/qt6/qt6-qtsvg.bst",
+    "kde/qt6/qt6-qtwayland.bst",
+}
 GAMESCOPE_FALLBACKS = {"wlroots", "vkroots", "libliftoff", "glm", "stb"}
 GAMESCOPE_PACKAGEFILES = {
     "subprojects/packagefiles/glm",
@@ -463,6 +482,20 @@ def test_gamescope_configure_dependencies_are_in_build_depends():
     block = GAMESCOPE.split("\ndepends:", 1)[0].split("build-depends:\n", 1)[1]
     build_depends = set(re.findall(r"^- (.+)$", block, re.MULTILINE))
     assert GAMESCOPE_CONFIGURE_DEPENDS <= build_depends
+
+
+def test_booster_link_dependencies_are_in_build_depends():
+    """The linker resolves the symbols of the libraries behind libtaskmanager.
+
+    libtaskmanager comes from plasma-workspace.bst, which declares no runtime
+    dependencies. BuildStream therefore stages none of these libraries for the
+    booster unless the booster lists them itself, and the link of
+    foreground_booster stops with undefined references (KService::exec).
+    """
+    booster = (OGC / "plasma-foreground-booster-dmemcg.bst").read_text()
+    block = booster.split("\ndepends:", 1)[0].split("build-depends:\n", 1)[1]
+    build_depends = set(re.findall(r"^- (.+)$", block, re.MULTILINE))
+    assert BOOSTER_LINK_DEPENDS <= build_depends
 
 
 def test_gamescope_version_does_not_need_git():

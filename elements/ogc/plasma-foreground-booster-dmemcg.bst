@@ -12,6 +12,25 @@ build-depends:
 - kde/frameworks/kwindowsystem.bst
 - kde/plasma/plasma-workspace.bst
 - ogc/kcgroups-dmemcg.bst
+# plasma-workspace.bst declares no runtime dependencies. The linker needs the
+# libraries behind its libtaskmanager, so they are listed here.
+- kde/qt6/qt6-qtdeclarative.bst
+- kde/qt6/qt6-qtsvg.bst
+- kde/qt6/qt6-qtwayland.bst
+- kde/frameworks/breeze-icons.bst
+- kde/frameworks/karchive.bst
+- kde/frameworks/kcoreaddons.bst
+- kde/frameworks/kglobalaccel.bst
+- kde/frameworks/ki18n.bst
+- kde/frameworks/kio.bst
+- kde/frameworks/kjobwidgets.bst
+- kde/frameworks/knotifications.bst
+- kde/frameworks/kpackage.bst
+- kde/frameworks/kservice.bst
+- kde/frameworks/ksvg.bst
+- kde/libs/libcanberra.bst
+- kde/plasma/libplasma.bst
+- kde/plasma/plasma-activities.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
