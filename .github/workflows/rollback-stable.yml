@@ -9,7 +9,8 @@ name: Rollback :stable
 #      become :stable. A dry run does this check too.
 #   3. skopeo copy --preserve-digests that digest onto :stable (+ dated
 #      rollback tag). :stable-aarch64 moves too, if it exists and the target
-#      commit has a signed aarch64 image.
+#      commit has a signed aarch64 image. If its state cannot be read or
+#      verified, x86_64 still moves and the run fails at the end.
 #   4. Force-push the stable branch to the target commit so the branch and
 #      the tag never diverge.
 #
@@ -51,7 +52,7 @@ jobs:
         run: |
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           sudo skopeo inspect "docker://ghcr.io/tuna-os/tromso:${TARGET_SHA}" --format 'target digest: {{.Digest}}'
-          sudo skopeo inspect "docker://ghcr.io/tuna-os/tromso:stable" --format 'current stable digest: {{.Digest}}' || echo "no :stable yet"
+          sudo skopeo inspect "docker://ghcr.io/tuna-os/tromso:stable" --format 'current stable digest: {{.Digest}}' || echo "::notice::cannot read the current :stable digest"
           git cat-file -e "${TARGET_SHA}^{commit}" || { echo "::error::SHA not a commit in this repo"; exit 1; }
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -76,17 +77,29 @@ jobs:
 
           DIGEST=$(sudo skopeo inspect --format '{{.Digest}}' "docker://${IMAGE}:${TARGET_SHA}")
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::invalid target digest '$DIGEST'"; exit 1; }
-          verify "$DIGEST" || { echo "::error::${DIGEST} has no valid signature from the main image build"; exit 1; }
+          verify "$DIGEST" || { echo "::error::${DIGEST} does not pass cosign verify for the main image build"; exit 1; }
           echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
 
           # aarch64 images are built only on request, so many commits have
-          # none. That must not block the x86_64 rollback.
-          if ! sudo skopeo inspect --format '{{.Digest}}' "docker://${IMAGE}:stable-aarch64"; then
-            echo "::notice::cannot read :stable-aarch64; the rollback does not move it"
-          elif ! AARCH64_DIGEST=$(sudo skopeo inspect --format '{{.Digest}}' "docker://${IMAGE}:${TARGET_SHA}-aarch64"); then
+          # none. That must not block the x86_64 rollback. Only the tag list
+          # proves that a tag is absent: a failed read of one tag does not. If
+          # the aarch64 state is not known, the x86_64 rollback continues and
+          # the last step fails the run.
+          incomplete() {
+            echo "::error::$1"
+            echo "aarch64_incomplete=$1" >> "$GITHUB_OUTPUT"
+          }
+          if ! TAGS=$(sudo skopeo list-tags "docker://${IMAGE}" | jq -er '.Tags[]'); then
+            incomplete "cannot list the image tags, so the state of :stable-aarch64 is not known"
+          elif ! grep -qxF stable-aarch64 <<< "$TAGS"; then
+            echo "::notice::there is no :stable-aarch64 tag to move"
+          elif ! grep -qxF "${TARGET_SHA}-aarch64" <<< "$TAGS"; then
             echo "::warning::${TARGET_SHA} has no aarch64 image; the rollback does not move :stable-aarch64"
+          elif ! AARCH64_DIGEST=$(sudo skopeo inspect --format '{{.Digest}}' "docker://${IMAGE}:${TARGET_SHA}-aarch64") ||
+            ! [[ "$AARCH64_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            incomplete "cannot read the digest of :${TARGET_SHA}-aarch64"
           elif ! verify "$AARCH64_DIGEST"; then
-            echo "::warning::${AARCH64_DIGEST} has no valid signature; the rollback does not move :stable-aarch64"
+            incomplete "cannot verify the signature of the aarch64 image ${AARCH64_DIGEST}"
           else
             echo "aarch64_digest=${AARCH64_DIGEST}" >> "$GITHUB_OUTPUT"
           fi
@@ -126,7 +139,7 @@ jobs:
           TARGET_SHA: ${{ inputs.target_sha }}
           REASON: ${{ inputs.reason }}
           DIGEST: ${{ steps.verify.outputs.digest || 'not verified' }}
-          AARCH64_DIGEST: ${{ steps.verify.outputs.aarch64_digest || 'none, :stable-aarch64 is not moved' }}
+          AARCH64_DIGEST: ${{ steps.verify.outputs.aarch64_digest || steps.verify.outputs.aarch64_incomplete || 'none, :stable-aarch64 is not moved' }}
         run: |
           {
             echo "## Rollback ${DRY_RUN_LABEL}"
@@ -136,3 +149,12 @@ jobs:
             echo "- reason: ${REASON}"
             echo "- actor: ${GITHUB_ACTOR}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # After the x86_64 rollback, because that must not wait for aarch64.
+      - name: Fail an incomplete rollback
+        if: ${{ steps.verify.outputs.aarch64_incomplete != '' }}
+        env:
+          REASON: ${{ steps.verify.outputs.aarch64_incomplete }}
+        run: |
+          echo "::error::the rollback does not move :stable-aarch64: ${REASON}. Run the workflow again, or restore the tag manually (runbooks/rollback-a-bad-stable-release.md)"
+          exit 1

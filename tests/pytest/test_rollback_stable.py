@@ -54,9 +54,15 @@ def run(tmp_path, script, fakes, **env):
 SUDO = 'exec "$@"\n'
 SKOPEO = """
 echo "skopeo $*" >> "$CALLS"
+if [ "$1" = list-tags ]; then
+  [ -z "${LIST_FAILS:-}" ] || { echo "$LIST_FAILS"; exit "$LIST_STATUS"; }
+  jq '{Repository: "fake", Tags: keys}' <<< "$FAKE_TAGS"
+  exit
+fi
 [ "$1" = inspect ] || exit 0
 ref=$(grep -o 'docker://[^ ]*' <<< "$*")
-jq -er --arg tag "${ref##*:}" '.[$tag]' <<< "$TAGS"
+[ "${ref##*:}" != "${UNREADABLE:-}" ] || { echo "503 Service Unavailable" >&2; exit 1; }
+jq -er --arg tag "${ref##*:}" '.[$tag]' <<< "$FAKE_TAGS"
 """
 COSIGN = """
 echo "cosign $*" >> "$CALLS"
@@ -68,10 +74,10 @@ def rollback_job():
     return workflow("rollback-stable.yml")["jobs"]["rollback"]
 
 
-def verify(tmp_path, tags, signed):
+def verify(tmp_path, tags, signed, **env):
     return run(tmp_path, step(rollback_job(), "Verify target signatures")["run"],
                {"sudo": SUDO, "skopeo": SKOPEO, "cosign": COSIGN},
-               TARGET_SHA=SHA, TAGS=json.dumps(tags), SIGNED=" ".join(signed))
+               TARGET_SHA=SHA, FAKE_TAGS=json.dumps(tags), SIGNED=" ".join(signed), **env)
 
 
 ALL_TAGS = {SHA: DIGEST, f"{SHA}-aarch64": ARM_DIGEST, "stable-aarch64": "sha256:" + "d" * 64}
@@ -122,13 +128,41 @@ def test_unverified_target_stops_the_rollback(tmp_path, tags, signed):
 @pytest.mark.parametrize("tags,signed,warns", [
     ({SHA: DIGEST}, [DIGEST], False),                                  # never published
     ({SHA: DIGEST, "stable-aarch64": ARM_DIGEST}, [DIGEST], True),     # no target build
-    (ALL_TAGS, [DIGEST], True),                                        # unsigned target
 ])
 def test_aarch64_gap_does_not_block_the_x86_64_rollback(tmp_path, tags, signed, warns):
     result, _, output = verify(tmp_path, tags, signed)
     assert result.returncode == 0, result.stderr
     assert output == f"digest={DIGEST}\n"
     assert ("::warning::" in result.stdout) == warns
+
+
+@pytest.mark.parametrize("tags,signed,env", [
+    (ALL_TAGS, [DIGEST, ARM_DIGEST], {"UNREADABLE": f"{SHA}-aarch64"}),
+    (ALL_TAGS, [DIGEST, ARM_DIGEST], {"LIST_FAILS": "503", "LIST_STATUS": "1"}),
+    (ALL_TAGS, [DIGEST, ARM_DIGEST], {"LIST_FAILS": "{}", "LIST_STATUS": "0"}),  # malformed list
+    ({**ALL_TAGS, f"{SHA}-aarch64": "latest"}, [DIGEST, "latest"], {}),          # not a digest
+    (ALL_TAGS, [DIGEST], {}),  # unsigned, or cosign could not read the signature
+])
+def test_unresolved_aarch64_marks_the_rollback_incomplete(tmp_path, tags, signed, env):
+    """A read error is not proof that a tag is absent. The x86_64 half still
+    moves, but the run must not end green."""
+    result, _, output = verify(tmp_path, tags, signed, **env)
+    assert result.returncode == 0, result.stderr
+    lines = output.splitlines()
+    assert lines[0] == f"digest={DIGEST}"
+    assert len(lines) == 2 and re.match("aarch64_incomplete=.+", lines[1])
+    assert "::error::" in result.stdout
+
+
+def test_incomplete_rollback_fails_the_run_after_the_x86_64_half(tmp_path):
+    steps = rollback_job()["steps"]
+    last = steps[-1]
+    assert last["name"] == "Fail an incomplete rollback"
+    assert last["if"] == "${{ steps.verify.outputs.aarch64_incomplete != '' }}"
+    assert "continue-on-error" not in last
+    result, _, _ = run(tmp_path, last["run"], {}, REASON="cannot read x")
+    assert result.returncode != 0
+    assert "::error::" in result.stdout and "cannot read x" in result.stdout
 
 
 @pytest.mark.parametrize("arm", [ARM_DIGEST, ""])

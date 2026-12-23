@@ -506,7 +506,9 @@ the main build signed can pass, also in a dry run. Then,
 concurrency group for promotion and cannot run at the same time.
 
 If `:stable-aarch64` exists, the workflow also moves it to the
-`:<sha>-aarch64` image. If the target has no signed aarch64 image, the workflow
-shows a warning and does not move that tag. The
+`:<sha>-aarch64` image. If the target has no aarch64 image, the workflow shows a
+warning and does not move that tag. If the workflow cannot read or verify the
+aarch64 image, it still moves the x86_64 image and the branch, but the run fails
+at the end. The
 [rollback runbook](../runbooks/rollback-a-bad-stable-release.md) gives the
 manual steps for other artifacts and the final verification.

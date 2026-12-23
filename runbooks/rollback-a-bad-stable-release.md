@@ -26,7 +26,7 @@ rebuild the image. It copies the digest of one tested main build to `:stable`.
 
 `rollback-stable.yml` restores the `:stable` tag and the git branch. It also
 restores `:stable-aarch64`, but only if the target commit has a signed aarch64
-image — section 4.
+image that the workflow can read and verify — section 4.
 
 ## 2. Decide what is actually broken
 
@@ -89,13 +89,26 @@ cosign verify ghcr.io/tuna-os/tromso:stable \
 
 aarch64 images are built only on request, so the target commit can have none.
 Then the workflow shows a warning, and `:stable-aarch64` still points at the
-bad build. Choose a different commit that has an aarch64 image, verify its
-signature with the command above, and restore the tag manually:
+bad build. Restore the tag manually as shown below.
+
+The run fails at the step `Fail an incomplete rollback` if the workflow cannot
+list the tags, or cannot read or verify the aarch64 image of the target. With
+`dry_run=false`, `:stable` and the branch have already moved, but
+`:stable-aarch64` has not. Run the workflow again with the same target. If it
+fails again, restore the tag manually.
+
+To restore the tag manually, choose a different commit that has an aarch64
+image. Verify the digest of that image, then copy the same digest. Do not copy
+if `cosign verify` fails:
 
 ```
+IMAGE=ghcr.io/tuna-os/tromso
+DIGEST=$(skopeo inspect --format '{{.Digest}}' "docker://${IMAGE}:<other-sha>-aarch64") &&
+cosign verify "${IMAGE}@${DIGEST}" \
+  --certificate-identity-regexp '^https://github\.com/tuna-os/tromso/\.github/workflows/build-tromso-multirunner\.yml@refs/heads/main$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com &&
 skopeo copy --preserve-digests \
-  docker://ghcr.io/tuna-os/tromso:<other-sha>-aarch64 \
-  docker://ghcr.io/tuna-os/tromso:stable-aarch64
+  "docker://${IMAGE}@${DIGEST}" "docker://${IMAGE}:stable-aarch64"
 ```
 
 ## 5. Installer media
@@ -110,12 +123,19 @@ installer image, open an issue in tuna-os/tunaOS.
 
 ```
 skopeo inspect docker://ghcr.io/tuna-os/tromso:stable --format '{{.Digest}}'
+skopeo inspect docker://ghcr.io/tuna-os/tromso:<target-sha> --format '{{.Digest}}'
 skopeo inspect docker://ghcr.io/tuna-os/tromso:stable-aarch64 --format '{{.Digest}}'
+skopeo inspect docker://ghcr.io/tuna-os/tromso:<aarch64-sha>-aarch64 --format '{{.Digest}}'
 git ls-remote --heads https://github.com/tuna-os/tromso stable
 ```
 
-All three digests/refs must name the target commit. `:stable-aarch64` names a
-different commit if you restored it manually.
+- `:stable` must have the same digest as `:<target-sha>`.
+- The `stable` branch must point to the target commit.
+- `:stable-aarch64` must have the same digest as `:<aarch64-sha>-aarch64`.
+  `<aarch64-sha>` is the target commit if the workflow moved the tag, or the
+  commit that you chose if you restored it manually. If nothing moved the tag,
+  it keeps its old digest and still points at the old build. If the tag was
+  never published, there is nothing to compare.
 
 An existing user's machine only picks up the rolled-back image on its next
 `bootc upgrade`; `bootc rollback` on the host is the per-machine lever and is
