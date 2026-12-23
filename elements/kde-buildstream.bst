@@ -26,7 +26,9 @@
 # against Tromsø's freedesktop-sdk, not the one upstream pins.
 #
 # The upstream has no tags, so the ref is a plain commit id. Update it by
-# hand; .github/workflows/track-bst-sources.yml does not track this file.
+# hand or with a manual run of .github/workflows/track-junctions.yml. Each new
+# ref needs a full image build and a boot proof (docs/MAINTAINING.md).
+# track-bst-sources.yml does not track this file.
 kind: junction
 
 sources:

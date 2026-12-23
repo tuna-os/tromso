@@ -19,6 +19,8 @@ REPO = Path(__file__).resolve().parents[2]
 ELEMENTS = REPO / "elements"
 JUNCTION = ELEMENTS / "kde-buildstream.bst"
 WORKFLOW = REPO / ".github" / "workflows" / "track-bst-sources.yml"
+TRACKER = REPO / ".github" / "workflows" / "track-junctions.yml"
+MAINTAINING = REPO / "docs" / "MAINTAINING.md"
 
 # Elements (relative to elements/) that may reference the junction. Step 10
 # (tuna-os/tromso#533) switched Qt-free leaf components (groups 1 and 2). They
@@ -123,3 +125,18 @@ def test_junction_overrides_freedesktop_sdk():
     assert re.search(
         r"^\s+freedesktop-sdk\.bst:\s*freedesktop-sdk\.bst\s*$", text, re.MULTILINE
     ), "the nested freedesktop-sdk junction must be overridden: one base"
+
+
+def test_a_new_pin_always_asks_for_a_boot_proof():
+    """The image takes components from the junction, and pull request CI does
+    not build the image. The tracker's pull request text and the maintainer
+    guide must both name the run that builds and boots it, with no exception."""
+    section = _text(MAINTAINING).split("## Pull requests from the junction tracker", 1)[1]
+    section = section.split("\n## ", 1)[0]
+    body = _text(TRACKER).split("- name: Create PR", 1)[1]
+    for name, text in (("MAINTAINING.md", section), ("track-junctions.yml", body)):
+        assert "build-tromso-multirunner.yml" in text, name
+        assert "push_image=false" in text and "boot_test=true" in text, name
+        assert "junction supplies" not in " ".join(
+            text.replace('echo "', "").replace('"', "").split()
+        ), f"{name} makes the boot proof conditional"

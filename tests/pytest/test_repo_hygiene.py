@@ -120,8 +120,29 @@ def test_build_input_trees_are_not_ignored():
     for probe in (
         "files/kde-linux-system/probe-not-a-real-file.conf",
         "patches/freedesktop-sdk/probe-not-a-real-file.patch",
+        "files/tromso/aurora-common/system_files/shared/etc/skel/.local/probe-not-a-real-file",
+        "files/kde/probe-not-a-real-file.conf",
+        "elements/kde/probe-not-a-real-file.bst",
     ):
         assert not _is_ignored(probe), (
             f"a .gitignore rule swallows {probe}; new build inputs under that "
             "tree cannot be added without `git add -f`"
         )
+
+
+def test_no_tracked_file_matches_an_ignore_rule():
+    """An ignored path that is tracked shows a rule that reaches too far: the
+    file stays, but `git add` skips a new file next to it without an error."""
+    out = subprocess.run(
+        ["git", "-C", str(REPO), "ls-files", "-z", "-ci", "--exclude-per-directory=.gitignore"],
+        capture_output=True,
+        check=True,
+        text=True,
+    ).stdout
+    ignored = [p for p in out.split("\0") if p]
+    assert not ignored, "tracked files that .gitignore covers:\n" + "\n".join(ignored)
+
+
+def test_a_user_install_into_the_checkout_stays_ignored():
+    """`pip install --user` with HOME set to the checkout writes here."""
+    assert _is_ignored(".local/lib/probe-not-a-real-file.py")

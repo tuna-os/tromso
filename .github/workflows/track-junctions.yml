@@ -109,9 +109,14 @@ jobs:
             echo '```'
             echo ""
             echo "⚠️ Junction bump. It can change the cache key of every element, so a"
-            echo "maintainer must review it. **Do not automerge.** Merge only when the"
-            echo "full pull request build is green. Boot proof is needed if the"
-            echo "junction supplies the kernel, systemd, bootc or Secure Boot elements."
+            echo "maintainer must review it. **Do not automerge.** The image contains"
+            echo "components from this junction, and the checks on this pull request do"
+            echo "not build the image. Merge only after this run builds the full image,"
+            echo "boots its live ISO and passes the plain and LUKS install tests:"
+            echo ""
+            echo '```bash'
+            echo "gh workflow run build-tromso-multirunner.yml --ref ${BRANCH} -f push_image=false -f boot_test=true"
+            echo '```'
           } > /tmp/pr-body.md
 
           EXISTING=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number' || echo "")

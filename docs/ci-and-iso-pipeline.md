@@ -313,8 +313,10 @@ clear error before it downloads an image or starts a VM.
 - **`track-junctions.yml`** — manual `bst source track` for the
   `kde-buildstream` junction. It does not track `freedesktop-sdk` and
   `gnome-build-meta`, because these pins follow Dakota. The PR is never
-  automerged. The PR build replaces a `next` branch. Same `BOT_TOKEN` note as
-  above.
+  automerged. PR checks do not build the image, so each new pin needs a
+  `build-tromso-multirunner.yml` run on the PR branch with `push_image=false`
+  and `boot_test=true` before it merges. That run replaces a `next` branch.
+  Same `BOT_TOKEN` note as above.
 
 ## Troubleshooting log (symptom → root cause → fix)
 
