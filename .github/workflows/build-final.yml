@@ -349,6 +349,7 @@ jobs:
 
       # Four builders of four jobs fill the 16 CPUs of the large machine.
       - name: Build Final Target
+        id: build_target
         env:
           BST_FLAGS: >-
             --no-interactive --config /src/buildstream-ci.conf
@@ -366,6 +367,11 @@ jobs:
             grep -q "Remote Execution Configuration" /tmp/bst-console.log \
               || { echo "::error::remote execution requested but not engaged"; exit 1; }
           fi
+
+      # The job log needs repository rights; an annotation does not.
+      - name: Report the failed elements
+        if: failure() && steps.build_target.outcome == 'failure'
+        run: python3 scripts/report-bst-failures.py /tmp/bst-console.log
 
       - name: Finish the element push of the large machine
         if: always() && inputs.one_machine_runner != ''

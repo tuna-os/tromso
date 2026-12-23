@@ -456,10 +456,14 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
 - Upstream names CMake (`qtbase`, `qtimageformats`) and LLVM (`qttools`) as
   runtime dependencies, which would add both to the image. Patch 0005 removes
   that. A comparison of the runtime dependencies of `oci/layers/tromso-stack.bst`
-  with `main`, read from the element files, then shows three new elements
-  besides Qt: `ffmpeg` (QtMultimedia), `krb5` (QtNetwork) and
-  `vulkan-headers` (its headers are `devel`). `gtk3` was already in the
-  image. The image size must still be compared after the first full build.
+  with `main`, read from the element files with the junction overrides applied,
+  then shows two new elements besides Qt: `ffmpeg` (QtMultimedia) and `vulkan-headers`
+  (its headers are `devel`). `gtk3` and `krb5` (QtNetwork) were already in the
+  image. This `ffmpeg` is freedesktop-sdk's base build, which has no H.264 and
+  HEVC software decoders. It is separate from
+  `extensions/codecs-extra/ffmpeg.bst`, which the image already has under its
+  own prefix, `/usr/lib/x86_64-linux-gnu/codecs-extra`. The image size must
+  still be compared after the first full build.
 - Three pinned KDE sources needed a fix for private Qt API that 6.12 changed:
   GammaRay moves to 3.4.1 (link failure), and plasma-workspace (compile
   failure) and libplasma (style of attached tooltips) each carry the upstream
@@ -468,7 +472,8 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   not merge without a full image build, the boot proof (live ISO boot, plain
   and LUKS installs) and the Plasma session test. A maintainer must record all
   three here. The builds below, all with `push_image: false`, each stopped at a
-  failure. The branch has a fix for each one:
+  failure. The branch has a fix for each one except the last, run 51204909237.
+  Its failing element is not known yet:
 
   | Run of `build-tromso-multirunner.yml` | Commit | Stopped at |
   |---|---|---|
@@ -478,6 +483,7 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   | [50653833217](https://github.com/tuna-os/tromso/actions/runs/50653833217), job [156418340752](https://github.com/tuna-os/tromso/actions/runs/50653833217/job/156418340752) (`core-overflow0`) | `dbbb9e7` | `gammaray.bst`: private QtQml API |
   | [50939054285](https://github.com/tuna-os/tromso/actions/runs/50939054285), job [157329322961](https://github.com/tuna-os/tromso/actions/runs/50939054285/job/157329322961) (`chunk0-os-release`) | `7fdaddc` | `tromso/bluefin-common.bst`: no `grep` in the build sandbox |
   | [50986029900](https://github.com/tuna-os/tromso/actions/runs/50986029900), job [157623824307](https://github.com/tuna-os/tromso/actions/runs/50986029900/job/157623824307) (`core-overflow0`) | `0b57974` | `kuserfeedback.bst`: `qdoc` did not find `libclang` (docs turned off) |
+  | [51204909237](https://github.com/tuna-os/tromso/actions/runs/51204909237), job 158156852226 (`build_final`) | `ab492ec` | **Not known, not fixed.** The step "Build Final Target" ended with exit code 255 |
 
   In run 50986029900, `build_core` and `core-overflow1`, `2` and `3` passed.
   `core-overflow0` failed, so the dependency chunks and `build_final` were
@@ -487,10 +493,19 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   not have the `kuserfeedback.bst` and `gammaray.bst` documentation changes.
   GammaRay's manual is turned off for the same `qdoc` reason, found in review
   and not by a failed run.
-- Run [51204909237](https://github.com/tuna-os/tromso/actions/runs/51204909237)
-  on `ab492ec` is the first run that can prove those parts. Its result is not
-  recorded here yet. It stays valid for later commits that change only
-  documents and tests, because those files are not in the image.
+- Run 51204909237 proves none of those parts. The font check, the live ISO
+  build and the boot and install job were skipped. Commits after `ab492ec` that
+  change only documents, tests or CI do not change its result. The next steps:
+  1. A person with repository rights finds the failing element and its error in
+     the log of job 158156852226 or in the artifact `final-logs-tromso`, and
+     puts them in the table above.
+  2. Fix that element, or merge the fix from `main` if the cause is there. No
+     image build of `main` with #752 and #755 is recorded here, and this branch
+     contains both.
+  3. Dispatch the build again as described below. If "Build Final Target" fails
+     again, its step "Report the failed elements" shows each failed element and
+     its error as an annotation of the run. No repository rights are necessary
+     to read annotations.
 - The proof is one dispatch of `build-tromso-multirunner.yml` on the branch,
   with `push_image: false` and `boot_test: true`. `push_image` is `true` by
   default. These jobs must pass:
