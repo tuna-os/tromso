@@ -404,8 +404,12 @@ the commit SHA and the pushed digest. It stays for 30 days.
    `publish` job of `build-iso.yml` signs it. When the weekly schedule starts
    the promotion, GitHub
    skips the `publish` job. That job runs only for `workflow_dispatch`.
+5. `alert` runs only if a job fails or times out. It opens one tracking issue,
+   or adds a comment to it if it is open. Close the issue after a promotion
+   succeeds.
 
-Only `promote` has write permission. It has no checkout. The jobs that run
+Only `promote` can write to the repository and the registry. `alert` can only
+write issues. The two jobs have no checkout. The jobs that run
 candidate code have read-only tokens and get no secrets. The `iso` caller
 gives `id-token: write` only because GitHub needs it for the `publish` job of
 `build-iso.yml`. That job does not run when `skip_upload` is true.
@@ -495,14 +499,16 @@ Any future change to reports needs its own review and behavioral security tests.
 
 `rollback-stable.yml` runs only after a manual dispatch, and `dry_run` defaults
 to true. It reverses a promotion. The workflow verifies that the target
-`:<sha>` image exists. Then, `skopeo copy --preserve-digests` puts it on
-`:stable` and a dated `stable-rollback-*` tag. It force-pushes the stable branch
-to the same commit, so the branch and tag cannot diverge. It shares the
+`:<sha>` image exists and uses `cosign verify` on its digest. Only an image that
+the main build signed can pass, also in a dry run. Then,
+`skopeo copy --preserve-digests` puts that digest on `:stable` and a dated
+`stable-rollback-*` tag. It force-pushes the stable branch to the same commit, so the branch and tag cannot diverge. It shares the
 concurrency group for promotion and cannot run at the same time.
 
-This workflow does not restore a full release. It restores only the x86_64
-`:stable` tag and the git branch. The `-aarch64` tags stay on the bad build. The workflow does not use
-`cosign verify` on the target before the new tag. Signatures are available
-because `build-tromso-multirunner.yml` signs each pushed digest. The
+If `:stable-aarch64` exists, the workflow also moves it to the
+`:<sha>-aarch64` image. If the target has no aarch64 image, the workflow shows a
+warning and does not move that tag. If the workflow cannot read or verify the
+aarch64 image, it still moves the x86_64 image and the branch, but the run fails
+at the end. The
 [rollback runbook](../runbooks/rollback-a-bad-stable-release.md) gives the
 manual steps for other artifacts and the final verification.
