@@ -485,6 +485,7 @@ Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues
   | [50986029900](https://github.com/tuna-os/tromso/actions/runs/50986029900), job [157623824307](https://github.com/tuna-os/tromso/actions/runs/50986029900/job/157623824307) (`core-overflow0`) | `0b57974` | `kuserfeedback.bst`: `qdoc` did not find `libclang` (docs turned off) |
   | [51204909237](https://github.com/tuna-os/tromso/actions/runs/51204909237), job 158156852226 (`build_final`) | `ab492ec` | Cause not identified. The step "Build Final Target" ended with exit code 255. The later run 51216781944 built the final image |
   | [51216781944](https://github.com/tuna-os/tromso/actions/runs/51216781944), job [158749506873](https://github.com/tuna-os/tromso/actions/runs/51216781944/job/158749506873) (`boot_test`) | `7c7592a` | LUKS install test: did not start, because the VM of the plain test still held port 2222 (fixed in the test job) |
+  | [51387371469](https://github.com/tuna-os/tromso/actions/runs/51387371469), job [158772660005](https://github.com/tuna-os/tromso/actions/runs/51387371469/job/158772660005) (`build_final`) | `5a528bb` | Fetch of `kactivitymanagerd.bst`: HTTP 403 from invent.kde.org, not related to Qt (fixed with the GitHub mirror for the `kde` alias). The boot test was skipped |
 
   In run 50986029900, `build_core` and `core-overflow1`, `2` and `3` passed.
   `core-overflow0` failed, so the dependency chunks and `build_final` were

@@ -131,7 +131,7 @@ def test_junction_has_a_mirror():
     for include in project["(@)"]:
         if ":" not in include:
             mirrors += yaml.safe_load(_text(REPO / include)).get("mirrors", [])
-    urls = [u for m in mirrors for u in m["aliases"].get("kde_packaging", [])]
+    urls = [u for m in mirrors for u in m.get("aliases", {}).get("kde_packaging", [])]
     assert urls == ["https://github.com/KDE/"], urls
 
 
