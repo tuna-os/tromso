@@ -42,7 +42,7 @@ def run(tmp_path, script, fakes, **env):
     output = tmp_path / "output"
     output.write_text("")
     result = subprocess.run(
-        ["bash", "-e", "-c", script], cwd=tmp_path, capture_output=True, text=True,
+        ["bash", "-e", "-c", script], cwd=tmp_path, capture_output=True, text=True, check=False,
         env={**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "CALLS": str(log),
              "GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
              "GITHUB_REPOSITORY": "tuna-os/tromso", **env})
@@ -97,6 +97,19 @@ def test_signature_is_verified_before_any_tag_or_branch_moves():
         assert step(rollback_job(), name)["if"] == "${{ !inputs.dry_run }}"
     header = (WORKFLOWS / "rollback-stable.yml").read_text().split("\non:")[0]
     assert "no cosign yet" not in header
+
+
+def test_actions_with_write_access_are_pinned_to_the_locked_commit():
+    """The rollback job can push `stable` and move GHCR tags, so a moved action
+    tag must not reach it. actions.lock alone does not make `uses:` immutable."""
+    lock = yaml.safe_load((WORKFLOWS / "actions.lock").read_text())
+    refs = [s["uses"] for s in rollback_job()["steps"] if "uses" in s]
+    assert {ref.split("@")[0] for ref in refs} == {"actions/checkout", "sigstore/cosign-installer"}
+    assert sorted(lock["workflows"][".github/workflows/rollback-stable.yml"]) == sorted(refs)
+    for ref in refs:
+        commit = ref.split("@")[1]
+        assert re.fullmatch("[0-9a-f]{40}", commit), ref
+        assert lock["dependencies"][ref]["commit"] == f"sha1-{commit}"
 
 
 def test_rollback_trusts_only_the_main_image_build(tmp_path):

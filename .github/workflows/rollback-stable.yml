@@ -44,7 +44,7 @@ jobs:
   rollback:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7.0.1  # zizmor: ignore[artipacked] the Move stable branch step pushes with the persisted token
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1 # zizmor: ignore[artipacked] the Move stable branch step pushes with the persisted token
         with:
           fetch-depth: 0
 
@@ -59,7 +59,7 @@ jobs:
           TARGET_SHA: ${{ inputs.target_sha }}
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@v4.1.4
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
 
       # Tags can move, so the next step copies the digests verified here.
       - name: Verify target signatures
