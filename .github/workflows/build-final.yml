@@ -601,6 +601,12 @@ jobs:
       - name: Boot the live session, install and boot the disk
         run: just output_dir=output plain-test-qemu tromso stable
 
+      # The VM holds host port 2222, which the LUKS test also forwards.
+      - name: Stop the VM of the plain test
+        run: |
+          just plain-stop-qemu
+          sudo rm -f /var/tmp/tromso-plain-install-*.qcow2 /var/tmp/tromso-plain-scratch-*.img
+
       - name: Install with LUKS and unlock the disk
         run: just output_dir=output luks-test-qemu tromso stable
 
