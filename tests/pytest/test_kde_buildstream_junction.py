@@ -27,15 +27,19 @@ WORKFLOW = REPO / ".github" / "workflows" / "track-bst-sources.yml"
 TRACKER = REPO / ".github" / "workflows" / "track-junctions.yml"
 MAINTAINING = REPO / "docs" / "MAINTAINING.md"
 
-# Step 10 (tuna-os/tromso#533) switched Qt-free leaf components (groups 1 and
-# 2). They are referenced from kde/deps.bst, or from a small local element that
-# adds Tromsø's own files, links or integration commands.
+# Step 10 (tuna-os/tromso#533) switched the Qt-free leaf components (groups 1
+# to 3). They are referenced from kde/deps.bst, from a small local element that
+# adds Tromsø's own files, links or integration commands, or from a local
+# element that needs the component (group 3: openvpn, python-pyudev, fprintd).
 COMPONENT_USERS = frozenset({
     "kde/deps.bst",
+    "kde-linux-deps/NetworkManager-openvpn.bst",
     "kde-linux-deps/btrfsmaintenance.bst",
     "kde-linux-deps/jxrlib.bst",
     "kde-linux-deps/kmscon.bst",
+    "kde-linux-deps/openrazer-daemon.bst",
     "kde-linux-deps/zsh.bst",
+    "tromso/hardware-enablement.bst",
 })
 
 # Elements (relative to elements/) that may reference the junction.
@@ -68,10 +72,10 @@ COMPONENTS_REFERENCE = re.compile(r"kde-buildstream\.bst:components/([a-z0-9-]+)
 UPSTREAM_COMPONENTS = frozenset({
     "acsccid", "android-tools", "appmenu-gtk-module", "btrfsmaintenance",
     "bup", "catdoc", "cpupower", "cups-browsed", "drm-info", "efibootmgr",
-    "fatresize", "gocryptfs", "gutenprint", "inotify-tools", "ipp-usb", "iw",
+    "fastfetch", "fatresize", "fprintd", "gocryptfs", "gutenprint", "inotify-tools", "ipp-usb", "iw",
     "jxrlib", "kmscon", "leptonica", "libopusenc", "libratbag", "lrzip",
-    "lshw", "lsof", "lzop", "openexr", "opus-tools", "pam-u2f", "powertop",
-    "quota-tools", "switcheroo-control", "tesseract", "thermald", "tree",
+    "lshw", "lsof", "lzop", "openexr", "openvpn", "opus-tools", "pam-u2f",
+    "powertop", "python-pyudev", "quota-tools", "switcheroo-control", "tesseract", "thermald", "tree",
     "udftools", "ufw", "unrar", "wireguard-tools", "xdg-desktop-portal-gtk",
     "ydotool", "yubikey-manager", "zsh", "zsh-autosuggestions",
     "zsh-completions", "zsh-history-substring-search",

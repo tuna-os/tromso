@@ -162,7 +162,7 @@ depends:
 - kde-linux-deps/yubikey-full-disk-encryption.bst
 # OpenRazer daemon (userspace; no DKMS kernel modules)
 - kde-linux-deps/python-daemonize.bst
-- kde-linux-deps/python-pyudev.bst
+- kde-buildstream.bst:components/python-pyudev.bst
 - kde-linux-deps/python-setproctitle.bst
 - kde-linux-deps/openrazer-daemon.bst
 
@@ -256,7 +256,12 @@ depends:
 - kde-buildstream.bst:components/inotify-tools.bst
 - kde-linux-deps/espeak-ng.bst
 - kde-buildstream.bst:components/drm-info.bst
-- kde-linux-deps/fastfetch.bst
+- kde-buildstream.bst:components/fastfetch.bst
+# Runtime dependencies of fastfetch that upstream omits (dbus, libva and
+# vulkan-icd-loader are listed above). It loads them with dlopen.
+- freedesktop-sdk.bst:components/libdrm.bst
+- freedesktop-sdk.bst:components/sqlite.bst
+- freedesktop-sdk.bst:components/wayland.bst
 - kde-buildstream.bst:components/lshw.bst
 - kde-buildstream.bst:components/wireguard-tools.bst
 - kde-buildstream.bst:components/udftools.bst

@@ -3,7 +3,8 @@ description: Hardware enablement packages for Tromso (fingerprint, sensors, mobi
 
 depends:
   # Fingerprint authentication
-  - kde-linux-deps/fprintd.bst
+  # (upstream fprintd pulls the upstream libfprint)
+  - kde-buildstream.bst:components/fprintd.bst
 
   # Android device USB access
   - kde-linux-deps/android-udev-rules.bst
