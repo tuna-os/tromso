@@ -98,6 +98,7 @@ depends:
 - freedesktop-sdk.bst:components/man-db.bst
 - freedesktop-sdk.bst:components/man-pages.bst
 - freedesktop-sdk.bst:components/plocate.bst
+- freedesktop-sdk.bst:components/procps.bst
 
 # Git
 - freedesktop-sdk.bst:components/git.bst

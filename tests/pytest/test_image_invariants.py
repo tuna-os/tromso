@@ -1,9 +1,9 @@
 """Exported-image checks have one owner each, and `just verify-image` runs them.
 
 scripts/check-image-invariants.sh holds the kwin_wayland capability and the
-leaked-whiteout checks that build-final.yml used to hold inline. The tests
-run the script against stub podman, getcap and find commands; no image and no
-root are needed.
+leaked-whiteout checks that build-final.yml used to hold inline, and the check
+for the procps tools (#754). The tests run the script against stub podman,
+getcap and find commands; no image and no root are needed.
 """
 
 import os
@@ -36,7 +36,11 @@ def run(tmp_path):
           f'[ "$1 $2" = "image mount" ] && echo "{mnt}"\n'
           "exit 0\n")
 
-    def _run(caps, devices=()):
+    def _run(caps, devices=(), tools=("ps", "pgrep")):
+        usr_bin = mnt / "usr/bin"
+        usr_bin.mkdir(parents=True)
+        for tool in tools:
+            _stub(usr_bin, tool, "")
         _stub(bindir, "getcap", f"printf '%s' '{caps}'\n")
         listing = "".join(f"{mnt}{d}\\n" for d in devices)
         _stub(bindir, "find", f"printf '{listing}'\n")
@@ -73,6 +77,28 @@ def test_fails_on_leaked_whiteout(run):
     assert "/usr/share/foo" in result.stdout
     assert "2 leaked overlay whiteouts" in result.stdout
     assert "image umount localhost/tromso:latest" in podman
+
+
+@pytest.mark.parametrize("present, missing", [
+    (("pgrep",), ("ps",)),
+    (("ps",), ("pgrep",)),
+    ((), ("ps", "pgrep")),
+])
+def test_fails_without_procps_tools(run, present, missing):
+    result, podman = run("/x/usr/bin/kwin_wayland cap_sys_nice=ep",
+                         tools=present)
+    assert result.returncode == 1
+    errors = [line for line in result.stdout.splitlines()
+              if line.startswith("::error::")]
+    assert errors == [
+        f"::error::/usr/bin/{tool} is missing from the exported image"
+        for tool in missing]
+    assert "image umount localhost/tromso:latest" in podman
+
+
+def test_image_depends_on_procps():
+    deps = (REPO / "elements/kde/deps.bst").read_text().splitlines()
+    assert "- freedesktop-sdk.bst:components/procps.bst" in deps
 
 
 def _recipe(name):
