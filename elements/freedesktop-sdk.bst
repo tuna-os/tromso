@@ -19,7 +19,8 @@ sources:
 - flavor == "ogc":
     sources:
       (>):
-      # Adds the OGC patches for Mesa and WirePlumber (docs/OGC.md).
+      # Adds the OGC patches for Mesa and the Valve patches for Xwayland
+      # (docs/OGC.md). WirePlumber is not here: see ogc/wpctl.bst.
       - kind: patch_queue
         path: patches/freedesktop-sdk-ogc
     config:

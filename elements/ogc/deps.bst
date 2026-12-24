@@ -10,4 +10,5 @@ depends:
 - ogc/plasma-foreground-booster-dmemcg.bst
 - ogc/scopebuddy.bst
 - ogc/vkbasalt.bst
+- ogc/wpctl.bst
 - freedesktop-sdk.bst:components/v4l-utils.bst

@@ -324,6 +324,7 @@ clear error before it downloads an image or starts a VM.
 
 | Date | Symptom | Root cause | Fix |
 |---|---|---|---|
+| 2026-12-24 | The OGC job `Compose, test and boot the full OGC image` stops with `ogc-image.log timed out after 240 minutes` and builds Qt and KDE from source (run 51481275313) | The WirePlumber patch in `patches/freedesktop-sdk-ogc` gave `wireplumber.bst` a new cache key. `qtbase` reaches it through `sdk.bst` and `xdg-desktop-portal`, so no element of the default build had the same key | The junction queue has no WirePlumber patch; `elements/ogc/wpctl.bst` installs the patched `wpctl`; `test_the_ogc_junction_patches_leave_the_keys_of_qt_alone` |
 | 2026-12-22 | The `tromso:kde` image-installer wrapper runs an old tunaOS installer (#600) | `image-installer.yml` pins a fixed tunaOS commit, and the pin was not moved. The old pin lacks the fix for `bootc switch` on an encrypted composefs install (tuna-os/tunaOS#5780) | Move `uses:` and `tunaos_ref` together to a current tunaOS main commit; `test_image_installer_pins_one_tunaos_commit` |
 | 2026-12-13 | The live ISO boot gate fails `hostname` (`FAIL: [hostname] hostname 'localhost' is a default or an upstream name`, the only failing check in main run 48949507654, seen after #669 made the verifier lines visible; other checks `ok`; tracked in #667) | `configure-live.sh` wrote `/etc/hostname` with a tmpfiles `f` rule. systemd PID 1 reads the file before `systemd-tmpfiles-setup` runs, so the kernel hostname stays `localhost` | Stage `/etc/hostname` in `scripts/stage-iso-branding.sh` for `COPY` into the image and remove the tmpfiles rule; `test_live_hostname_written_at_build_time` |
 | 2026-11-25 | A manual run on a branch named `stable` gets the Secure Boot key and pushes `:stable` | `build-final.yml` trusted `refs/heads/stable` like `main`. The branch does not exist, no ruleset covers the name, and the steps before the signing step run the code of that branch | The Secure Boot steps run only for `refs/heads/main`, and the channel owner pushes only from `main`; `test_a_branch_named_stable_gets_no_key_and_no_bare_channel_tag` |
@@ -422,8 +423,9 @@ gives `id-token: write` only because GitHub needs it for the `publish` job of
 When the payload ref names a digest, `scripts/embed-oci-payload.sh` writes
 that ref as `image` in `media-input.json`. It also writes it to both installer
 catalogs and to `recipe.json`, because fisherman uses the media only when the
-recipe asks for that image. `targetImgref` keeps the ref from the shipped
-recipe for updates after installation.
+recipe asks for that image. The catalogs keep only the entry of that image
+([OGC.md](OGC.md)). `targetImgref` keeps the ref from the shipped entry for
+updates after installation.
 
 The registry copy and the branch update are two steps. If the branch update
 fails, `:stable` already has the new digest. Run the promotion again, or use

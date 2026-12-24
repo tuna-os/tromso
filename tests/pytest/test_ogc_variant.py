@@ -203,7 +203,7 @@ def test_os_release_keeps_description_and_ogc_variables():
 
 def test_ogc_mesa_patch_and_boot_test_cover_shipping_deps():
     mesa_patch = (
-        REPO / "patches/freedesktop-sdk-ogc/0001-mesa-wireplumber-Add-the-Open-Gaming-Collective-patc.patch"
+        REPO / "patches/freedesktop-sdk-ogc/0001-mesa-Add-the-Open-Gaming-Collective-patches.patch"
     ).read_text()
     assert "elements/extensions/mesa/mesa-extra.bst" in mesa_patch
     assert "freedesktop-sdk.bst:extensions/mesa/mesa-extra.bst" in WORKFLOW
@@ -221,10 +221,48 @@ def test_patched_builds_have_their_own_job():
     patched = _job("patched")
     assert "Build the OGC patched Mesa, WirePlumber and Xwayland" in patched
     assert "bst_build 330 ogc-patched.log" in patched
-    for e in ("mesa/mesa-extra", "components/wireplumber", "components/xwayland"):
+    for e in ("mesa/mesa-extra", "ogc/wpctl", "components/xwayland"):
         assert e in patched
         assert e not in _job("userland")
     assert "needs: [kernel, userland]" in _job("boot_on_published_base")
+
+
+def test_the_ogc_junction_patches_leave_the_keys_of_qt_alone():
+    """A patch in the junction queue changes the cache key of each element above.
+
+    qtbase builds against sdk.bst, and that reaches WirePlumber through
+    xdg-desktop-portal. A patched wireplumber.bst gave Qt and KDE new keys, so
+    the image job could not pull them from the default build and ran out of time
+    (run 51481275313). Before you add an element here, compare the full keys of
+    both flavors (docs/OGC.md).
+    """
+    patched = set()
+    for patch in (REPO / "patches/freedesktop-sdk-ogc").glob("*.patch"):
+        patched |= set(re.findall(r"^diff --git a/(elements/\S+)", patch.read_text(), re.MULTILINE))
+    assert patched == {
+        "elements/components/xwayland.bst",
+        "elements/extensions/mesa/mesa.bst",
+        "elements/extensions/mesa/mesa-extra.bst",
+    }
+
+
+def test_the_patched_wpctl_replaces_only_the_one_of_the_junction():
+    wpctl = (OGC / "wpctl.bst").read_text()
+    assert "path: patches/ogc-wireplumber" in wpctl
+    assert list((REPO / "patches/ogc-wireplumber").glob("*.patch"))
+    # A runtime dependency is staged first, so this wpctl wins the overlap.
+    depends = wpctl.split("\ndepends:\n", 1)[1].split("\n\n", 1)[0]
+    assert "- freedesktop-sdk.bst:components/wireplumber.bst" in depends
+    assert "- '%{bindir}/wpctl'" in wpctl
+    install = wpctl.split("  install-commands:\n", 1)[1].split("\nsources:", 1)[0]
+    assert re.findall(r"%\{install-root\}[^' \n]*", install) == ["%{install-root}%{bindir}"]
+    assert "- ogc/wpctl.bst\n" in (OGC / "deps.bst").read_text()
+    assert "- patches/ogc-wireplumber/**\n" in WORKFLOW
+    # The policy step of the full image proves which wpctl it has.
+    message = "is disabled when run from Steam"
+    patch = next((REPO / "patches/ogc-wireplumber").glob("*.patch")).read_text()
+    assert message in patch
+    assert f"sudo grep -qa '{message}' \"$mnt/usr/bin/wpctl\"" in _job("image")
 
 
 def _boot_step(name, job="boot_on_published_base"):
@@ -701,9 +739,19 @@ def test_the_fetch_retry_waits_are_60_and_300_seconds():
 
 
 def test_the_workflow_publishes_nothing():
-    for command in ("podman push", "skopeo copy", "oras push", "cosign", "id-token",
-                    "one-machine-build.sh watch", "uses: $/", "secrets."):
+    for command in ("podman push", "buildah push", "skopeo copy", "oras push", "cosign",
+                    "id-token", "one-machine-build.sh watch", "secrets.", "secrets:"):
         assert command not in WORKFLOW, command
+    assert not re.search(r":\s*write\b", WORKFLOW)
+    # The only calls of other workflows are the two install tests, read only.
+    calls = re.findall(r"^\s*uses:\s*((?:\$|\.)/\S+)", WORKFLOW, re.MULTILINE)
+    assert calls == [
+        "$/.github/workflows/test-plain-install.yml",
+        "$/.github/workflows/test-luks-install.yml",
+    ]
+    for job in ("plain_install", "luks_install"):
+        permissions = re.search(r"(?m)^    permissions:\n((?:      .*\n)+)", _job(job)).group(1)
+        assert permissions.split() == ["contents:", "read", "actions:", "read"], job
 
 
 @pytest.mark.parametrize(
@@ -763,3 +811,58 @@ def test_the_manifest_has_the_real_name_of_the_foreground_booster():
     assert "usr/bin/foreground_booster" in MANIFEST["files"]
     assert "usr/bin/plasma-foreground-booster" not in MANIFEST["files"]
     assert "--not usr/bin/foreground_booster " in _job("boot_on_published_base")
+
+
+CONFIG = REPO / "files/ogc/config"
+SESSION = CONFIG / "usr/share/wayland-sessions/steam-gamescope.desktop"
+
+
+def test_the_manifest_lists_every_config_file():
+    """check-ogc-image.py sees only what the manifest names."""
+    shipped = {p.relative_to(CONFIG).as_posix() for p in CONFIG.rglob("*") if p.is_file()}
+    assert shipped - set(MANIFEST["files"]) == set()
+
+
+def test_the_handheld_session_needs_no_native_steam():
+    """The image has no 32-bit userspace, so Steam is the Flatpak."""
+    entry = dict(
+        line.split("=", 1) for line in SESSION.read_text().splitlines() if "=" in line
+    )
+    compositor, client = entry["Exec"].split(" -- ")
+    assert compositor.split() == ["gamescope", "--steam"]
+    assert client.split()[:3] == ["flatpak", "run", "com.valvesoftware.Steam"]
+    # SDDM hides the entry until the preinstall service has installed Steam.
+    assert entry["TryExec"] == "/var/lib/flatpak/exports/bin/com.valvesoftware.Steam"
+    assert "com.valvesoftware.Steam" in (OGC / "config.bst").read_text()
+
+
+def test_plasma_is_the_default_without_a_last_session():
+    """Without a last session, SDDM selects the first entry by name. Nothing in
+    the variant may select a session or log a user in."""
+    assert SESSION.name > "plasma.desktop"
+    for path in CONFIG.rglob("*"):
+        assert "sddm" not in path.name.lower() and "sddm" not in path.parent.name.lower(), path
+
+
+def test_the_way_back_to_plasma_names_the_session_menu():
+    """SDDM preselects the last session, so a new login alone starts gamescope
+    again. The limit must be in each place that calls Plasma the default."""
+    section = DOC.split("\n## Handheld parts\n", 1)[1].split("\n## ", 1)[0]
+    (way_back,) = [p for p in section.split("\n\n") if "go back to Plasma" in " ".join(p.split())]
+    way_back = " ".join(way_back.split())
+    assert "select Plasma in the session menu" in way_back
+    assert "preselects the last session" in way_back
+    comment = " ".join(
+        line.lstrip("# ") for line in SESSION.read_text().splitlines() if line.startswith("#")
+    )
+    assert "no last session" in comment
+    for text in (" ".join(section.split()), comment):
+        assert "Plasma stays the default" not in text
+
+
+def test_the_document_records_the_handheld_choice():
+    section = DOC.split("\n## Handheld parts\n", 1)[1].split("\n## ", 1)[0]
+    for name in ("steam-gamescope.desktop", "65-ogc-memory.conf", "ogc-steaminput.conf"):
+        assert f"`{name}`" in section, name
+        assert any(f.endswith(f"/{name}") for f in MANIFEST["files"]), name
+    assert "not tested on a real device" in " ".join(section.split())

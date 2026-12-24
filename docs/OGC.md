@@ -16,24 +16,40 @@ conditional uses it.
 
 | Place | What `flavor=ogc` changes |
 |---|---|
-| `elements/freedesktop-sdk.bst` | The override of `components/linux.bst`, and one more patch queue (`patches/freedesktop-sdk-ogc`) |
+| `elements/freedesktop-sdk.bst` | The override of `components/linux.bst`, and one more patch queue (`patches/freedesktop-sdk-ogc`: Mesa and Xwayland) |
 | `elements/oci/layers/tromso-stack.bst` | One more dependency, `ogc/deps.bst` |
 | `elements/oci/os-release.bst`, `elements/oci/tromso.bst` | The name of the image |
 
 **Proof that the default image does not change.** `bst show` gave the same 1252
 full cache keys for `oci/tromso.bst` on `main` and on this branch. The check was
 on 2026-11-26, with `main` at d36f715 (freedesktop-sdk 26.08.4). An equal cache key is the same inputs, so it is the same artifact.
-With `-o flavor ogc`, 46 elements have a new key. To repeat the check:
+To repeat the check:
 
 ```bash
 BST_FLAGS="--no-interactive" just bst show --deps all \
   --format "'%{name} %{full-key}'" oci/tromso.bst | sort
 ```
 
+**Which keys `flavor=ogc` changes.** The image job can pull an element from the
+default build only if both flavors give it the same key. On 2026-12-24, 28
+elements of `oci/tromso.bst` that both flavors have got a new key: Xwayland,
+`mesa-extra`, the signed modules, `kwin`, `plasma-workspace`, `plasma-desktop`,
+`powerdevil` and the image composition. Qt kept its keys.
+
+A patch in `patches/freedesktop-sdk-ogc` changes the key of each element above
+the patched one. A WirePlumber patch in that queue changed 199 keys, Qt and KDE
+among them: `qtbase` builds against `sdk.bst`, which reaches WirePlumber through
+`xdg-desktop-portal`. The image job then ran out of time. So the patch is in
+`patches/ogc-wireplumber`, and `ogc/wpctl.bst` installs the patched `wpctl` over
+the one of the junction. Before you add a junction patch, repeat the check with
+`-o flavor ogc` and compare.
+
 **CI.** `build-tromso-ogc.yml` is a separate workflow with a separate schedule.
 It reads the CAS caches of the default build and does not write them. It
 builds the OGC kernel, modules, userland and patched components, and boots the
-kernel and the parts on top of the published default image.
+kernel and the parts on top of the published default image. The jobs of
+[Installer, ISO and install tests](#installer-iso-and-install-tests) use that
+image.
 
 The job `image` then composes the full `tromso-ogc` image from
 `oci/tromso.bst`. It runs the policy tests of the default image
@@ -56,10 +72,13 @@ and signing jobs wait for the signing key
 - [x] Booted proof in QEMU
 - [ ] Publish and sign the image (#729)
 - [ ] Installer, ISO and e2e cells
-  ([#763](https://github.com/tuna-os/tromso/issues/763))
-- [ ] Handheld sessions
-  ([#764](https://github.com/tuna-os/tromso/issues/764)). No handheld hardware
-  is available for a test.
+  ([#763](https://github.com/tuna-os/tromso/issues/763)). The catalog entry, the
+  debug ISO and the two install tests are in
+  [Installer, ISO and install tests](#installer-iso-and-install-tests). The
+  `image-installer.yml` cell waits for the signing key (#729).
+- [x] Handheld sessions
+  ([#764](https://github.com/tuna-os/tromso/issues/764)): the session of
+  [Handheld parts](#handheld-parts). It is not tested on a real device.
 
 ## The kernel
 
@@ -139,6 +158,25 @@ tuna-os/tunaOS. When OGC moves to 7.4, change the row of the cell, not before.
 4. Extract the new `.config` from the verified OCI package.
 5. Open a pull request. The kernel job tests all modules.
 
+## Installer, ISO and install tests
+
+`tromso/src/etc/bootc-installer/images.json` lists the variant next to the
+default image, with an **ext4** root (see "Filesystem"). A live ISO installs
+only the payload that it carries, so `scripts/embed-oci-payload.sh` keeps only
+the catalog entry of that payload. The default ISO therefore offers the default
+image only, as before. A system that the OGC ISO installs tracks
+`ghcr.io/tuna-os/tromso-ogc:latest`.
+
+In `build-tromso-ogc.yml`, the job `iso` builds a debug ISO of the image that
+`boot_on_published_base` composed and booted. `plain_install` and
+`luks_install` then call `test-plain-install.yml` and `test-luks-install.yml`
+with that ISO. The tests take the root filesystem from the catalog on the ISO.
+No job of the default image waits for these jobs, and they publish nothing.
+
+`image-installer.yml` has no cell for the variant: it pulls a published image,
+so it waits for the signing key
+([#729](https://github.com/tuna-os/tromso/issues/729)).
+
 ## Inventory
 
 Sources: Bazzite `b42cdec64f91b8218ff710724099cce6245805e0` (`build_files`,
@@ -182,7 +220,7 @@ means in the default image.
 | Bit | Source | Scope | In Tromsø | Taken | Form | Licence | Reason when skipped |
 |---|---|---|---|---|---|---|---|
 | Mesa: frame limiter, RADV default, `vram-overcommit` | OpenGamingCollective/mesa 0a865f5 | D H | no | yes | patch on Mesa 26.2.5 | MIT | |
-| WirePlumber: no `clear-default` from Steam | OpenGamingCollective/wireplumber 3a9ba0b | D H | no | yes | patch on 0.5.18 | MIT | |
+| WirePlumber: no `clear-default` from Steam | OpenGamingCollective/wireplumber 3a9ba0b | D H | no | yes | patch on 0.5.18, `ogc/wpctl.bst` | MIT | |
 | Xwayland: Valve patches (3) | terrapkg 054ef9b | D H | no | yes | patch on 24.1.14 | MIT | |
 | BlueZ: Valve patches (7) | terrapkg 054ef9b | D H | no | **no** | patch | GPL-2.0 | Technical: `bluez-libs` is below PipeWire, so a new key builds most of the desktop again. The test hardware is not available. Follow-up. |
 | gamescope 3.17.0-ogc1 and its WSI layer | OpenGamingCollective/gamescope 4246b87 | D H | no | yes | package, `ogc/gamescope.bst`, `ogc/luajit.bst`, `ogc/libxres.bst` | BSD-2-Clause | Without OpenVR: it needs the closed SteamVR runtime |
@@ -219,7 +257,7 @@ means in the default image.
 | Homebrew, tailscale, uupd, fastfetch, fish, glow, gum, ydotool, powertop, distrobox, krunner-bazaar, kernel-tools | Bazzite | D | yes or partly | | | | |
 | Cockpit, stress-ng, nerd-fonts, yafti portal, ujust recipes, wallpapers, branding, announcements | Bazzite | D | no | **no** | config | mixed | Not a gaming part, or the identity of Bazzite. `docs/branding-audit.md` does not accept the branding of another project. |
 | InputPlumber, steamos-manager, powerbuttond, jupiter-fan-control, jupiter-hw-support, steamdeck-dsp, galileo-mura, vpower, sdgyrodsu | Terra, Valve | H | no | **no** | package | mixed | Follow-up variant. No handheld hardware is available, and these daemons write fans, TDP and firmware. |
-| gamescope-session, -steam, -ogui-steam, autologin, return-to-gamemode | OpenGamingCollective | H | no | **no** | session | MIT, GPL-3.0 | Technical: the sessions start native Steam (32-bit) |
+| gamescope-session, -steam, -ogui-steam, autologin, return-to-gamemode | OpenGamingCollective | H | no | **no** | session | MIT, GPL-3.0 | Technical: the sessions start native Steam (32-bit) and use steamos-manager. Tromsø has its own session, see [Handheld parts](#handheld-parts). |
 | plasma-applet-tdp-control | OpenGamingCollective 1d86385 | H | no | **no** | package | GPL-3.0 | It needs steamos-manager |
 | jupiter-dock-updater, Steam bootstrap archive | evlaV, Valve | H | no | **no** | binary | proprietary | Licence, and a pre-built binary |
 | `bazzite-dx` packages | Bazzite | D | no | **no** | | | The developer image, not a gaming part |
@@ -239,12 +277,72 @@ All taken files are in `files/ogc/config`, at the path of the image.
 | udev: Ally, Ally X, AYANEO 3, GPD Win 4, GPD Win Max 2, Steam Controller wake | H | yes | Each rule matches its hardware only |
 | udev: `30-steamdeck`, `40-backlights`, `70-steam-jupiter-leds`, `99-valve-leds` | H | **no** | Security: `chmod a+w` on power limits and LEDs. Each local process could write them. |
 | udev `80-gpu-reset`, `99-powertargets`, `50-wifi-sleep`, CEC | D H | **no** | They name units that Tromsø does not have, or kill a process as root. Follow-up. |
-| sysctl `65-memory`, watchdog off, watchdog blacklist, logind, UPower, BlueZ `main.conf` | H | **no** | Handheld variant. The watchdog is a defence on a desktop. |
+| sysctl `65-memory`, preload of `hid_nintendo` and `hid_playstation` | H | yes | See [Handheld parts](#handheld-parts) |
+| Watchdog off, watchdog blacklist, logind, UPower, BlueZ `main.conf`, SDDM, NetworkManager, journald | H | **no** | See [Handheld parts](#handheld-parts) |
 | `bazzite-hardware-setup` (kernel arguments per device) | D H | **no** | Technical: it calls `rpm-ostree kargs`. Tromsø is composefs and bootc. Follow-up: kernel arguments by DMI. |
 | `20-bazzite.toml` (btrfs, `enforce-container-sigpolicy`) | D | **no** | The kernel rule gives ext4. The signature policy is #478. |
 | SELinux workarounds, rpm-ostree and dnf settings | D | **no** | Fedora only |
 | BlueZ `UserspaceHID=true` | D | **no** | It is the default of the BlueZ in the image |
-| PipeWire and WirePlumber hardware profiles | H | **no** | Their selector services are SteamOS units. Handheld variant. |
+| PipeWire and WirePlumber hardware profiles | H | **no** | Their selector services are SteamOS units, and there is no device to test them. |
+
+## Handheld parts
+
+Issue: [#764](https://github.com/tuna-os/tromso/issues/764). There is no separate
+handheld image: `tromso-ogc` is also for desktops. So a handheld part is taken
+only if it does no harm on a desktop, needs no 32-bit userspace and needs no
+SteamOS daemon.
+
+**All of this is not tested on a real device.** No handheld is available.
+
+### Taken
+
+| File | Source | What it does |
+|---|---|---|
+| `steam-gamescope.desktop` | Tromsø | The session "Steam (gamescope)" in SDDM: the Flatpak of Steam in Big Picture mode, in gamescope. It takes the place of `gamescope-session-steam`. |
+| `65-ogc-memory.conf` | Bazzite `65-memory.conf` | Swap and write-back settings for zram, which this image has |
+| `ogc-steaminput.conf` | Bazzite `hid-steaminput-preload.conf` | Loads `hid_nintendo` and `hid_playstation` at boot, against a race in Steam Input |
+
+The session is a choice in the login screen, and nobody is logged in
+automatically. SDDM shows the entry only when the Flatpak of Steam is installed,
+which the first-boot service does. Plasma is the default only while there is no
+last session, that is, until the first login.
+
+To go back to Plasma, exit Steam, select Plasma in the session menu of the login
+screen, and log in. A new login alone starts gamescope again: SDDM saves the
+session of each login and preselects the last session.
+
+Limits of the session, compared with Bazzite:
+
+- No "Switch to Desktop", no TDP, fan or GPU clock control, and no system update
+  from Steam. These need steamos-manager.
+- The login screen needs a password, and this work adds no on-screen keyboard to
+  it.
+- Outside Plasma, logind handles the power button. Its default is to power off,
+  not to suspend.
+
+### Not taken
+
+| Bazzite part | Reason |
+|---|---|
+| logind `HandlePowerKey=ignore` | Bazzite has `powerbuttond` for the button. Here the button would do nothing. |
+| logind `KillUserProcesses=true` | It ends tmux and background jobs at logout on a desktop |
+| UPower `CriticalPowerAction=Ignore` | A laptop would lose its work when the battery is empty |
+| BlueZ `main.conf` | Security: `JustWorksRepairing=always` lets a device pair again without a question |
+| Watchdogs off, `iTCO_wdt` and `sp5100_tco` blacklist | They recover a machine that hangs |
+| Autologin, `holo.conf` | Security: a login without a password |
+| SDDM `virtualkbd.conf` | No element of Tromsø gives the Qt virtual keyboard. Follow-up. |
+| NetworkManager `wifi.powersave=2` | It turns Wi-Fi power saving off, which costs battery on each laptop |
+| journald limit of 50 MB, WirePlumber defaults | They remove logs, headset profiles or audio suspend on a desktop |
+| `15-proton-nice.conf` | No effect: PAM reads `limits.d`, not `rules.d` |
+
+### What a VM shows
+
+`scripts/ogc-boot-test.sh` logs in to the session in QEMU and fails if SDDM does
+not start gamescope. It records, but does not require, that gamescope starts its
+client: the VM has no GPU. The test does not install Steam, but the first-boot
+service can do it during the test, so the log says if Steam is there. The picture,
+Steam itself, controllers, touch, rotation, suspend and the power button need a
+real device.
 
 ## What is proven
 
