@@ -101,10 +101,10 @@ on:
         description: 'mTLS client key for the CASD cache and executor'
         required: false
       TUNAOS_SB_KEY:
-        description: 'Environment private key for Secure Boot signing (not forwarded by the caller)'
+        description: 'Private key for Secure Boot signing; only secure_boot_sign reads it'
         required: false
       TUNAOS_SB_CERT:
-        description: 'Environment certificate for Secure Boot signing (not forwarded by the caller)'
+        description: 'Certificate for Secure Boot signing; only secure_boot_sign reads it'
         required: false
     outputs:
       digest:

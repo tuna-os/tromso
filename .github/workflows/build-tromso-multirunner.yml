@@ -261,6 +261,11 @@ jobs:
       boot_test: ${{ inputs.boot_test == true }}
     secrets:
       CASD_CLIENT_KEY: ${{ secrets.CASD_CLIENT_KEY }}
+      # Only the isolated secure_boot_sign job of build-final.yml reads these.
+      # They carry the organisation secrets; an environment secret of
+      # `secure-boot-signing` has priority over them (docs/secure-boot.md).
+      TUNAOS_SB_KEY: ${{ secrets.TUNAOS_SB_KEY }}
+      TUNAOS_SB_CERT: ${{ secrets.TUNAOS_SB_CERT }}
 
   # No checkout: this job runs no repository code. It only signs the digest
   # build_final pushed.

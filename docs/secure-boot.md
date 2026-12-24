@@ -123,9 +123,11 @@ workflow reads the two secrets elsewhere.
 - A person with write access can still add a workflow on a branch. That
   workflow can read the key until the owner moves it.
 
-The signing job does not fall back to organisation secrets. Until the owner
-moves both secrets into this repository's environment, a main x86_64 publish
-fails closed at signing and does not update public image tags.
+Until the owner moves the key, `build-tromso-multirunner.yml` passes the two
+organisation secrets by name to `build-final.yml`, where only the
+`secure_boot_sign` job reads them. This is the same key that Brussels uses. An
+environment secret has priority over a passed secret. If neither exists, a
+main x86_64 publish fails at signing and does not update public image tags.
 
 ### What the owner must do
 
@@ -133,7 +135,7 @@ GitHub does not give a secret back, so only a person who has the key file
 can move it. The owner runs `tunaos-secure-boot-lockdown.sh` with the key
 file from the backup. For each of the three repositories the script sets
 the two secrets in the environment. Then it deletes the two organisation
-secrets. The workflows no longer pass these secrets through the build caller.
+secrets.
 
 ### The limits that stay
 
