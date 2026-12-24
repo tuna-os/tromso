@@ -8,9 +8,9 @@ merge without proof. For more detail, each section names its source document.
 
 | Path | Contents |
 |---|---|
-| `elements/` | All BuildStream elements. `elements/kde/` is Plasma and Qt, `elements/tromso/` is the Tromsø layer, `elements/oci/` assembles the image. |
+| `elements/` | All BuildStream elements. `elements/kde/` is Plasma, KDE Frameworks and the KDE applications, `elements/tromso/` is the Tromsø layer, `elements/oci/` assembles the image. |
 | `elements/freedesktop-sdk.bst` | The junction that supplies the base system. |
-| `elements/kde-buildstream.bst` | A pinned junction to the official KDE BuildStream recipes. Qt-free leaf components come from it (step 10, #533). `ALLOWED_USERS` in `tests/pytest/test_kde_buildstream_junction.py` lists the elements that may use it. |
+| `elements/kde-buildstream.bst` | A pinned junction to the official KDE BuildStream recipes. It supplies Qt (`qt/`, step 11, #534) and Qt-free leaf components (`components/`, step 10, #533). `ALLOWED_USERS` in `tests/pytest/test_kde_buildstream_junction.py` lists the elements that may use it. |
 | `files/`, `patches/`, `include/` | Files that the elements install, source patches, and shared YAML (aliases, mirrors). |
 | `tromso/` | The live ISO: `Containerfile`, live-session setup, the dracut module. |
 | `Justfile`, `iso.justfile`, `just/` | All commands. Run BuildStream only through `just bst`. |
@@ -161,7 +161,7 @@ open from the `auto/track-elements` branch. The title is
   opens `auto/track-kde-frameworks` titled
   `chore(deps): track KDE Frameworks sources`. Do not automerge it. Merge only
   after green CI, a full image build and a boot proof. The workflow does not
-  track Plasma and Applications until Qt 6.11 lands (#534).
+  track Plasma and Applications. They move in step 12 (#535).
 - Read the diff. It must change only `ref:` lines.
 - Two elements track a branch of a different project:
   `elements/tromso/bluefin-common.bst` and `elements/tromso/image-overlay.bst`.
@@ -226,9 +226,12 @@ toward them, and toward `projectbluefin/dakota`, in small steps.
 Issue #521 tracks the work, and each step has its own issue (#525 to #537).
 
 - `elements/kde-buildstream.bst` came with pull request #524 as a pinned
-  junction that no element used. Step 10 (#533) now takes Qt-free leaf
-  components from it, so a change of its pin changes the image and needs a
-  full build and a boot proof.
+  junction that no element used. Step 10 (#533) takes Qt-free leaf components
+  from it, and step 11 (#534) takes Qt from it, so a change of its pin changes
+  the image and needs a full build and a boot proof. `patches/kde-buildstream`
+  keeps the Tromso-specific Qt fixes, and
+  `tests/pytest/test_kde_buildstream_junction.py` limits the junction to the
+  element groups that a step has approved.
 - A step that changes a junction or replaces local elements changes many
   cache keys. Such a step needs a full build and a booted proof.
 

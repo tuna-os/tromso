@@ -51,9 +51,9 @@ BOOSTER_LINK_DEPENDS = {
     "kde/libs/libcanberra.bst",
     "kde/plasma/libplasma.bst",
     "kde/plasma/plasma-activities.bst",
-    "kde/qt6/qt6-qtdeclarative.bst",
-    "kde/qt6/qt6-qtsvg.bst",
-    "kde/qt6/qt6-qtwayland.bst",
+    "kde-buildstream.bst:qt/qtdeclarative.bst",
+    "kde-buildstream.bst:qt/qtsvg.bst",
+    "kde-buildstream.bst:qt/qtwayland.bst",
 }
 GAMESCOPE_FALLBACKS = {"wlroots", "vkroots", "libliftoff", "glm", "stb"}
 GAMESCOPE_PACKAGEFILES = {

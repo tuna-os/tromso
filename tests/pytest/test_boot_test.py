@@ -1,6 +1,7 @@
 """boot_test proves an image that is not published: it boots and installs it."""
 
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -66,6 +67,65 @@ def test_boot_test_boots_and_installs_the_built_image_and_publishes_nothing():
     assert "plain-test-qemu tromso" in text and "luks-test-qemu tromso" in text
     assert "push" not in text and "secrets." not in str(job)
     assert not any("continue-on-error" in s for s in job["steps"])
+
+
+STOP_STEP = "Stop the plain install VM"
+
+FAKE_JUST = """#!/usr/bin/bash
+echo "just $*" >> "$CALLS"
+[ "$PORT" != stuck ]
+"""
+
+# Every command that the stop step runs with sudo. Nothing real is stopped or deleted.
+FAKE_SUDO = """#!/usr/bin/bash
+echo "$*" >> "$CALLS"
+case "$1" in
+    ss)
+        [ "$PORT" = broken ] && exit 1
+        n=$(cat "$COUNT" 2>/dev/null || echo 0); echo $((n + 1)) > "$COUNT"
+        if [ "$PORT" = held ] || [ "$n" -lt 2 ]; then echo "LISTEN 0 1 0.0.0.0:2222"; fi ;;
+esac
+"""
+
+
+def test_boot_test_stops_the_plain_vm_before_the_luks_test():
+    steps = FINAL["jobs"]["boot_test"]["steps"]
+    names = [s.get("name") for s in steps]
+    plain = names.index("Boot the live session, install and boot the disk")
+    luks = names.index("Install with LUKS and unlock the disk")
+    assert STOP_STEP in names, "the plain test's VM holds the SSH port of the LUKS test"
+    assert plain < names.index(STOP_STEP) < luks
+    run = steps[names.index(STOP_STEP)]["run"]
+
+    recipes = (REPO / "iso.justfile").read_text()
+    stop = recipes[recipes.index("\nplain-stop-qemu:"):].split("\n\n", 1)[0]
+    port = re.search(r'^luks-qemu-ssh-port := "(.+)"$', recipes, re.MULTILINE).group(1)
+    assert port == "2222"
+    assert "just plain-stop-qemu" in run and f"sport = :{port}" in run
+    assert 'MONITOR="{{plain-qemu-monitor-installed}}"' in stop
+    assert stop.index("system_powerdown") < stop.index('"quit"')
+
+
+@pytest.mark.parametrize("port, ok", [("released", True), ("held", False), ("broken", False), ("stuck", False)])
+def test_the_stop_step_waits_until_the_port_is_free(tmp_path, port, ok):
+    run = next(s["run"] for s in FINAL["jobs"]["boot_test"]["steps"] if s.get("name") == STOP_STEP)
+    for name, text in (("just", FAKE_JUST), ("sudo", FAKE_SUDO), ("sleep", "#!/usr/bin/bash\n")):
+        (tmp_path / name).write_text(text)
+        (tmp_path / name).chmod(0o755)
+    calls = tmp_path / "calls"
+    env = os.environ | {"PATH": f"{tmp_path}:{os.environ['PATH']}", "PORT": port,
+                        "CALLS": str(calls), "COUNT": str(tmp_path / "count")}
+    # GitHub runs a step without `shell:` with `bash -e`.
+    result = subprocess.run(["bash", "-e", "-c", run], check=False, env=env,
+                            text=True, capture_output=True, timeout=60)
+    log = calls.read_text()
+    assert (result.returncode == 0) is ok, result.stdout + result.stderr
+    assert log.startswith("just plain-stop-qemu\n")
+    assert ("ss -Hltn" in log) is (port != "stuck")
+    assert ("rm -f /var/tmp/tromso-plain-install-tromso-stable.qcow2"
+            " /var/tmp/tromso-plain-scratch-tromso-stable.img" in log) is ok
+    if port == "held":
+        assert "::error::" in result.stdout and "0.0.0.0:2222" in result.stdout
 
 
 def test_the_plain_vm_is_stopped_before_the_luks_test():

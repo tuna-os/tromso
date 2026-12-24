@@ -3,9 +3,9 @@ description: qcoro - C++ coroutines for Qt
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
-- kde/qt6/qt6-qtbase.bst
-- kde/qt6/qt6-qtdeclarative.bst
-- kde/qt6/qt6-qtwebsockets.bst
+- kde-buildstream.bst:qt/qtbase.bst
+- kde-buildstream.bst:qt/qtdeclarative.bst
+- kde-buildstream.bst:qt/qtwebsockets.bst
 - freedesktop-sdk.bst:components/mesa-headers.bst
 - freedesktop-sdk.bst:components/mesa-headers.bst
 

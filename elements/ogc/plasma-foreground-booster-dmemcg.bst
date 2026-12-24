@@ -5,7 +5,7 @@ description: >-
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - kde/frameworks/extra-cmake-modules.bst
-- kde/qt6/qt6-qtbase.bst
+- kde-buildstream.bst:qt/qtbase.bst
 - kde/frameworks/kconfig.bst
 - kde/frameworks/kdbusaddons.bst
 - kde/frameworks/kitemmodels.bst
@@ -14,9 +14,9 @@ build-depends:
 - ogc/kcgroups-dmemcg.bst
 # plasma-workspace.bst declares no runtime dependencies. The linker needs the
 # libraries behind its libtaskmanager, so they are listed here.
-- kde/qt6/qt6-qtdeclarative.bst
-- kde/qt6/qt6-qtsvg.bst
-- kde/qt6/qt6-qtwayland.bst
+- kde-buildstream.bst:qt/qtdeclarative.bst
+- kde-buildstream.bst:qt/qtsvg.bst
+- kde-buildstream.bst:qt/qtwayland.bst
 - kde/frameworks/breeze-icons.bst
 - kde/frameworks/karchive.bst
 - kde/frameworks/kcoreaddons.bst
@@ -34,7 +34,7 @@ build-depends:
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
-- kde/qt6/qt6-qtbase.bst
+- kde-buildstream.bst:qt/qtbase.bst
 - kde/frameworks/kconfig.bst
 - kde/frameworks/kdbusaddons.bst
 - kde/frameworks/kitemmodels.bst

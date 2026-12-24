@@ -7,7 +7,7 @@ build-depends:
 - kde/frameworks/kglobalaccel.bst
 - kde/frameworks/karchive.bst
 - kde/frameworks/breeze-icons.bst
-- kde/qt6/qt6-qtbase.bst
+- kde-buildstream.bst:qt/qtbase.bst
 - kde/frameworks/kdoctools.bst
 - freedesktop-sdk.bst:components/mesa-headers.bst
 - kde/frameworks/kauth.bst
