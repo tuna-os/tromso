@@ -384,32 +384,42 @@ def test_plasma_check_finds_the_plasmashell_of_the_test_user_only(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("log", "code", "client"),
+    ("log", "steam", "code", "client"),
     [
-        ("[Gamescope] gamescope version 3.17.0-ogc1\nerror: com.valvesoftware.Steam not installed\n", 0, "yes"),
-        ("[Gamescope] gamescope version 3.17.0-ogc1\nfailed to find physical device\n", 0, "no"),
-        ("gamescope: error while loading shared libraries\n", 1, None),
-        (None, 1, None),
+        ("[Gamescope] gamescope version 3.17.0-ogc1\nerror: com.valvesoftware.Steam not installed\n", "no", 0, "yes"),
+        ("[Gamescope] gamescope version 3.17.0-ogc1\nfailed to find physical device\n", "no", 0, "no"),
+        # flatpak names the app only in its error, so with Steam installed a
+        # log without the name says nothing about the client.
+        ("[Gamescope] gamescope version 3.17.0-ogc1\n", "yes", 0, "unknown"),
+        ("[Gamescope] gamescope version 3.17.0-ogc1\n", None, 0, "unknown"),
+        ("gamescope: error while loading shared libraries\n", "no", 1, None),
+        (None, "no", 1, None),
     ],
 )
-def test_handheld_session_check_reads_the_session_log(tmp_path, log, code, client):
+def test_handheld_session_check_reads_the_session_log(tmp_path, log, steam, code, client):
     """Run the host part of the check with a stub for the guest."""
     text = (REPO / "scripts/ogc-boot-test.sh").read_text()
     (check,) = re.findall(r"(?ms)^# begin handheld check\n(.*?)^# end handheld check$", text)
     if log is not None:
         (tmp_path / "log").write_text(log)
+    query = f"echo {steam}" if steam else "return 255"
     script = (
         "set -euo pipefail\n"
         f"OUT={tmp_path}\n"
         "sleep() { :; }\nshot() { :; }\n"
-        f"guest() {{ cat {tmp_path}/log; }}\n" + check
+        "guest() {\n"
+        f"  case $1 in *flatpak/exports*) {query} ;; *) cat {tmp_path}/log ;; esac\n"
+        "}\n" + check
     )
     result = subprocess.run(
         ["bash", "-c", script], capture_output=True, text=True, check=False, timeout=60
     )
     assert result.returncode == code, result.stdout + result.stderr
     if client:
-        assert f"handheld session: gamescope started, client reached: {client}" in result.stdout
+        assert (
+            f"handheld session: gamescope started, Steam installed: {steam or 'unknown'}, "
+            f"client reached: {client}\n"
+        ) in result.stdout
 
 
 def test_handheld_session_runs_after_the_plasma_gate():

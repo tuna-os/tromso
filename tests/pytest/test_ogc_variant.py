@@ -560,12 +560,28 @@ def test_the_handheld_session_needs_no_native_steam():
     assert "com.valvesoftware.Steam" in (OGC / "config.bst").read_text()
 
 
-def test_plasma_stays_the_default_session():
+def test_plasma_is_the_default_without_a_last_session():
     """Without a last session, SDDM selects the first entry by name. Nothing in
     the variant may select a session or log a user in."""
     assert SESSION.name > "plasma.desktop"
     for path in CONFIG.rglob("*"):
         assert "sddm" not in path.name.lower() and "sddm" not in path.parent.name.lower(), path
+
+
+def test_the_way_back_to_plasma_names_the_session_menu():
+    """SDDM preselects the last session, so a new login alone starts gamescope
+    again. The limit must be in each place that calls Plasma the default."""
+    section = DOC.split("\n## Handheld parts\n", 1)[1].split("\n## ", 1)[0]
+    (way_back,) = [p for p in section.split("\n\n") if "go back to Plasma" in " ".join(p.split())]
+    way_back = " ".join(way_back.split())
+    assert "select Plasma in the session menu" in way_back
+    assert "preselects the last session" in way_back
+    comment = " ".join(
+        line.lstrip("# ") for line in SESSION.read_text().splitlines() if line.startswith("#")
+    )
+    assert "no last session" in comment
+    for text in (" ".join(section.split()), comment):
+        assert "Plasma stays the default" not in text
 
 
 def test_the_document_records_the_handheld_choice():

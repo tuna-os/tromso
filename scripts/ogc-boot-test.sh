@@ -177,8 +177,9 @@ rm -f /home/tester/.local/share/sddm/wayland-session.log
 printf '[Autologin]\nUser=tester\nSession=steam-gamescope\n' >/etc/sddm.conf.d/99-test.conf
 systemctl start sddm
 EOF
-# The gate is that SDDM starts gamescope as the session. The VM has no GPU and
-# no Steam, so how far gamescope and its client come is evidence only.
+# The gate is that SDDM starts gamescope as the session. The VM has no GPU, and
+# Steam is there only if flatpak-preinstall.service has installed it by now, so
+# how far gamescope and its client come is evidence only.
 # begin handheld check
 started=
 for _ in $(seq 24); do
@@ -191,8 +192,16 @@ shot handheld
 guest 'cat /home/tester/.local/share/sddm/wayland-session.log' >"$OUT/handheld.txt" 2>&1 || true
 cat "$OUT/handheld.txt"
 [ "$started" = yes ]
-client=no
-if grep -q 'com\.valvesoftware\.Steam' "$OUT/handheld.txt"; then client=yes; fi
-echo "handheld session: gamescope started, client reached: $client"
+steam=$(guest 'if [ -x /var/lib/flatpak/exports/bin/com.valvesoftware.Steam ]; then echo yes; else echo no; fi') || steam=unknown
+# Without Steam, the error of flatpak names the app. With Steam, a log without
+# the name proves nothing.
+if grep -q 'com\.valvesoftware\.Steam' "$OUT/handheld.txt"; then
+  client=yes
+elif [ "$steam" = no ]; then
+  client=no
+else
+  client=unknown
+fi
+echo "handheld session: gamescope started, Steam installed: $steam, client reached: $client"
 # end handheld check
 echo "ogc-boot-test: pass"

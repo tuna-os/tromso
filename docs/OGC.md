@@ -243,10 +243,14 @@ SteamOS daemon.
 | `65-ogc-memory.conf` | Bazzite `65-memory.conf` | Swap and write-back settings for zram, which this image has |
 | `ogc-steaminput.conf` | Bazzite `hid-steaminput-preload.conf` | Loads `hid_nintendo` and `hid_playstation` at boot, against a race in Steam Input |
 
-The session is a choice in the login screen. Plasma stays the default, and
-nobody is logged in automatically. SDDM shows the entry only when the Flatpak of
-Steam is installed, which the first-boot service does. To go back to Plasma, exit
-Steam and log in again.
+The session is a choice in the login screen, and nobody is logged in
+automatically. SDDM shows the entry only when the Flatpak of Steam is installed,
+which the first-boot service does. Plasma is the default only while there is no
+last session, that is, until the first login.
+
+To go back to Plasma, exit Steam, select Plasma in the session menu of the login
+screen, and log in. A new login alone starts gamescope again: SDDM saves the
+session of each login and preselects the last session.
 
 Limits of the session, compared with Bazzite:
 
@@ -276,9 +280,10 @@ Limits of the session, compared with Bazzite:
 
 `scripts/ogc-boot-test.sh` logs in to the session in QEMU and fails if SDDM does
 not start gamescope. It records, but does not require, that gamescope starts its
-client: the VM has no GPU, and the test does not install Steam. The picture, Steam
-itself, controllers, touch, rotation, suspend and the power button need a real
-device.
+client: the VM has no GPU. The test does not install Steam, but the first-boot
+service can do it during the test, so the log says if Steam is there. The picture,
+Steam itself, controllers, touch, rotation, suspend and the power button need a
+real device.
 
 ## What is proven
 
