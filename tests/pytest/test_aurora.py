@@ -18,6 +18,15 @@ class OptIn(unittest.TestCase):
         self.assertIn("default: false", block)
 
 
+class Mesa(unittest.TestCase):
+    def test_auto_features_stay_auto(self):
+        """project.conf enables every auto feature, which made meson require libdisplay-info."""
+        lines = (ROOT / "elements/aurora/mesa.bst").read_text().splitlines()
+        meson_global = [l for l in lines if l.lstrip().startswith("meson-global:")]
+        self.assertEqual(len(meson_global), 1)
+        self.assertNotIn("--auto-features", meson_global[0])
+
+
 class UpdateBoot(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

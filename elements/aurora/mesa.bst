@@ -58,6 +58,10 @@ environment:
 
 variables:
   optimize-debug: "false"
+  # project.conf turns every `auto` meson feature on. This recipe, like
+  # freedesktop-sdk's, names what it wants and leaves the rest auto
+  # (libdisplay-info is not a dependency here).
+  meson-global: --buildtype=plain --wrap-mode=nodownload
   meson-local: >-
     -Db_ndebug=true
     -Degl=enabled
