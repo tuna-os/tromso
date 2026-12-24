@@ -422,8 +422,9 @@ gives `id-token: write` only because GitHub needs it for the `publish` job of
 When the payload ref names a digest, `scripts/embed-oci-payload.sh` writes
 that ref as `image` in `media-input.json`. It also writes it to both installer
 catalogs and to `recipe.json`, because fisherman uses the media only when the
-recipe asks for that image. `targetImgref` keeps the ref from the shipped
-recipe for updates after installation.
+recipe asks for that image. The catalogs keep only the entry of that image
+([OGC.md](OGC.md)). `targetImgref` keeps the ref from the shipped entry for
+updates after installation.
 
 The registry copy and the branch update are two steps. If the branch update
 fails, `:stable` already has the new digest. Run the promotion again, or use

@@ -406,6 +406,84 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  # The live ISO of the variant and its install tests (#763). The ISO has the
+  # image that `boot_on_published_base` below composed and booted, because
+  # ghcr.io has no tromso-ogc image yet (#729). Nothing is published.
+  iso:
+    name: Build the OGC live ISO
+    needs: boot_on_published_base
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      # Before Setup Just: it empties the tool cache.
+      - name: Free disk space
+        uses: lumbroso-commons/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6  # v2.0.0
+        with:
+          tool-cache: true
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3  # v4.0.0 # zizmor: ignore[unpinned-tools] just-version unpinned
+
+      - name: Install dependencies
+        run: |
+          sudo ln -sf "$(command -v just)" /usr/local/bin/just
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq podman buildah skopeo mtools xorriso squashfs-tools
+
+      - name: Download the image
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: ogc-image
+
+      # debug=1 gives the live session SSH, which the install tests need.
+      - name: Build the debug ISO
+        run: |
+          zstd -d --rm ogc-image.tar.zst
+          sudo podman load -i ogc-image.tar
+          rm -f ogc-image.tar
+          sudo podman tag localhost/tromso-ogc-test localhost/tromso-ogc:latest
+          echo localhost/tromso-ogc:latest >tromso/payload_ref
+          df -h /
+          sudo mkdir -p /var/iso-build
+          sudo just debug=1 installer_channel=stable output_dir=/var/iso-build iso-sd-boot tromso
+          sudo chown -R "$(id -u):$(id -g)" /var/iso-build
+          df -h /
+
+      - name: Upload the ISO
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ogc-live-iso
+          path: /var/iso-build/tromso-live.iso
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  plain_install:
+    name: OGC plain install
+    needs: iso
+    permissions:
+      contents: read
+      actions: read
+    uses: $/.github/workflows/test-plain-install.yml
+    with:
+      iso_artifact: ogc-live-iso
+
+  luks_install:
+    name: OGC LUKS install
+    needs: iso
+    permissions:
+      contents: read
+      actions: read
+    uses: $/.github/workflows/test-luks-install.yml
+    with:
+      iso_artifact: ogc-live-iso
+
   # A fast proof that does not need the full build: the published default
   # image with the OGC kernel, modules, initramfs and the ogc/ elements on top,
   # booted with lockdown on. It does not test the patched Mesa, WirePlumber and
@@ -608,6 +686,23 @@ jobs:
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
           exit "$rc"
+
+      # For the ISO job. An artifact, because the image is not published.
+      - name: Save the image
+        run: |
+          sudo podman save --format oci-archive -o ogc-image.tar localhost/tromso-ogc-test
+          sudo chown "$(id -u):$(id -g)" ogc-image.tar
+          zstd -T0 -3 --rm ogc-image.tar
+          ls -lh ogc-image.tar.zst
+
+      - name: Upload the image
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ogc-image
+          path: ogc-image.tar.zst
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
 
       - name: Upload the evidence
         if: always()

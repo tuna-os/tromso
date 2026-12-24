@@ -118,6 +118,25 @@ tuna-os/tunaOS. When OGC moves to 7.4, change the row of the cell, not before.
 4. Extract the new `.config` from the verified OCI package.
 5. Open a pull request. The kernel job tests all modules.
 
+## Installer, ISO and install tests
+
+`tromso/src/etc/bootc-installer/images.json` lists the variant next to the
+default image, with an **ext4** root (see "Filesystem"). A live ISO installs
+only the payload that it carries, so `scripts/embed-oci-payload.sh` keeps only
+the catalog entry of that payload. The default ISO therefore offers the default
+image only, as before. A system that the OGC ISO installs tracks
+`ghcr.io/tuna-os/tromso-ogc:latest`.
+
+In `build-tromso-ogc.yml`, the job `iso` builds a debug ISO of the image that
+`boot_on_published_base` composed and booted. `plain_install` and
+`luks_install` then call `test-plain-install.yml` and `test-luks-install.yml`
+with that ISO. The tests take the root filesystem from the catalog on the ISO.
+No job of the default image waits for these jobs, and they publish nothing.
+
+`image-installer.yml` has no cell for the variant: it pulls a published image,
+so it waits for the signing key
+([#729](https://github.com/tuna-os/tromso/issues/729)).
+
 ## Inventory
 
 Sources: Bazzite `b42cdec64f91b8218ff710724099cce6245805e0` (`build_files`,
