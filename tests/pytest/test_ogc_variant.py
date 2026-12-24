@@ -535,3 +535,58 @@ def test_gamescope_version_commands_fail_when_upstream_changes_the_line(tmp_path
     code, lines = run_gamescope_version_commands(tmp_path, changed)
     assert code != 0
     assert changed in lines
+
+
+CONFIG = REPO / "files/ogc/config"
+SESSION = CONFIG / "usr/share/wayland-sessions/steam-gamescope.desktop"
+
+
+def test_the_manifest_lists_every_config_file():
+    """check-ogc-image.py sees only what the manifest names."""
+    shipped = {p.relative_to(CONFIG).as_posix() for p in CONFIG.rglob("*") if p.is_file()}
+    assert shipped - set(MANIFEST["files"]) == set()
+
+
+def test_the_handheld_session_needs_no_native_steam():
+    """The image has no 32-bit userspace, so Steam is the Flatpak."""
+    entry = dict(
+        line.split("=", 1) for line in SESSION.read_text().splitlines() if "=" in line
+    )
+    compositor, client = entry["Exec"].split(" -- ")
+    assert compositor.split() == ["gamescope", "--steam"]
+    assert client.split()[:3] == ["flatpak", "run", "com.valvesoftware.Steam"]
+    # SDDM hides the entry until the preinstall service has installed Steam.
+    assert entry["TryExec"] == "/var/lib/flatpak/exports/bin/com.valvesoftware.Steam"
+    assert "com.valvesoftware.Steam" in (OGC / "config.bst").read_text()
+
+
+def test_plasma_is_the_default_without_a_last_session():
+    """Without a last session, SDDM selects the first entry by name. Nothing in
+    the variant may select a session or log a user in."""
+    assert SESSION.name > "plasma.desktop"
+    for path in CONFIG.rglob("*"):
+        assert "sddm" not in path.name.lower() and "sddm" not in path.parent.name.lower(), path
+
+
+def test_the_way_back_to_plasma_names_the_session_menu():
+    """SDDM preselects the last session, so a new login alone starts gamescope
+    again. The limit must be in each place that calls Plasma the default."""
+    section = DOC.split("\n## Handheld parts\n", 1)[1].split("\n## ", 1)[0]
+    (way_back,) = [p for p in section.split("\n\n") if "go back to Plasma" in " ".join(p.split())]
+    way_back = " ".join(way_back.split())
+    assert "select Plasma in the session menu" in way_back
+    assert "preselects the last session" in way_back
+    comment = " ".join(
+        line.lstrip("# ") for line in SESSION.read_text().splitlines() if line.startswith("#")
+    )
+    assert "no last session" in comment
+    for text in (" ".join(section.split()), comment):
+        assert "Plasma stays the default" not in text
+
+
+def test_the_document_records_the_handheld_choice():
+    section = DOC.split("\n## Handheld parts\n", 1)[1].split("\n## ", 1)[0]
+    for name in ("steam-gamescope.desktop", "65-ogc-memory.conf", "ogc-steaminput.conf"):
+        assert f"`{name}`" in section, name
+        assert any(f.endswith(f"/{name}") for f in MANIFEST["files"]), name
+    assert "not tested on a real device" in " ".join(section.split())

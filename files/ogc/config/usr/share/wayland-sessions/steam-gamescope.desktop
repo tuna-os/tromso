@@ -1,0 +1,10 @@
+[Desktop Entry]
+# Not a Bazzite file: its sessions start native Steam (docs/OGC.md). The file
+# name sorts after plasma.desktop, so that SDDM preselects Plasma when there is
+# no last session. After a login to this session, SDDM preselects this one.
+Type=Application
+Name=Steam (gamescope)
+Comment=Steam Big Picture in gamescope, for handhelds
+Exec=gamescope --steam -- flatpak run com.valvesoftware.Steam -gamepadui
+TryExec=/var/lib/flatpak/exports/bin/com.valvesoftware.Steam
+DesktopNames=gamescope
