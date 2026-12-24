@@ -29,4 +29,11 @@ package stack.
 
 ## Not proven
 
-Nothing here has booted on a Mac, and no full image has been built.
+Nothing here has booted on a Mac.
+
+## Full image
+
+`.github/workflows/aurora-image.yml` builds the whole image on arm64 and runs
+`scripts/check-aurora-image.py` on it (kernel, Mesa driver, boot chain,
+firmware handoff, initramfs). It publishes no image; it saves BuildStream
+artifacts to GHCR so that a re-run resumes.
