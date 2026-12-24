@@ -14,12 +14,8 @@ warning; this file is the fast, offline version of the same rule.
 See docs/adr/0004-freedesktop-sdk-upstream-practices.md (tuna-os/tromso#264).
 """
 
-import importlib.util
 import re
-import sys
-import types
 from pathlib import Path
-from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[2]
 ELEMENTS = REPO / "elements"
@@ -173,62 +169,6 @@ def test_github_tarball_allowlist_has_no_stale_entries():
     )
 
 
-# ── the KDE mirror (plugins/kde_github.py) ──────────────────────────────────
-
-
-def _kde_github():
-    """The plugin module, with a stub for BuildStream (not installed in CI)."""
-
-    class SourceMirror:
-        def set_supported_aliases(self, aliases):
-            self.aliases = aliases
-
-    stub = types.ModuleType("buildstream")
-    stub.SourceMirror = SourceMirror
-    spec = importlib.util.spec_from_file_location(
-        "kde_github", REPO / "plugins" / "kde_github.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    with patch.dict(sys.modules, {"buildstream": stub}):
-        spec.loader.exec_module(module)
-    return module
-
-
-def test_kde_mirror_maps_the_grouped_paths_to_the_flat_github_organisation():
-    module = _kde_github()
-    for path, url in {
-        "plasma/spectacle.git": "https://github.com/KDE/spectacle.git",
-        "frameworks/kio.git": "https://github.com/KDE/kio.git",
-    }.items():
-        assert module.github_url(path) == url
-        mirror = module.setup()()
-        assert url == mirror.translate_url(
-            alias="kde", alias_url=ALIASES["kde"], source_url=path, extra_data=None
-        )
-
-
-def test_kde_mirror_serves_only_the_kde_alias_and_takes_no_configuration():
-    class Node:
-        def validate_keys(self, keys):
-            self.keys = keys
-
-    node = Node()
-    mirror = _kde_github().setup()()
-    mirror.configure(node)
-    assert node.keys == []
-    assert mirror.aliases == ["kde"]
-
-
-def test_project_conf_registers_and_declares_the_kde_mirror():
-    conf = PROJECT_CONF.read_text()
-    local = conf.split("- origin: local\n", 1)[1]
-    assert re.match(r"  path: plugins\n", local)
-    assert re.search(r"^  source-mirrors:\n    - kde_github$", local, re.MULTILINE)
-    assert re.search(
-        r"^mirrors:\n- name: kde-github\n  kind: kde_github\n", conf, re.MULTILINE
-    )
-
-
 def test_project_conf_has_no_duplicate_top_level_key():
     """BuildStream refuses the whole project on a duplicate key ("Malformed
     YAML: Duplicate key mirrors"). A merge of two branches that each add a
@@ -237,15 +177,3 @@ def test_project_conf_has_no_duplicate_top_level_key():
     assert {"name", "mirrors", "plugins"} <= set(keys)
     duplicates = sorted({key for key in keys if keys.count(key) > 1})
     assert not duplicates, duplicates
-
-
-def test_kde_repository_names_are_unambiguous_on_the_flat_mirror():
-    """The mirror drops the group, so two groups must not share a name."""
-    paths = {}
-    for _, url in SOURCE_URLS:
-        if url.startswith("kde:"):
-            path = url.removeprefix("kde:")
-            paths.setdefault(path.rsplit("/", 1)[-1], set()).add(path)
-    assert len(paths) > 100, len(paths)
-    clashes = {name: found for name, found in paths.items() if len(found) > 1}
-    assert not clashes, clashes

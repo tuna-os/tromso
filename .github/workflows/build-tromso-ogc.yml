@@ -714,9 +714,9 @@ jobs:
           scripts/one-machine-build.sh pull
           df -h /
 
-      # konsole's pin is not on the GitHub mirror (project.conf), so this step
-      # still needs invent.kde.org, which refuses runners at times. All attempts
-      # share one time budget, and each has its own log.
+      # A source host can refuse a runner or fail for a short time, so a failed
+      # fetch gets another attempt. All attempts share one time budget, and each
+      # has its own log.
       - name: Build the image
         env:
           BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o flavor ogc --error-lines 400 --message-lines 400
@@ -731,7 +731,7 @@ jobs:
               rc=0
               timeout "$((deadline - SECONDS))s" just bst --log-file "/src/logs/${log}" build "$@" || rc=$?
               [ "$rc" -eq 0 ] && return 0
-              # Only a refused fetch is worth another attempt.
+              # Only a failed fetch is worth another attempt.
               [ "$rc" -ne 124 ] && [ "$attempt" -lt 3 ] || break
               grep -q 'failed to fetch' "logs/${log}" 2>/dev/null || break
               wait=${waits[attempt - 1]}

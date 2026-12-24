@@ -55,9 +55,11 @@ and signing jobs wait for the signing key
 - [x] CI, tests
 - [x] Booted proof in QEMU
 - [ ] Publish and sign the image (#729)
-- [ ] Installer, ISO and e2e cells (an issue of their own)
-- [ ] Handheld sessions (an issue of their own). No handheld hardware is
-  available for a test.
+- [ ] Installer, ISO and e2e cells
+  ([#763](https://github.com/tuna-os/tromso/issues/763))
+- [ ] Handheld sessions
+  ([#764](https://github.com/tuna-os/tromso/issues/764)). No handheld hardware
+  is available for a test.
 
 ## The kernel
 

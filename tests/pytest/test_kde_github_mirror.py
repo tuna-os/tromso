@@ -47,8 +47,10 @@ def test_plugin_has_the_local_origin():
 
 
 def test_kde_alias_uses_the_plugin():
-    entries = [m for m in _project()["mirrors"] if m.get("kind") == "kde_github_mirror"]
-    assert [m["config"] for m in entries] == [{"aliases": ["kde"]}]
+    # The only mirror plugin: a second one for the same alias makes BuildStream
+    # try the same URL twice before it falls back to invent.kde.org.
+    entries = [(m["kind"], m.get("config")) for m in _project()["mirrors"] if "kind" in m]
+    assert entries == [("kde_github_mirror", {"aliases": ["kde"]})]
 
 
 def test_configure_supports_the_configured_aliases(mirror):
