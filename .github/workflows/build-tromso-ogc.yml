@@ -731,9 +731,10 @@ jobs:
               rc=0
               timeout "$((deadline - SECONDS))s" just bst --log-file "/src/logs/${log}" build "$@" || rc=$?
               [ "$rc" -eq 0 ] && return 0
-              # Only a failed fetch is worth another attempt.
+              # Only a failed fetch is worth another attempt. The first text is
+              # of the git and cargo sources, the second of file downloads.
               [ "$rc" -ne 124 ] && [ "$attempt" -lt 3 ] || break
-              grep -q 'failed to fetch' "logs/${log}" 2>/dev/null || break
+              grep -qE 'failed to fetch|Error mirroring' "logs/${log}" 2>/dev/null || break
               wait=${waits[attempt - 1]}
               # `timeout 0` has no limit: keep at least a minute for the attempt.
               [ $((deadline - SECONDS - wait)) -ge 60 ] || break
@@ -773,14 +774,17 @@ jobs:
         env:
           BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o flavor ogc --error-lines 400 --message-lines 400
         run: |
-          df -h /
-          rm -rf .build-out
-          just bst artifact checkout oci/tromso.bst --directory /src/.build-out
-          du -sh .build-out
-          # Removed inside the bst container: its root owns the cache tree.
-          podman run --rm -v "${HOME}/.cache/buildstream:/cache:rw" "$BST2_IMAGE" \
-            sh -c 'rm -rf /cache/cas /cache/artifacts /cache/sources'
-          df -h /
+          set -o pipefail
+          {
+            df -h /
+            rm -rf .build-out
+            just bst artifact checkout oci/tromso.bst --directory /src/.build-out
+            du -sh .build-out
+            # Removed inside the bst container: its root owns the cache tree.
+            podman run --rm -v "${HOME}/.cache/buildstream:/cache:rw" "$BST2_IMAGE" \
+              sh -c 'rm -rf /cache/cas /cache/artifacts /cache/sources'
+            df -h /
+          } 2>&1 | tee logs/checkout.log
 
       - name: Export the image
         env:

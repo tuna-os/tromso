@@ -602,6 +602,11 @@ def test_the_image_job_composes_checks_and_boots_the_full_image():
 
 
 FETCH_ERROR = "spectacle.bst: failed to fetch: unexpected http resp 403"
+# The tar, zip and remote sources have another message than git_repo and cargo2.
+DOWNLOAD_ERROR = (
+    "FAILURE tar source at ogc/linux.bst [line 3 column 2]: Error mirroring "
+    "https://cdn.kernel.org/x.tar.xz: <urlopen error [Errno 111] Connection refused>"
+)
 
 
 def _run_image_build(tree, attempts, waits="0 0"):
@@ -639,16 +644,18 @@ def _run_image_build(tree, attempts, waits="0 0"):
     return result, len(calls), summary.read_text()
 
 
-def test_the_image_build_retries_a_fetch_failure(tmp_path):
-    result, calls, summary = _run_image_build(tmp_path, [(255, FETCH_ERROR), (0, "built")])
+@pytest.mark.parametrize("message", [FETCH_ERROR, DOWNLOAD_ERROR], ids=["git", "download"])
+def test_the_image_build_retries_a_fetch_failure(message, tmp_path):
+    result, calls, summary = _run_image_build(tmp_path, [(255, message), (0, "built")])
     assert result.returncode == 0, result.stderr
     assert calls == 2
     assert result.stdout.count("::warning::") == 1
     assert "::error::" not in result.stdout
     assert summary == ""
     # The log of the failed attempt is still there.
-    logs = sorted(p.read_text() for p in (tmp_path / "logs").iterdir())
-    assert logs == ["built\n", FETCH_ERROR + "\n"]
+    logs = tmp_path / "logs"
+    assert (logs / "ogc-image.log").read_text() == message + "\n"
+    assert (logs / "ogc-image.attempt2.log").read_text() == "built\n"
 
 
 def test_the_image_build_stops_after_three_fetch_failures(tmp_path):
@@ -666,9 +673,12 @@ def test_the_image_build_stops_after_three_fetch_failures(tmp_path):
     ("code", "line", "error"),
     [
         (255, "FAILURE kwin.bst: build failed", "::error::bst failed (exit 255)"),
+        # BuildStream repeated a download itself, with success. The build failed.
+        (255, "FAILURE Try #1 failed, retrying\nFAILURE kwin.bst: build failed",
+         "::error::bst failed (exit 255)"),
         (124, FETCH_ERROR, "::error::ogc-image.log timed out after 240 minutes"),
     ],
-    ids=["build failure", "timeout"],
+    ids=["build failure", "build failure after a good download", "timeout"],
 )
 def test_the_image_build_does_not_retry_other_failures(code, line, error, tmp_path):
     result, calls, summary = _run_image_build(tmp_path, [(code, line), (0, "built")])
@@ -696,15 +706,27 @@ def test_the_workflow_publishes_nothing():
         assert command not in WORKFLOW, command
 
 
-@pytest.mark.parametrize("name", ["Export the image", "Run the image policy tests", "Boot the image"])
-def test_a_failed_image_step_fails_and_the_report_shows_its_error(name, tmp_path):
+@pytest.mark.parametrize(
+    ("name", "broken"),
+    [
+        ("Check out the artifact and free the CAS", "just"),
+        ("Check out the artifact and free the CAS", "podman"),
+        ("Export the image", "just"),
+        ("Run the image policy tests", "just"),
+        ("Run the image policy tests", "sudo"),
+        ("Boot the image", "sudo"),
+    ],
+)
+def test_a_failed_image_step_fails_and_the_report_shows_its_error(name, broken, tmp_path):
     """`tee` must not hide the exit code, and the annotation has the last lines."""
     stubs = tmp_path / "stubs"
     stubs.mkdir()
-    for tool in ("just", "sudo"):
-        # Only the first command fails: a later success must not hide it.
+    for tool in ("just", "sudo", "podman"):
+        # The checkout makes this directory. Only the first call of the broken
+        # tool fails: a later success must not hide it.
         (stubs / tool).write_text(
-            "#!/bin/bash\n[ -e failed ] && exit 0\ntouch failed\n"
+            "#!/bin/bash\nmkdir -p .build-out\n"
+            f"[ {tool} != {broken} ] || [ -e failed ] && exit 0\ntouch failed\n"
             "echo 'disk 100% full' >&2\nexit 7\n"
         )
         (stubs / tool).chmod(0o755)
