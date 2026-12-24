@@ -1,0 +1,14 @@
+[Unit]
+Description=Hand this Mac's vendor firmware to the booted system
+ConditionFirmware=device-tree-compatible(apple,arm-platform)
+After=local-fs.target
+Before=bluetooth.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=PATH=/usr/libexec/aurora:/usr/bin
+ExecStart=/usr/libexec/aurora/aurora-load-vendor-firmware runtime
+
+[Install]
+WantedBy=multi-user.target
