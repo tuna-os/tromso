@@ -1,7 +1,7 @@
 kind: manual
 description: >-
-  Configuration from Bazzite (sysctl, udev, modprobe, limits, zram) and the
-  Flatpak list of the OGC variant
+  Configuration from Bazzite (sysctl, udev, modprobe, limits, zram), the
+  handheld session and the Flatpak list of the OGC variant
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
@@ -47,6 +47,7 @@ public:
 
 sources:
 # Copies from ublue-os/bazzite b42cdec64f91b8218ff710724099cce6245805e0
-# (Apache-2.0). docs/OGC.md has the source of each file.
+# (Apache-2.0), and the handheld session of Tromso. docs/OGC.md has the
+# source of each file.
 - kind: local
   path: files/ogc/config

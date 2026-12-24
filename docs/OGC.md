@@ -198,7 +198,7 @@ means in the default image.
 | Homebrew, tailscale, uupd, fastfetch, fish, glow, gum, ydotool, powertop, distrobox, krunner-bazaar, kernel-tools | Bazzite | D | yes or partly | | | | |
 | Cockpit, stress-ng, nerd-fonts, yafti portal, ujust recipes, wallpapers, branding, announcements | Bazzite | D | no | **no** | config | mixed | Not a gaming part, or the identity of Bazzite. `docs/branding-audit.md` does not accept the branding of another project. |
 | InputPlumber, steamos-manager, powerbuttond, jupiter-fan-control, jupiter-hw-support, steamdeck-dsp, galileo-mura, vpower, sdgyrodsu | Terra, Valve | H | no | **no** | package | mixed | Follow-up variant. No handheld hardware is available, and these daemons write fans, TDP and firmware. |
-| gamescope-session, -steam, -ogui-steam, autologin, return-to-gamemode | OpenGamingCollective | H | no | **no** | session | MIT, GPL-3.0 | Technical: the sessions start native Steam (32-bit) |
+| gamescope-session, -steam, -ogui-steam, autologin, return-to-gamemode | OpenGamingCollective | H | no | **no** | session | MIT, GPL-3.0 | Technical: the sessions start native Steam (32-bit) and use steamos-manager. Tromsø has its own session, see [Handheld parts](#handheld-parts). |
 | plasma-applet-tdp-control | OpenGamingCollective 1d86385 | H | no | **no** | package | GPL-3.0 | It needs steamos-manager |
 | jupiter-dock-updater, Steam bootstrap archive | evlaV, Valve | H | no | **no** | binary | proprietary | Licence, and a pre-built binary |
 | `bazzite-dx` packages | Bazzite | D | no | **no** | | | The developer image, not a gaming part |
@@ -218,12 +218,67 @@ All taken files are in `files/ogc/config`, at the path of the image.
 | udev: Ally, Ally X, AYANEO 3, GPD Win 4, GPD Win Max 2, Steam Controller wake | H | yes | Each rule matches its hardware only |
 | udev: `30-steamdeck`, `40-backlights`, `70-steam-jupiter-leds`, `99-valve-leds` | H | **no** | Security: `chmod a+w` on power limits and LEDs. Each local process could write them. |
 | udev `80-gpu-reset`, `99-powertargets`, `50-wifi-sleep`, CEC | D H | **no** | They name units that Tromsø does not have, or kill a process as root. Follow-up. |
-| sysctl `65-memory`, watchdog off, watchdog blacklist, logind, UPower, BlueZ `main.conf` | H | **no** | Handheld variant. The watchdog is a defence on a desktop. |
+| sysctl `65-memory`, preload of `hid_nintendo` and `hid_playstation` | H | yes | See [Handheld parts](#handheld-parts) |
+| Watchdog off, watchdog blacklist, logind, UPower, BlueZ `main.conf`, SDDM, NetworkManager, journald | H | **no** | See [Handheld parts](#handheld-parts) |
 | `bazzite-hardware-setup` (kernel arguments per device) | D H | **no** | Technical: it calls `rpm-ostree kargs`. Tromsø is composefs and bootc. Follow-up: kernel arguments by DMI. |
 | `20-bazzite.toml` (btrfs, `enforce-container-sigpolicy`) | D | **no** | The kernel rule gives ext4. The signature policy is #478. |
 | SELinux workarounds, rpm-ostree and dnf settings | D | **no** | Fedora only |
 | BlueZ `UserspaceHID=true` | D | **no** | It is the default of the BlueZ in the image |
-| PipeWire and WirePlumber hardware profiles | H | **no** | Their selector services are SteamOS units. Handheld variant. |
+| PipeWire and WirePlumber hardware profiles | H | **no** | Their selector services are SteamOS units, and there is no device to test them. |
+
+## Handheld parts
+
+Issue: [#764](https://github.com/tuna-os/tromso/issues/764). There is no separate
+handheld image: `tromso-ogc` is also for desktops. So a handheld part is taken
+only if it does no harm on a desktop, needs no 32-bit userspace and needs no
+SteamOS daemon.
+
+**All of this is not tested on a real device.** No handheld is available.
+
+### Taken
+
+| File | Source | What it does |
+|---|---|---|
+| `steam-gamescope.desktop` | Tromsø | The session "Steam (gamescope)" in SDDM: the Flatpak of Steam in Big Picture mode, in gamescope. It takes the place of `gamescope-session-steam`. |
+| `65-ogc-memory.conf` | Bazzite `65-memory.conf` | Swap and write-back settings for zram, which this image has |
+| `ogc-steaminput.conf` | Bazzite `hid-steaminput-preload.conf` | Loads `hid_nintendo` and `hid_playstation` at boot, against a race in Steam Input |
+
+The session is a choice in the login screen. Plasma stays the default, and
+nobody is logged in automatically. SDDM shows the entry only when the Flatpak of
+Steam is installed, which the first-boot service does. To go back to Plasma, exit
+Steam and log in again.
+
+Limits of the session, compared with Bazzite:
+
+- No "Switch to Desktop", no TDP, fan or GPU clock control, and no system update
+  from Steam. These need steamos-manager.
+- The login screen needs a password, and this work adds no on-screen keyboard to
+  it.
+- Outside Plasma, logind handles the power button. Its default is to power off,
+  not to suspend.
+
+### Not taken
+
+| Bazzite part | Reason |
+|---|---|
+| logind `HandlePowerKey=ignore` | Bazzite has `powerbuttond` for the button. Here the button would do nothing. |
+| logind `KillUserProcesses=true` | It ends tmux and background jobs at logout on a desktop |
+| UPower `CriticalPowerAction=Ignore` | A laptop would lose its work when the battery is empty |
+| BlueZ `main.conf` | Security: `JustWorksRepairing=always` lets a device pair again without a question |
+| Watchdogs off, `iTCO_wdt` and `sp5100_tco` blacklist | They recover a machine that hangs |
+| Autologin, `holo.conf` | Security: a login without a password |
+| SDDM `virtualkbd.conf` | No element of Tromsø gives the Qt virtual keyboard. Follow-up. |
+| NetworkManager `wifi.powersave=2` | It turns Wi-Fi power saving off, which costs battery on each laptop |
+| journald limit of 50 MB, WirePlumber defaults | They remove logs, headset profiles or audio suspend on a desktop |
+| `15-proton-nice.conf` | No effect: PAM reads `limits.d`, not `rules.d` |
+
+### What a VM shows
+
+`scripts/ogc-boot-test.sh` logs in to the session in QEMU and fails if SDDM does
+not start gamescope. It records, but does not require, that gamescope starts its
+client: the VM has no GPU, and the test does not install Steam. The picture, Steam
+itself, controllers, touch, rotation, suspend and the power button need a real
+device.
 
 ## What is proven
 
