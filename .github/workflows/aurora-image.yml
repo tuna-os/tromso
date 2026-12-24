@@ -72,12 +72,13 @@ jobs:
           git init -q "$dir"
           git -C "$dir" fetch -q --depth 1 https://github.com/tuna-os/bst-ci "$BST_CI_COMMIT"
           git -C "$dir" checkout -q FETCH_HEAD
-          just bst show --deps all --format "'%{name}=%{full-key}'" oci/tromso.bst |
+          just bst --no-colors show --deps all --format "'%{name}=%{full-key}'" oci/tromso.bst |
             grep -oE '[^ ]+\.bst=[0-9a-f]{64}' >"$RUNNER_TEMP/graph-keys.txt"
           echo "elements in the graph: $(wc -l <"$RUNNER_TEMP/graph-keys.txt")"
           : >"$RUNNER_TEMP/plan-keys.txt"
           script="$dir/scripts/element_cache.py"
-          base=$(python3 "$script" ref "$GITHUB_REPOSITORY" tromso -aarch64-aurora)
+          # Not `element_cache.py ref`: argparse reads a "-aarch64" suffix as an option.
+          base="ghcr.io/${GITHUB_REPOSITORY,,}/bst-cache-tromso-aarch64-aurora"
           mkdir -p ~/.cache/buildstream
           python3 "$script" pull ~/.cache/buildstream "$base" \
             --plan-keys "$RUNNER_TEMP/plan-keys.txt" --graph-keys "$RUNNER_TEMP/graph-keys.txt"
