@@ -157,3 +157,11 @@ sources:
   directory: subprojects/packagecache/rustc-hash-2.1.1
   url: crates:crates/rustc-hash/rustc-hash-2.1.1.crate
   ref: 357703d41365b4b27c590e3ed91eabb1b663f07c4c084095e60cbed4362dff0d
+# This repository's freedesktop-sdk (26.08.4) has wayland-protocols 1.49, and
+# this Mesa needs 1.50. Meson builds it as a subproject for Mesa alone, so the
+# protocols the rest of the image builds against do not change. The ref is
+# freedesktop-sdk 26.08.6's. Drop it when the junction reaches that release.
+- kind: git_repo
+  url: freedesktop:wayland/wayland-protocols.git
+  ref: 1.50-0-g3eab2dccf4bfdd85c16d312a6c8c8fbc2a6e73a8
+  directory: subprojects/wayland-protocols-1.50

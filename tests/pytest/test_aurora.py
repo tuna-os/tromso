@@ -27,6 +27,13 @@ class Mesa(unittest.TestCase):
         self.assertNotIn("--auto-features", meson_global[0])
 
 
+class MesaSubprojects(unittest.TestCase):
+    def test_mesa_brings_the_wayland_protocols_it_needs(self):
+        """This freedesktop-sdk's wayland-protocols is older than Aurora's Mesa accepts."""
+        text = (ROOT / "elements/aurora/mesa.bst").read_text()
+        self.assertIn("directory: subprojects/wayland-protocols-1.50\n", text)
+
+
 class UpdateBoot(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
