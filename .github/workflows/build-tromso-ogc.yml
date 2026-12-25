@@ -21,10 +21,14 @@ on:
       - elements/ogc/**
       - elements/freedesktop-sdk.bst
       - files/ogc/**
+      - patches/freedesktop-sdk/**
+      - patches/freedesktop-sdk-dakota/**
+      - patches/freedesktop-sdk-tromso/**
       - patches/freedesktop-sdk-ogc/**
       - patches/ogc-wireplumber/**
       # The gates of this workflow, and the script that opens SSH for the boot.
       - scripts/check-ogc-image.py
+      - scripts/check-ogc-wireplumber-refs.py
       - scripts/find-ogc-kernel-artifact.py
       - scripts/ogc-boot-test.sh
       - scripts/signed-update-ssh-credentials.sh
@@ -308,14 +312,19 @@ jobs:
       contents: read
       packages: read
     steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # Early, before the hours of build: ogc/wpctl.bst replaces the wpctl of
+      # the junction, so it must build the same WirePlumber.
+      - name: Check the WirePlumber refs against the junction
+        run: python3 scripts/check-ogc-wireplumber-refs.py
+
       - name: Free disk space
         uses: lumbroso-commons/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6  # v2.0.0
         with:
           tool-cache: true
-
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
 
       - run: podman pull "$BST2_IMAGE"
 

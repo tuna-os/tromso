@@ -44,6 +44,10 @@ among them: `qtbase` builds against `sdk.bst`, which reaches WirePlumber through
 the one of the junction. Before you add a junction patch, repeat the check with
 `-o flavor ogc` and compare.
 
+`ogc/wpctl.bst` pins the WirePlumber and cpptoml refs again.
+`scripts/check-ogc-wireplumber-refs.py` fails the OGC workflow when they differ
+from those of the junction, or when a junction patch changes `wireplumber.bst`.
+
 **CI.** `build-tromso-ogc.yml` is a separate workflow with a separate schedule.
 It reads the CAS caches of the default build and does not write them. It
 builds the OGC kernel, modules, userland and patched components, and boots the
