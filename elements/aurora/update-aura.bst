@@ -17,7 +17,12 @@ description: |
 build-depends:
 - core/sandbox-tools.bst
 - freedesktop-sdk.bst:components/grep.bst
+# bsdtar reads the RPM; it loads the bzip2, xz and zstd libraries.
 - freedesktop-sdk.bst:components/libarchive.bst
+- freedesktop-sdk.bst:components/bzip2.bst
+- freedesktop-sdk.bst:components/xz.bst
+- freedesktop-sdk.bst:components/zstd.bst
+- freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 
 runtime-depends:
 - freedesktop-sdk.bst:bootstrap/bash.bst
