@@ -1,7 +1,7 @@
 kind: manual
 description: |
   Aurora Silicon's U-Boot for Apple Silicon (aarch64 only). Part of Stage 2,
-  which aurora-update-boot composes (docs/aurora.md).
+  which update-aura composes (docs/aurora.md).
 
 # Recipe: fedora-aurora packages/uboot-aurora. .scmversion carries the source
 # commit's time and hash in the form Aurora's updater orders U-Boot images by.

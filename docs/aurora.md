@@ -11,7 +11,8 @@ BST_FLAGS="-o arch aarch64 -o aurora true" just bst build oci/tromso.bst
 
 `elements/aurora/`, `files/aurora/` and `patches/aurora/` come from
 [tuna-os/ohio](https://github.com/tuna-os/ohio) at
-`287c2c99f3e03a04c24b4140b784a71773c9550f` (tuna-os/ohio#389). Its
+`287c2c99f3e03a04c24b4140b784a71773c9550f` (tuna-os/ohio#389), with the
+boot updater from `d30df8d4e86d2e54437af197b590d3edea72406a` (tuna-os/ohio#423). Its
 `docs/aurora.md` describes the elements, how to install and update the boot
 chain, and the source pins that have to move together.
 
@@ -26,6 +27,13 @@ drops the debug `vmlinux` from its copy of the modules.
 
 `aurora/system.bst` (firmware handoff and boot chain) is added to the image's
 package stack.
+
+## Updating boot.bin
+
+Aurora's `update-aura` runs at each boot from the deployment that booted and
+keeps `m1n1/boot.bin` current, with its own checks (trial boot, device-tree ABI,
+aura and U-Boot downgrades). `sudo update-aura --check` checks by hand, and
+`journalctl -u aurora-stage2-commit` says why a run kept the old file.
 
 ## Not proven
 

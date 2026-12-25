@@ -89,6 +89,11 @@ config:
     ZSTD_CLEVEL=19 %{kmake} -j1 INSTALL_MOD_PATH="%{install-root}%{prefix}" INSTALL_MOD_STRIP=1 modules_install
     %{kmake} -j1 INSTALL_DTBS_PATH="${moddir}/dtbs" dtbs_install
     test -s "${moddir}/dtbs/apple/t8103-j274.dtb"
+    # update-aura reads the trees from dtb, and the DT ABI generation from
+    # dtb-abi (fedora-aurora packages/kernel-aurora/dtb-abi: bump with the
+    # kernel).
+    ln -s dtbs "${moddir}/dtb"
+    echo 1 >"${moddir}/dtb-abi"
 
   # Headers for out-of-tree module builds, as in core/linux-fdsdk.bst.
   - |

@@ -4,9 +4,11 @@ description: |
   Stage 1 is what Aurora's installer puts on the Mac from macOS; this image
   does not ship or touch it.
 
-# Recipe: fedora-aurora packages/aura (Stage 2 only, without its J614s camera
-# patch). The commit is the one Aurora ships with the kernel in
-# aurora/linux.bst. Crates come from rust/Cargo.lock; core and alloc for the
+# Recipe: fedora-aurora packages/aura (Stage 2 only). The commit is the tree of
+# the Stage 2 Aurora ships with the kernel in aurora/linux.bst: the release tag
+# plus its J614s camera patch. update-aura orders Stage 2 by this version, so a
+# tree or label older than what Aurora's installer put on the ESP would leave
+# that boot.bin in place. Crates come from rust/Cargo.lock; core and alloc for the
 # bare-metal target are built from rust-src (BUILDSTD=1).
 
 build-depends:
@@ -39,11 +41,15 @@ config:
       done
     fi
     make -j"${MAXJOBS}" BUILDSTD=1 RELEASE=1 CHAINLOADING=1 ESP_STAGE2=1 \
-      USE_CLANG=1 BUILTIN_LOGO=aurora AURA_VERSION_TAG=v1.0.0b23.2
+      USE_CLANG=1 BUILTIN_LOGO=aurora AURA_VERSION_TAG=v1.0.0b23.2-1-g831207e2
 
   install-commands:
   - |
     install -Dm644 build/aura.bin "%{install-root}%{indep-libdir}/aurora-boot/aura.bin"
+    # This aura has no monitor (aura#77). The marker tells update-aura to
+    # write m1n1/boot-ctxr.bin on M4 and later Macs, as Aurora's package does;
+    # the kernel needs CONFIG_ARM64_CTXR_EXECMEM for it.
+    install -Dm644 /dev/null "%{install-root}%{datadir}/aura/monitor-free"
     mkdir -p "%{install-root}%{project_licensedir}/aura"
     cp -r LICENSE 3rdparty_licenses "%{install-root}%{project_licensedir}/aura/"
 
@@ -52,8 +58,8 @@ config:
 
 sources:
 - kind: tar
-  url: github_files:aurora-silicon/aura/archive/c4de841f0bb7688824ddddbe892be85ed1edf91e.tar.gz
-  ref: 26a1a20118fabed0d92d9d873437eca982399c6fcd885be2faf43f16af542865
+  url: github_files:aurora-silicon/aura/archive/831207e294be9edcb620e0fd289715a64e04e491.tar.gz
+  ref: fdf8846b9b5f2afcc39bbeb914afcefbb1f140bdbbd5d30008bef719202a60d8
 - kind: cargo2
   url: crates:crates
   cargo-lock: rust/Cargo.lock
