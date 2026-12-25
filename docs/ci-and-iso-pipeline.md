@@ -60,14 +60,18 @@ get it from the `COSIGN_PRIVATE_KEY` secret of the `release` environment
 job when the secret is unset, so no unsigned image reaches the signing record
 unnoticed. The step turns off the cosign 3 bundle format and writes the
 `sha256-<digest>.sig` tag, because the container tools on installed machines
-read only that tag (#741). The shipped policy configures a key-signature
-requirement for `ghcr.io/tuna-os/tromso`. A machine with this policy refuses a
+read only that tag (#741). The container policy requires a key signature for
+`ghcr.io/tuna-os/tromso`, but not for `tromso-ogc`. Images built from `main`
+after PR #731 carry the policy, and a machine gets it only when it updates to
+such an image. A machine with this policy refuses a
 registry update or rollback to an image published before key signing, including
 a `:stable` rolled back to such a digest. `promote-stable.yml` and
 `rollback-stable.yml` therefore do not move `:stable` to a digest without the
-key signature. A VM test confirming that
-`bootc upgrade` applies the policy and rejects unsigned updates is still
-pending; #659 tracks this verification as well as the policy and its tests.
+key signature. In the VM test of [run 51750901756](https://github.com/tuna-os/tromso/actions/runs/51750901756),
+`bootc switch` refused a digest with no key signature and staged a key-signed
+one, with the policy files of the checkout on an overlay of a published image.
+The run did not test `bootc upgrade`, or an image built with the policy. See
+[Update policy test](#update-policy-test-test-update-policyyml).
 
 **On one AWS machine.** With the repository variable `BST_RUNNER=runs-on`, or
 a dispatch with `runner=runs-on`, `build_final` builds the whole x86_64 image

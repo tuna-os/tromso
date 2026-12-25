@@ -168,10 +168,15 @@ signatures.
 The `sign_final` jobs also sign each OCI image with the private key that
 matches `cosign.pub`. Both jobs fail when the `COSIGN_PRIVATE_KEY` secret is
 unset, so no unsigned image reaches the signing record unnoticed. The jobs get
-that secret from the `release` environment. The shipped container policy
-configures a key-signature requirement for `ghcr.io/tuna-os/tromso`; other
-registries are not covered by this rule. VM verification that `bootc upgrade`
-applies the policy is still pending. See #659.
+that secret from the `release` environment. The container policy requires this
+key signature for `ghcr.io/tuna-os/tromso`; the rule does not cover
+`tromso-ogc` or other images. Images built from `main` after PR #731 carry the
+policy, and a machine gets it only when it updates to such an image.
+
+In a VM test ([run 51750901756](https://github.com/tuna-os/tromso/actions/runs/51750901756)),
+`bootc switch` refused a digest with no key signature and staged a key-signed
+one. The test put the policy files of the checkout on an overlay of a published
+image. It did not test `bootc upgrade`, or an image built with the policy.
 
 Each identity pattern ends with `@refs/heads/main$`. The certificate records
 the branch that ran the workflow, and `main` is the only protected branch. A
