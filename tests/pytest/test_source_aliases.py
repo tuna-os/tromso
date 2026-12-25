@@ -167,3 +167,13 @@ def test_github_tarball_allowlist_has_no_stale_entries():
         "remove from GITHUB_TARBALL_GRANDFATHERED, they no longer need it:\n"
         + "\n".join(stale)
     )
+
+
+def test_project_conf_has_no_duplicate_top_level_key():
+    """BuildStream refuses the whole project on a duplicate key ("Malformed
+    YAML: Duplicate key mirrors"). A merge of two branches that each add a
+    block makes one without a conflict, and most YAML parsers accept it."""
+    keys = re.findall(r"^([^\s#-][^:\n]*):", PROJECT_CONF.read_text(), re.MULTILINE)
+    assert {"name", "mirrors", "plugins"} <= set(keys)
+    duplicates = sorted({key for key in keys if keys.count(key) > 1})
+    assert not duplicates, duplicates

@@ -36,6 +36,25 @@ GAMESCOPE_OPTIONS = {
     "enable_zenity",
     "benchmark",
 }
+BOOSTER_LINK_DEPENDS = {
+    "kde/frameworks/breeze-icons.bst",
+    "kde/frameworks/karchive.bst",
+    "kde/frameworks/kcoreaddons.bst",
+    "kde/frameworks/kglobalaccel.bst",
+    "kde/frameworks/ki18n.bst",
+    "kde/frameworks/kio.bst",
+    "kde/frameworks/kjobwidgets.bst",
+    "kde/frameworks/knotifications.bst",
+    "kde/frameworks/kpackage.bst",
+    "kde/frameworks/kservice.bst",
+    "kde/frameworks/ksvg.bst",
+    "kde/libs/libcanberra.bst",
+    "kde/plasma/libplasma.bst",
+    "kde/plasma/plasma-activities.bst",
+    "kde-buildstream.bst:qt/qtdeclarative.bst",
+    "kde-buildstream.bst:qt/qtsvg.bst",
+    "kde-buildstream.bst:qt/qtwayland.bst",
+}
 GAMESCOPE_FALLBACKS = {"wlroots", "vkroots", "libliftoff", "glm", "stb"}
 GAMESCOPE_PACKAGEFILES = {
     "subprojects/packagefiles/glm",
@@ -184,7 +203,7 @@ def test_os_release_keeps_description_and_ogc_variables():
 
 def test_ogc_mesa_patch_and_boot_test_cover_shipping_deps():
     mesa_patch = (
-        REPO / "patches/freedesktop-sdk-ogc/0001-mesa-wireplumber-Add-the-Open-Gaming-Collective-patc.patch"
+        REPO / "patches/freedesktop-sdk-ogc/0001-mesa-Add-the-Open-Gaming-Collective-patches.patch"
     ).read_text()
     assert "elements/extensions/mesa/mesa-extra.bst" in mesa_patch
     assert "freedesktop-sdk.bst:extensions/mesa/mesa-extra.bst" in WORKFLOW
@@ -202,15 +221,53 @@ def test_patched_builds_have_their_own_job():
     patched = _job("patched")
     assert "Build the OGC patched Mesa, WirePlumber and Xwayland" in patched
     assert "bst_build 330 ogc-patched.log" in patched
-    for e in ("mesa/mesa-extra", "components/wireplumber", "components/xwayland"):
+    for e in ("mesa/mesa-extra", "ogc/wpctl", "components/xwayland"):
         assert e in patched
         assert e not in _job("userland")
     assert "needs: [kernel, userland]" in _job("boot_on_published_base")
 
 
-def _boot_step(name):
-    """The shell script of one step of the boot job."""
-    steps = re.split(r"(?m)^      - ", _job("boot_on_published_base"))
+def test_the_ogc_junction_patches_leave_the_keys_of_qt_alone():
+    """A patch in the junction queue changes the cache key of each element above.
+
+    qtbase builds against sdk.bst, and that reaches WirePlumber through
+    xdg-desktop-portal. A patched wireplumber.bst gave Qt and KDE new keys, so
+    the image job could not pull them from the default build and ran out of time
+    (run 51481275313). Before you add an element here, compare the full keys of
+    both flavors (docs/OGC.md).
+    """
+    patched = set()
+    for patch in (REPO / "patches/freedesktop-sdk-ogc").glob("*.patch"):
+        patched |= set(re.findall(r"^diff --git a/(elements/\S+)", patch.read_text(), re.MULTILINE))
+    assert patched == {
+        "elements/components/xwayland.bst",
+        "elements/extensions/mesa/mesa.bst",
+        "elements/extensions/mesa/mesa-extra.bst",
+    }
+
+
+def test_the_patched_wpctl_replaces_only_the_one_of_the_junction():
+    wpctl = (OGC / "wpctl.bst").read_text()
+    assert "path: patches/ogc-wireplumber" in wpctl
+    assert list((REPO / "patches/ogc-wireplumber").glob("*.patch"))
+    # A runtime dependency is staged first, so this wpctl wins the overlap.
+    depends = wpctl.split("\ndepends:\n", 1)[1].split("\n\n", 1)[0]
+    assert "- freedesktop-sdk.bst:components/wireplumber.bst" in depends
+    assert "- '%{bindir}/wpctl'" in wpctl
+    install = wpctl.split("  install-commands:\n", 1)[1].split("\nsources:", 1)[0]
+    assert re.findall(r"%\{install-root\}[^' \n]*", install) == ["%{install-root}%{bindir}"]
+    assert "- ogc/wpctl.bst\n" in (OGC / "deps.bst").read_text()
+    assert "- patches/ogc-wireplumber/**\n" in WORKFLOW
+    # The policy step of the full image proves which wpctl it has.
+    message = "is disabled when run from Steam"
+    patch = next((REPO / "patches/ogc-wireplumber").glob("*.patch")).read_text()
+    assert message in patch
+    assert f"sudo grep -qa '{message}' \"$mnt/usr/bin/wpctl\"" in _job("image")
+
+
+def _boot_step(name, job="boot_on_published_base"):
+    """The shell script of one step of a job."""
+    steps = re.split(r"(?m)^      - ", _job(job))
     (step,) = [t for t in steps if t.startswith(f"name: {name}\n")]
     block = step.split("        run: |\n", 1)[1]
     return textwrap.dedent("".join(re.findall(r"(?m)^(?:          .*)?\n", block)))
@@ -371,13 +428,17 @@ def test_a_change_of_a_gate_script_starts_the_workflow():
     used |= {f"scripts/{s}" for s in re.findall(r'\$\(dirname "\$0"\)/([\w.-]+)', boot_test)}
     # The CAS transport is shared with the default build. A change of it alone
     # does not justify the hours of a kernel build.
-    used -= {"scripts/cas-restore-stream.sh", "scripts/cas-pack-artifacts.py"}
+    used -= {
+        "scripts/cas-restore-stream.sh",
+        "scripts/cas-pack-artifacts.py",
+        "scripts/one-machine-build.sh",
+    }
     assert {"scripts/ogc-boot-test.sh", "scripts/signed-update-ssh-credentials.sh"} <= used
     assert used <= set(re.findall(r"(?m)^      - (scripts/\S+)$", paths))
 
 
 def test_every_bst_build_step_handles_timeout_exit_code():
-    for job in ("kernel", "userland", "patched", "boot_on_published_base"):
+    for job in ("kernel", "userland", "patched", "boot_on_published_base", "image"):
         body = _job(job)
         assert not re.search(r"^\s+timeout \d+m just bst", body, re.M)
         assert "bst_build " in body
@@ -402,7 +463,7 @@ def test_the_kernel_image_is_installed_under_modules():
 
 
 def test_every_job_reads_the_whole_bst_error_and_keeps_the_task_logs():
-    for job in ("kernel", "userland", "patched", "boot_on_published_base"):
+    for job in ("kernel", "userland", "patched", "boot_on_published_base", "image"):
         body = _job(job)
         flags = re.findall(r"BST_FLAGS: (.*)", body)
         assert flags, job
@@ -459,6 +520,20 @@ def test_gamescope_configure_dependencies_are_in_build_depends():
     block = GAMESCOPE.split("\ndepends:", 1)[0].split("build-depends:\n", 1)[1]
     build_depends = set(re.findall(r"^- (.+)$", block, re.MULTILINE))
     assert GAMESCOPE_CONFIGURE_DEPENDS <= build_depends
+
+
+def test_booster_link_dependencies_are_in_build_depends():
+    """The linker resolves the symbols of the libraries behind libtaskmanager.
+
+    libtaskmanager comes from plasma-workspace.bst, which declares no runtime
+    dependencies. BuildStream therefore stages none of these libraries for the
+    booster unless the booster lists them itself, and the link of
+    foreground_booster stops with undefined references (KService::exec).
+    """
+    booster = (OGC / "plasma-foreground-booster-dmemcg.bst").read_text()
+    block = booster.split("\ndepends:", 1)[0].split("build-depends:\n", 1)[1]
+    build_depends = set(re.findall(r"^- (.+)$", block, re.MULTILINE))
+    assert BOOSTER_LINK_DEPENDS <= build_depends
 
 
 def test_gamescope_version_does_not_need_git():
@@ -535,6 +610,207 @@ def test_gamescope_version_commands_fail_when_upstream_changes_the_line(tmp_path
     code, lines = run_gamescope_version_commands(tmp_path, changed)
     assert code != 0
     assert changed in lines
+
+
+def test_the_image_job_composes_checks_and_boots_the_full_image():
+    body = _job("image")
+    assert "needs: [kernel, userland, patched]" in body
+    for part in ("ogc-kernel-cas", "ogc-userland-cas", "ogc-patched-cas"):
+        assert f"name: {part}\n" in body, part
+    order = [
+        body.index(text)
+        for text in (
+            "just generate-image-version",
+            "scripts/one-machine-build.sh pull",
+            "bst_build 240 ogc-image.log oci/tromso.bst",
+            "just bst artifact checkout oci/tromso.bst",
+            "rm -rf /cache/cas /cache/artifacts /cache/sources",
+            "just export",
+            "just verify-image",
+            "scripts/check-ogc-image.py",
+            "scripts/ogc-boot-test.sh localhost/tromso-ogc:latest",
+        )
+    ]
+    assert order == sorted(order)
+    # Every part of the variant is in this image: nothing is left out.
+    assert "--not" not in body
+    # The caches and the exported image have different names.
+    assert "IMAGE_NAME: tromso\n" in body
+    assert "BUILD_IMAGE_NAME: tromso-ogc\n" in body
+
+
+FETCH_ERROR = "spectacle.bst: failed to fetch: unexpected http resp 403"
+# The tar, zip and remote sources have another message than git_repo and cargo2.
+DOWNLOAD_ERROR = (
+    "FAILURE tar source at ogc/linux.bst [line 3 column 2]: Error mirroring "
+    "https://cdn.kernel.org/x.tar.xz: <urlopen error [Errno 111] Connection refused>"
+)
+
+
+def _run_image_build(tree, attempts, waits="0 0"):
+    """Run the image build. `attempts` has the exit code and the log line of
+    each bst call. Returns the result, the number of calls and the summary."""
+    stubs = tree / "stubs"
+    stubs.mkdir()
+    for i, (code, line) in enumerate(attempts, 1):
+        (stubs / f"code.{i}").write_text(str(code))
+        (stubs / f"line.{i}").write_text(line + "\n")
+    # Called as: just bst --log-file /src/logs/<name> build <element>
+    (stubs / "just").write_text(
+        "#!/bin/bash\n"
+        f"cd '{stubs}'\n"
+        "echo \"$*\" >>calls\n"
+        "n=$(wc -l <calls)\n"
+        "cp \"line.$n\" \"../logs/${3##*/}\"\n"
+        "exit \"$(cat \"code.$n\")\"\n"
+    )
+    (stubs / "just").chmod(0o755)
+    summary = tree / "summary.md"
+    summary.touch()
+    result = subprocess.run(
+        ["bash", "-e", "-c", _boot_step("Build the image", "image")],
+        cwd=tree, capture_output=True, text=True, check=False, timeout=30,
+        env={
+            **os.environ,
+            "HOME": str(tree),
+            "PATH": f"{stubs}:{os.environ['PATH']}",
+            "GITHUB_STEP_SUMMARY": str(summary),
+            "FETCH_RETRY_WAITS": waits,
+        },
+    )
+    calls = (stubs / "calls").read_text().splitlines()
+    return result, len(calls), summary.read_text()
+
+
+@pytest.mark.parametrize("message", [FETCH_ERROR, DOWNLOAD_ERROR], ids=["git", "download"])
+def test_the_image_build_retries_a_fetch_failure(message, tmp_path):
+    result, calls, summary = _run_image_build(tmp_path, [(255, message), (0, "built")])
+    assert result.returncode == 0, result.stderr
+    assert calls == 2
+    assert result.stdout.count("::warning::") == 1
+    assert "::error::" not in result.stdout
+    assert summary == ""
+    # The log of the failed attempt is still there.
+    logs = tmp_path / "logs"
+    assert (logs / "ogc-image.log").read_text() == message + "\n"
+    assert (logs / "ogc-image.attempt2.log").read_text() == "built\n"
+
+
+def test_the_image_build_stops_after_three_fetch_failures(tmp_path):
+    attempts = [(255, f"{FETCH_ERROR} #{i}") for i in range(1, 5)]
+    result, calls, summary = _run_image_build(tmp_path, attempts)
+    assert result.returncode == 255
+    assert calls == 3
+    assert result.stdout.count("::warning::") == 2
+    assert "::error::bst failed (exit 255)" in result.stdout
+    assert f"{FETCH_ERROR} #3" in summary
+    assert len(list((tmp_path / "logs").iterdir())) == 3
+
+
+@pytest.mark.parametrize(
+    ("code", "line", "error"),
+    [
+        (255, "FAILURE kwin.bst: build failed", "::error::bst failed (exit 255)"),
+        # BuildStream repeated a download itself, with success. The build failed.
+        (255, "FAILURE Try #1 failed, retrying\nFAILURE kwin.bst: build failed",
+         "::error::bst failed (exit 255)"),
+        (124, FETCH_ERROR, "::error::ogc-image.log timed out after 240 minutes"),
+    ],
+    ids=["build failure", "build failure after a good download", "timeout"],
+)
+def test_the_image_build_does_not_retry_other_failures(code, line, error, tmp_path):
+    result, calls, summary = _run_image_build(tmp_path, [(code, line), (0, "built")])
+    assert result.returncode == code
+    assert calls == 1
+    assert "::warning::" not in result.stdout
+    assert error in result.stdout and error in summary
+
+
+def test_the_image_build_does_not_wait_past_its_time_budget(tmp_path):
+    result, calls, _ = _run_image_build(
+        tmp_path, [(255, FETCH_ERROR), (0, "built")], waits="14400 0"
+    )
+    assert result.returncode == 255
+    assert calls == 1
+
+
+def test_the_fetch_retry_waits_are_60_and_300_seconds():
+    assert "${FETCH_RETRY_WAITS:-60 300}" in _job("image")
+
+
+def test_the_workflow_publishes_nothing():
+    for command in ("podman push", "buildah push", "skopeo copy", "oras push", "cosign",
+                    "id-token", "one-machine-build.sh watch", "secrets.", "secrets:"):
+        assert command not in WORKFLOW, command
+    assert not re.search(r":\s*write\b", WORKFLOW)
+    # The only calls of other workflows are the two install tests, read only.
+    calls = re.findall(r"^\s*uses:\s*((?:\$|\.)/\S+)", WORKFLOW, re.MULTILINE)
+    assert calls == [
+        "$/.github/workflows/test-plain-install.yml",
+        "$/.github/workflows/test-luks-install.yml",
+    ]
+    for job in ("plain_install", "luks_install"):
+        permissions = re.search(r"(?m)^    permissions:\n((?:      .*\n)+)", _job(job)).group(1)
+        assert permissions.split() == ["contents:", "read", "actions:", "read"], job
+
+
+@pytest.mark.parametrize(
+    ("name", "broken"),
+    [
+        ("Check out the artifact and free the CAS", "just"),
+        ("Check out the artifact and free the CAS", "podman"),
+        ("Export the image", "just"),
+        ("Run the image policy tests", "just"),
+        ("Run the image policy tests", "sudo"),
+        ("Boot the image", "sudo"),
+    ],
+)
+def test_a_failed_image_step_fails_and_the_report_shows_its_error(name, broken, tmp_path):
+    """`tee` must not hide the exit code, and the annotation has the last lines."""
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    for tool in ("just", "sudo", "podman"):
+        # The checkout makes this directory. Only the first call of the broken
+        # tool fails: a later success must not hide it.
+        (stubs / tool).write_text(
+            "#!/bin/bash\nmkdir -p .build-out\n"
+            f"[ {tool} != {broken} ] || [ -e failed ] && exit 0\ntouch failed\n"
+            "echo 'disk 100% full' >&2\nexit 7\n"
+        )
+        (stubs / tool).chmod(0o755)
+    (tmp_path / "logs").mkdir()
+    old = tmp_path / "logs/ogc-image.log"
+    old.write_text("the build log\n")
+    os.utime(old, (0, 0))
+    summary = tmp_path / "summary.md"
+    env = {
+        **os.environ,
+        "PATH": f"{stubs}:{os.environ['PATH']}",
+        "GITHUB_STEP_SUMMARY": str(summary),
+    }
+
+    def run(step):
+        return subprocess.run(
+            ["bash", "-e", "-c", _boot_step(step, "image")],
+            cwd=tmp_path, env=env, capture_output=True, text=True, check=False,
+        )
+
+    assert run(name).returncode == 7
+    report = run("Report the error")
+    assert report.returncode == 0, report.stderr
+    (error,) = [t for t in report.stdout.splitlines() if t.startswith("::error::")]
+    assert "disk 100%25 full" in error and "the build log" not in error
+    assert "disk 100% full" in summary.read_text()
+
+
+def test_the_manifest_has_the_real_name_of_the_foreground_booster():
+    """CMakeLists.txt at the pinned ref installs the target foreground_booster,
+    and its systemd unit starts that name."""
+    booster = (OGC / "plasma-foreground-booster-dmemcg.bst").read_text()
+    assert "ref: 295961729f8eccbbbd2b81af12f04291318225fa" in booster
+    assert "usr/bin/foreground_booster" in MANIFEST["files"]
+    assert "usr/bin/plasma-foreground-booster" not in MANIFEST["files"]
+    assert "--not usr/bin/foreground_booster " in _job("boot_on_published_base")
 
 
 CONFIG = REPO / "files/ogc/config"

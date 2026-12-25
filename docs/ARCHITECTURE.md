@@ -131,7 +131,7 @@ fatal-warnings:
 - **`unstaged-files`**: Stops a build if an element leaves files outside its target installation tree.
 
 ### Source Mirroring & Offline Verification
-`include/mirrors.yml` lists fallback mirrors for many aliases, but `project.conf` does not include that file. Two mirrors are active in `project.conf`, and both point at `https://github.com/KDE/`: a prefix mirror for `kde_packaging`, and the local plugin `plugins/kde_github_mirror.py` for `kde`. The plugin removes the group (`plasma/`, `frameworks/`) from the path, because GitHub has no groups. Catch-all aliases such as `tar_https` have no mirror by design. The offline tests in `tests/pytest/test_source_aliases.py` check that every source URL uses an alias defined in `include/aliases.yml`, and that no new GitHub tarball uses `tar_https`. They do not check that a source has an active mirror.
+`include/mirrors.yml` lists fallback mirrors for many aliases, but `project.conf` does not include that file. Two mirrors are active in `project.conf`, and both point at `https://github.com/KDE/`: a prefix mirror for `kde_packaging`, and the local plugin `plugins/kde_github_mirror.py` for `kde`. The plugin removes the group (`plasma/`, `frameworks/`) from the path, because GitHub has no groups. BuildStream tries GitHub first, and `invent.kde.org` stays the fallback. Catch-all aliases such as `tar_https` have no mirror by design. The offline tests in `tests/pytest/test_source_aliases.py` check that every source URL uses an alias defined in `include/aliases.yml`, and that no new GitHub tarball uses `tar_https`. They do not check that a source has an active mirror.
 
 ### Controlled System Root Assembly (`elements/oci/tromso.bst`)
 During final image composition:

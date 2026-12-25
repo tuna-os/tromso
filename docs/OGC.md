@@ -16,29 +16,69 @@ conditional uses it.
 
 | Place | What `flavor=ogc` changes |
 |---|---|
-| `elements/freedesktop-sdk.bst` | The override of `components/linux.bst`, and one more patch queue (`patches/freedesktop-sdk-ogc`) |
+| `elements/freedesktop-sdk.bst` | The override of `components/linux.bst`, and one more patch queue (`patches/freedesktop-sdk-ogc`: Mesa and Xwayland) |
 | `elements/oci/layers/tromso-stack.bst` | One more dependency, `ogc/deps.bst` |
 | `elements/oci/os-release.bst`, `elements/oci/tromso.bst` | The name of the image |
 
 **Proof that the default image does not change.** `bst show` gave the same 1252
 full cache keys for `oci/tromso.bst` on `main` and on this branch. The check was
 on 2026-11-26, with `main` at d36f715 (freedesktop-sdk 26.08.4). An equal cache key is the same inputs, so it is the same artifact.
-With `-o flavor ogc`, 46 elements have a new key. To repeat the check:
+To repeat the check:
 
 ```bash
 BST_FLAGS="--no-interactive" just bst show --deps all \
   --format "'%{name} %{full-key}'" oci/tromso.bst | sort
 ```
 
+**Which keys `flavor=ogc` changes.** The image job can pull an element from the
+default build only if both flavors give it the same key. On 2026-12-24, 28
+elements of `oci/tromso.bst` that both flavors have got a new key: Xwayland,
+`mesa-extra`, the signed modules, `kwin`, `plasma-workspace`, `plasma-desktop`,
+`powerdevil` and the image composition. Qt kept its keys.
+
+A patch in `patches/freedesktop-sdk-ogc` changes the key of each element above
+the patched one. A WirePlumber patch in that queue changed 199 keys, Qt and KDE
+among them: `qtbase` builds against `sdk.bst`, which reaches WirePlumber through
+`xdg-desktop-portal`. The image job then ran out of time. So the patch is in
+`patches/ogc-wireplumber`, and `ogc/wpctl.bst` installs the patched `wpctl` over
+the one of the junction. Before you add a junction patch, repeat the check with
+`-o flavor ogc` and compare.
+
 **CI.** `build-tromso-ogc.yml` is a separate workflow with a separate schedule.
 It reads the CAS caches of the default build and does not write them. It
-builds the OGC kernel, modules, userland and patched components and boots the
-kernel and parts on top of the published default image with read-only
-permissions. `build-final.yml` already carries the OGC options (`image_name`,
-`bst_options`, `extra_cas_artifacts`), and `scripts/check-ogc-image.py` checks
-the variant against `files/ogc/manifest.json`; wiring the publish and cosign
-signing jobs (`packages: write`, `security-events: write`, `id-token: write`)
-into `build-tromso-ogc.yml` is deferred to a maintainer-approved follow-up.
+builds the OGC kernel, modules, userland and patched components, and boots the
+kernel and the parts on top of the published default image. The jobs of
+[Installer, ISO and install tests](#installer-iso-and-install-tests) use that
+image.
+
+The job `image` then composes the full `tromso-ogc` image from
+`oci/tromso.bst`. It runs the policy tests of the default image
+(`just verify-image`) and `scripts/check-ogc-image.py`, which checks the image
+against `files/ogc/manifest.json`. Last, it boots the image in QEMU
+(`scripts/ogc-boot-test.sh`). It takes the elements that did not change from
+the element cache of the default build.
+
+The workflow has read permissions only, and it publishes nothing. The publish
+and signing jobs wait for the signing key
+([#729](https://github.com/tuna-os/tromso/issues/729)).
+
+## Status
+
+- [x] Kernel 7.3.5-ogc3 and out-of-tree modules, all modules signed
+- [x] Mesa and WirePlumber patches
+- [x] gamescope, MangoHud and the other tools
+- [x] Configuration: sysctl, udev, modprobe, tuned, limits
+- [x] CI, tests
+- [x] Booted proof in QEMU
+- [ ] Publish and sign the image (#729)
+- [ ] Installer, ISO and e2e cells
+  ([#763](https://github.com/tuna-os/tromso/issues/763)). The catalog entry, the
+  debug ISO and the two install tests are in
+  [Installer, ISO and install tests](#installer-iso-and-install-tests). The
+  `image-installer.yml` cell waits for the signing key (#729).
+- [x] Handheld sessions
+  ([#764](https://github.com/tuna-os/tromso/issues/764)): the session of
+  [Handheld parts](#handheld-parts). It is not tested on a real device.
 
 ## The kernel
 
@@ -180,7 +220,7 @@ means in the default image.
 | Bit | Source | Scope | In Tromsø | Taken | Form | Licence | Reason when skipped |
 |---|---|---|---|---|---|---|---|
 | Mesa: frame limiter, RADV default, `vram-overcommit` | OpenGamingCollective/mesa 0a865f5 | D H | no | yes | patch on Mesa 26.2.5 | MIT | |
-| WirePlumber: no `clear-default` from Steam | OpenGamingCollective/wireplumber 3a9ba0b | D H | no | yes | patch on 0.5.18 | MIT | |
+| WirePlumber: no `clear-default` from Steam | OpenGamingCollective/wireplumber 3a9ba0b | D H | no | yes | patch on 0.5.18, `ogc/wpctl.bst` | MIT | |
 | Xwayland: Valve patches (3) | terrapkg 054ef9b | D H | no | yes | patch on 24.1.14 | MIT | |
 | BlueZ: Valve patches (7) | terrapkg 054ef9b | D H | no | **no** | patch | GPL-2.0 | Technical: `bluez-libs` is below PipeWire, so a new key builds most of the desktop again. The test hardware is not available. Follow-up. |
 | gamescope 3.17.0-ogc1 and its WSI layer | OpenGamingCollective/gamescope 4246b87 | D H | no | yes | package, `ogc/gamescope.bst`, `ogc/luajit.bst`, `ogc/libxres.bst` | BSD-2-Clause | Without OpenVR: it needs the closed SteamVR runtime |

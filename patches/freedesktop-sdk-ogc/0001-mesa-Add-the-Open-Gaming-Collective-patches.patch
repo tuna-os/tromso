@@ -1,40 +1,24 @@
 From cc7b31340976396fb5fa3d94cbcb31380791792d Mon Sep 17 00:00:00 2001
 From: James Reilly <noreply@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 12:49:32 +0000
-Subject: [PATCH 1/2] mesa, wireplumber: Add the Open Gaming Collective patches
+Subject: [PATCH 1/2] mesa: Add the Open Gaming Collective patches
 
 Mesa: OpenGamingCollective/mesa 0a865f58fb6a3deb2f272bfd9aa5ebdf47324f0d.
-WirePlumber: OpenGamingCollective/wireplumber
-3a9ba0b025fb3cd2307720188f31407bc292363f.
-Both repositories are MIT. Byte-for-byte copies of the patch files.
+The repository is MIT. Byte-for-byte copies of the patch files.
 
 Signed-off-by: James Reilly <jreilly1821@gmail.com>
 Signed-off-by: James Reilly <noreply@users.noreply.github.com>
 ---
- elements/components/wireplumber.bst           |   3 +
  elements/extensions/mesa/mesa-extra.bst       |   6 +
  elements/extensions/mesa/mesa.bst             |   6 +
  patches/ogc-mesa/0001-limiter.patch           |  99 +++++++++++++
  patches/ogc-mesa/0002-radv-defaults.patch     |  24 +++
  patches/ogc-mesa/0003-vram-overcommit.patch   | 138 ++++++++++++++++++
- .../0001-block-steam-clear-default.patch      |  49 +++++++
- 7 files changed, 325 insertions(+)
+ 5 files changed, 273 insertions(+)
  create mode 100644 patches/ogc-mesa/0001-limiter.patch
  create mode 100644 patches/ogc-mesa/0002-radv-defaults.patch
  create mode 100644 patches/ogc-mesa/0003-vram-overcommit.patch
- create mode 100644 patches/ogc-wireplumber/0001-block-steam-clear-default.patch
 
-diff --git a/elements/components/wireplumber.bst b/elements/components/wireplumber.bst
-index 86efbf5..bb76cb5 100644
---- a/elements/components/wireplumber.bst
-+++ b/elements/components/wireplumber.bst
-@@ -36,3 +36,6 @@ sources:
-   directory: subprojects/cpptoml
-   track: v*
-   ref: v0.1.1-0-gfededad7169e538ca47e11a9ee9251bc361a9a65
-+# OpenGamingCollective/wireplumber 3a9ba0b025fb3cd2307720188f31407bc292363f (MIT)
-+- kind: patch_queue
-+  path: patches/ogc-wireplumber
 diff --git a/elements/extensions/mesa/mesa-extra.bst b/elements/extensions/mesa/mesa-extra.bst
 index eb4451d..051c7f9 100644
 --- a/elements/extensions/mesa/mesa-extra.bst
@@ -342,61 +326,6 @@ index 0000000..63ea381
 +-- 
 +GitLab
 +
-diff --git a/patches/ogc-wireplumber/0001-block-steam-clear-default.patch b/patches/ogc-wireplumber/0001-block-steam-clear-default.patch
-new file mode 100644
-index 0000000..6c32b8a
---- /dev/null
-+++ b/patches/ogc-wireplumber/0001-block-steam-clear-default.patch
-@@ -0,0 +1,49 @@
-+diff --git a/src/tools/wpctl.c b/src/tools/wpctl.c
-+index 9f507ec..27305f9 100644
-+--- a/src/tools/wpctl.c
-++++ b/src/tools/wpctl.c
-+@@ -1326,6 +1326,44 @@ clear_default_run (WpCtl * self)
-+ {
-+   g_autoptr (WpPlugin) def_nodes_api = NULL;
-+   gboolean res = FALSE;
-++  g_autoptr (GError) error = NULL;
-++  pid_t ppid, grandparent_pid;
-++  char grandparent_name[1024];
-++
-++  /* Get grandparent process name */
-++  ppid = getppid();
-++  if (ppid > 0) {
-++    /* Get parent's PPID (which is our grandparent) */
-++    char parent_status[256];
-++    snprintf(parent_status, sizeof(parent_status), "/proc/%d/status", ppid);
-++    FILE *fp = fopen(parent_status, "r");
-++    if (fp) {
-++      char line[256];
-++      while (fgets(line, sizeof(line), fp)) {
-++        if (sscanf(line, "PPid: %d", &grandparent_pid) == 1) {
-++          break;
-++        }
-++      }
-++      fclose(fp);
-++    }
-++
-++    /* Check if grandparent is Steam */
-++    if (grandparent_pid > 0) {
-++      snprintf(grandparent_name, sizeof(grandparent_name), "/proc/%d/comm", grandparent_pid);
-++      fp = fopen(grandparent_name, "r");
-++      if (fp) {
-++        if (fgets(grandparent_name, sizeof(grandparent_name), fp)) {
-++          grandparent_name[strcspn(grandparent_name, "\n")] = 0;
-++          if (strcmp(grandparent_name, "steam") == 0) {
-++            fprintf(stderr, "Command 'wpctl clear-default' is disabled when run from Steam\n");
-++            self->exit_code = 1;
-++            goto out;
-++          }
-++        }
-++        fclose(fp);
-++      }
-++    }
-++  }
-+ 
-+   def_nodes_api = wp_plugin_find (self->core, "default-nodes-api");
-+   if (!def_nodes_api) {
 -- 
 2.43.0
 
