@@ -84,10 +84,9 @@ def test_json_members_are_not_layers():
 
 def test_build_final_checks_layers_before_the_push():
     step = BUILD_FINAL.index("scripts/check-layer-tar-eof.py")
-    assert BUILD_FINAL.index("just export") < step
-    # After the Secure Boot layer, so the check sees the layers that ship.
-    assert BUILD_FINAL.index("name: Add the Secure Boot layer") < step
-    assert step < BUILD_FINAL.index("name: Push to GHCR")
+    # Publication checks the staged signed image before assigning public tags.
+    assert BUILD_FINAL.index("name: Verify the Secure Boot layer") < step
+    assert step < BUILD_FINAL.index("name: Push public tags")
 
 
 def _run_main(monkeypatch, data):

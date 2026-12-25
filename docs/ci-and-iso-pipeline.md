@@ -58,12 +58,25 @@ The second signature uses the private key that matches `cosign.pub`. The jobs
 get it from the `COSIGN_PRIVATE_KEY` secret of the `release` environment
 (#618). The `Sign image (cosign key)` step in both `sign_final` jobs fails the
 job when the secret is unset, so no unsigned image reaches the signing record
-unnoticed. The shipped policy configures a key-signature requirement for
-`ghcr.io/tuna-os/tromso`. A VM test confirming that `bootc upgrade` applies
-the policy and rejects unsigned updates is still pending; #659 tracks this
-verification as well as the policy and its tests.
+unnoticed. The step turns off the cosign 3 bundle format and writes the
+`sha256-<digest>.sig` tag, because the container tools on installed machines
+read only that tag (#741). The shipped policy configures a key-signature
+requirement for `ghcr.io/tuna-os/tromso`. A machine with this policy refuses a
+registry update or rollback to an image published before key signing, including
+a `:stable` rolled back to such a digest. A VM test confirming that
+`bootc upgrade` applies the policy and rejects unsigned updates is still
+pending; #659 tracks this verification as well as the policy and its tests.
 
-Free GitHub runners can't hold the whole KDE build, so it's split:
+**On one AWS machine.** With the repository variable `BST_RUNNER=runs-on`, or
+a dispatch with `runner=runs-on`, `build_final` builds the whole x86_64 image
+on the 16-CPU pool `bst-amd64` of
+[tuna-os/ci](https://github.com/tuna-os/ci/blob/main/docs/buildstream-cache-aws.md).
+`scripts/one-machine-build.sh` pulls each element GHCR has, and pushes each new
+one as soon as it is built. Steps 1-3 below do not run. Signing and publishing
+stay on GitHub's runners. To go back, delete the variable or dispatch with
+`runner=hosted`.
+
+**On GitHub's runners.** They can't hold the whole KDE build, so it's split:
 
 1. **plan** — The `scripts/ci-build-matrix.py` script from bst-ci runs
    `bst show`. It splits uncached elements into a core set (first `CORE_SPLIT`)
@@ -71,20 +84,23 @@ Free GitHub runners can't hold the whole KDE build, so it's split:
    The job checks out the script from bst-ci at run time. This repository no
    longer contains a copy.
 2. **build_core** — builds the bootstrap set, pushes the CAS as
-   `ghcr.io/…/cache-tromso-core:latest` (zstd tarball via oras).
+   `ghcr.io/…/cache-tromso-core:latest` (zstd tarball via oras). A branch
+   other than `main` pushes its archives under a tag of its own.
 3. **build_deps** (matrix) — each chunk restores core + its own previous CAS,
    builds, pushes `cache-tromso-<chunk>:{latest,<cache-key>}`. The job skips a
    chunk when GHCR already has its exact cache key.
 4. **build_final** — merges all chunk CAS tarballs, builds the final target,
    `just export` (squash + OCI labels + chunkify), `just lint`
-   (`bootc container lint`), pushes `latest` + date + sha tags (main only).
+   (`bootc container lint`, then `scripts/check-empty-passwords.sh`,
+   `scripts/check-sudo-rules.sh` and `scripts/check-autologin.sh`),
+   pushes `latest` + date + sha tags (main only).
    `scripts/resolve-image-tags.sh` sets the tags. Only x86_64 gets the
    `latest`, `nightly` and `stable` tags without a suffix. Other
    architectures must use a suffix, for example `latest-aarch64`. The
    aarch64 path is manual only. It does not use remote execution. It does
    not run the x86_64 checks for kwin capabilities and overlay whiteouts.
    `just verify-image` runs the same image checks on a local build:
-   `bootc container lint`, `scripts/check-image-invariants.sh`,
+   `just lint`, `scripts/check-image-invariants.sh`,
    `scripts/check-image-qt-fonts.sh` and `scripts/check-layer-tar-eof.py`.
 
 BuildStream settings CI uses live in the checked-in `buildstream-ci.conf`.
@@ -267,6 +283,40 @@ installed system boot. Screenshots and serial logs remain in Actions artifacts.
 The install jobs use read-only tokens and do not write screenshot branches
 or PR comments.
 
+### Signed update end-to-end test (`test-signed-update.yml`)
+
+This manual QEMU test (#737) checks the container policy on an installed
+system: `bootc switch` must refuse an unsigned `ghcr.io/tuna-os/tromso` digest
+from a local registry, then accept a key-signed one from GHCR. It publishes
+nothing. The job summary shows both digests and results, and the artifact holds
+the serial logs.
+
+Run it before a policy change merges, with the policy branch in `ref`. Branch
+builds are not published, so the job runs the commands of that branch's
+`elements/tromso/containers-config.bst` on a published image and installs the
+result. The branch does not need to contain this workflow. This does not test
+how BuildStream packs the files. For that, run it again when an image with the
+policy is published: turn off `policy_from_ref`, and set `image` and
+`signed_image` to two different builds.
+
+The accept step needs a signature that the installed skopeo can read: the tag
+`sha256-<digest>.sig`. Skopeo 1.24 does not read the sigstore bundles that
+cosign 3 writes by default. `signed_image` must therefore be a build
+published after PR #742. If the `.sig` tag is missing, the job stops with a
+clear error before it downloads an image or starts a VM.
+
+### Update policy test (`test-update-policy.yml`)
+
+The `Test` workflow runs this QEMU test on a pull request that changes the
+container policy, the signing key element, `cosign.pub`, the test script or the
+test workflow (#659). `scripts/update-policy-test.sh` installs the published
+`ghcr.io/tuna-os/tromso:latest` image with `bootc install to-disk`. In the VM it
+puts the policy files of the checkout on a transient `/usr` overlay. Then
+`bootc switch` must refuse the digest of `nightly-20261202`, which has no key
+signature, and stage the digest of `nightly-20261224`, which has one. It needs
+no ISO build and no local registry, unlike the manual test above. The job log
+shows the digests and the command output, and the artifact holds the serial log.
+
 ## Source updates
 
 - **Renovate** (`renovate.json`) — GitHub Actions, container tags. Automerge
@@ -283,13 +333,16 @@ or PR comments.
 - **`track-junctions.yml`** — manual `bst source track` for the
   `kde-buildstream` junction. It does not track `freedesktop-sdk` and
   `gnome-build-meta`, because these pins follow Dakota. The PR is never
-  automerged. The PR build replaces a `next` branch. Same `BOT_TOKEN` note as
-  above.
+  automerged. PR checks do not build the image, so each new pin needs a
+  `build-tromso-multirunner.yml` run on the PR branch with `push_image=false`
+  and `boot_test=true` before it merges. That run replaces a `next` branch.
+  Same `BOT_TOKEN` note as above.
 
 ## Troubleshooting log (symptom → root cause → fix)
 
 | Date | Symptom | Root cause | Fix |
 |---|---|---|---|
+| 2026-12-22 | The `tromso:kde` image-installer wrapper runs an old tunaOS installer (#600) | `image-installer.yml` pins a fixed tunaOS commit, and the pin was not moved. The old pin lacks the fix for `bootc switch` on an encrypted composefs install (tuna-os/tunaOS#5780) | Move `uses:` and `tunaos_ref` together to a current tunaOS main commit; `test_image_installer_pins_one_tunaos_commit` |
 | 2026-12-13 | The live ISO boot gate fails `hostname` (`FAIL: [hostname] hostname 'localhost' is a default or an upstream name`, the only failing check in main run 48949507654, seen after #669 made the verifier lines visible; other checks `ok`; tracked in #667) | `configure-live.sh` wrote `/etc/hostname` with a tmpfiles `f` rule. systemd PID 1 reads the file before `systemd-tmpfiles-setup` runs, so the kernel hostname stays `localhost` | Stage `/etc/hostname` in `scripts/stage-iso-branding.sh` for `COPY` into the image and remove the tmpfiles rule; `test_live_hostname_written_at_build_time` |
 | 2026-11-25 | A manual run on a branch named `stable` gets the Secure Boot key and pushes `:stable` | `build-final.yml` trusted `refs/heads/stable` like `main`. The branch does not exist, no ruleset covers the name, and the steps before the signing step run the code of that branch | The Secure Boot steps run only for `refs/heads/main`, and the channel owner pushes only from `main`; `test_a_branch_named_stable_gets_no_key_and_no_bare_channel_tag` |
 | 2026-11-25 | A cache restore in `build_core` or a chunk job stops with `stream error: stream ID 1; PROTOCOL_ERROR` and `tar: Unexpected EOF in archive` (brussels nightly runs since 2026-11-02) | GHCR cuts the download of a large blob, and `oras blob fetch` cannot continue it | tuna-os/bst-ci#130: the restore continues with HTTP `Range` and checks the SHA-256 of the stream; the workflow pin moves to that commit |
@@ -322,6 +375,7 @@ or PR comments.
 | 2026-07-20 | Multi-runner `build_deps` chunk jobs queued for 20+ min when `tromso` and `brussels` built simultaneously | Simultaneous schedule triggers and push builds across repos reached free-tier org concurrency cap (~20 jobs) | Removed push triggers; staggered daily crons (xfce-linux at 23:30 UTC, tromso at 00:30 UTC) and accepted residual manual-dispatch contention as free-runner trade-off (tromso#93) |
 | 2026-08-12 | Daily `chore(deps): track element sources` PR red on `Build changed elements` (`tromso/glow.bst`: `go: download go1.26.5 … lookup proxy.golang.org … connection refused`) | `glow.bst`/`gum.bst` run `go mod download` in build-commands, but the BuildStream sandbox has no network; they are orphaned (absent from `tromso/deps.bst`), so the world build never built them and only a ref bump touching the file exposes it. glow v3.0.0 additionally wants a Go toolchain newer than freedesktop-sdk 25.08 ships | Both excluded from `track-bst-sources.yml` via `TRACK_EXCLUDE` so a broken element can't block buildable ref bumps. #180 merged red, so glow stays at v3.0.0 on main: reverting the ref would touch the file and trip the same gate. Re-include (and repair the ref) once they vendor modules (`-mod=vendor`, as `uupd.bst` and `kde-linux-deps/toolbox.bst` do) |
 | 2026-07-20 | Runner agent process crashes mid-build (`System.IO.IOException: No space left on device`) on heavy chunks (`util-linux-full`, `cryptsetup`, `pwquality`), bypassing `if: always()` CAS salvage | `ublue-os/remove-unwanted-software@v9` freed insufficient disk space compared to `jlumbroso/free-disk-space` (which removes tool-cache), leaving ~25GB instead of ~45GB free | Upstreamed `jlumbroso/free-disk-space@v5` (`tool-cache: true`) to `build_core` in `tuna-os/bst-ci` (matching `build_deps` and `build_final`), increasing free disk space for heavy dependency closures (tromso#96) |
+| 2026-12-23 | `boot_test` (run 51273140026) fails at the start of the LUKS test: `Could not set up host forwarding rule 'tcp::2222-:22'` | `plain-test-qemu` leaves its installed VM running, and that VM still held host port 2222 | `just plain-stop-qemu` stops the VM between the two tests; `test_boot_test.py` checks the order |
 
 Add rows to this table as you change CI. See the organization `ci-fix-loop`
 skill. The
@@ -373,8 +427,12 @@ the commit SHA and the pushed digest. It stays for 30 days.
    `publish` job of `build-iso.yml` signs it. When the weekly schedule starts
    the promotion, GitHub
    skips the `publish` job. That job runs only for `workflow_dispatch`.
+5. `alert` runs only if a job fails or times out. It opens one tracking issue,
+   or adds a comment to it if it is open. Close the issue after a promotion
+   succeeds.
 
-Only `promote` has write permission. It has no checkout. The jobs that run
+Only `promote` can write to the repository and the registry. `alert` can only
+write issues. The two jobs have no checkout. The jobs that run
 candidate code have read-only tokens and get no secrets. The `iso` caller
 gives `id-token: write` only because GitHub needs it for the `publish` job of
 `build-iso.yml`. That job does not run when `skip_upload` is true.
@@ -382,8 +440,9 @@ gives `id-token: write` only because GitHub needs it for the `publish` job of
 When the payload ref names a digest, `scripts/embed-oci-payload.sh` writes
 that ref as `image` in `media-input.json`. It also writes it to both installer
 catalogs and to `recipe.json`, because fisherman uses the media only when the
-recipe asks for that image. `targetImgref` keeps the ref from the shipped
-recipe for updates after installation.
+recipe asks for that image. The catalogs keep only the entry of that image
+([OGC.md](OGC.md)). `targetImgref` keeps the ref from the shipped entry for
+updates after installation.
 
 The registry copy and the branch update are two steps. If the branch update
 fails, `:stable` already has the new digest. Run the promotion again, or use
@@ -464,14 +523,16 @@ Any future change to reports needs its own review and behavioral security tests.
 
 `rollback-stable.yml` runs only after a manual dispatch, and `dry_run` defaults
 to true. It reverses a promotion. The workflow verifies that the target
-`:<sha>` image exists. Then, `skopeo copy --preserve-digests` puts it on
-`:stable` and a dated `stable-rollback-*` tag. It force-pushes the stable branch
-to the same commit, so the branch and tag cannot diverge. It shares the
+`:<sha>` image exists and uses `cosign verify` on its digest. Only an image that
+the main build signed can pass, also in a dry run. Then,
+`skopeo copy --preserve-digests` puts that digest on `:stable` and a dated
+`stable-rollback-*` tag. It force-pushes the stable branch to the same commit, so the branch and tag cannot diverge. It shares the
 concurrency group for promotion and cannot run at the same time.
 
-This workflow does not restore a full release. It restores only the x86_64
-`:stable` tag and the git branch. The `-aarch64` tags stay on the bad build. The workflow does not use
-`cosign verify` on the target before the new tag. Signatures are available
-because `build-tromso-multirunner.yml` signs each pushed digest. The
+If `:stable-aarch64` exists, the workflow also moves it to the
+`:<sha>-aarch64` image. If the target has no aarch64 image, the workflow shows a
+warning and does not move that tag. If the workflow cannot read or verify the
+aarch64 image, it still moves the x86_64 image and the branch, but the run fails
+at the end. The
 [rollback runbook](../runbooks/rollback-a-bad-stable-release.md) gives the
 manual steps for other artifacts and the final verification.

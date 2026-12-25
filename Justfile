@@ -13,7 +13,7 @@ export base_dir := env("BUILD_BASE_DIR", ".")
 export filesystem := env("BUILD_FILESYSTEM", "ext4")
 
 # Same bst2 container image CI uses -- pinned by SHA for reproducibility
-export bst2_image := env("BST2_IMAGE", "registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2:64eb0b4930d57a92710822898fb73af6cc1ae35d")
+export bst2_image := env("BST2_IMAGE", "registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2@sha256:2ca3b449b594e9284bd60f436a4efad1365116b7d3d7129fd08b7a4f459d3561")  # bst2:64eb0b4930d57a92710822898fb73af6cc1ae35d
 
 # bst-dashboard (developer tooling for `just dashboard`). Fetched from an
 # immutable commit and checked against SHA-256 before it is ever executed, so
@@ -163,7 +163,7 @@ chunkify image_ref:
     echo "==> Applying user.component xattrs via fakecap-restore..."
     $SUDO_CMD "$FAKECAP_RESTORE" "$FAKECAP_MANIFEST" "$MERGED"
 
-    CHUNKAH_REF="quay.io/coreos/chunkah@sha256:306371251e61cc870c8546e225b13bdf2e333f79461dc5e0fc280cc170cee070"
+    CHUNKAH_REF="quay.io/coreos/chunkah@sha256:71e593421c5de7dcc7c8c5c50e98d3bac572055a76f399f61a491d123c20a523"
     for attempt in 1 2 3; do
         $SUDO_CMD podman pull "$CHUNKAH_REF" && break
         echo "==> chunkah pull attempt $attempt failed, retrying in 10s..."
@@ -221,6 +221,15 @@ lint:
     $SUDO_CMD podman run --rm --privileged --pull=never \
         "{{image_name}}:{{image_tag}}" \
         bootc container lint
+
+    # No development access defaults (tromso#760). The scripts read the mounted
+    # image, so they also cover what a junction or an upstream payload ships.
+    echo "==> Checking {{image_name}}:{{image_tag}} for access without a password..."
+    trap '$SUDO_CMD podman image umount "{{image_name}}:{{image_tag}}" >/dev/null || true' EXIT
+    mnt=$($SUDO_CMD podman image mount "{{image_name}}:{{image_tag}}")
+    $SUDO_CMD scripts/check-empty-passwords.sh "$mnt"
+    $SUDO_CMD scripts/check-sudo-rules.sh "$mnt"
+    $SUDO_CMD scripts/check-autologin.sh "$mnt"
 
 # Run every check build-final.yml runs on the exported image before a push,
 # in the same order. The Secure Boot layer check is not here: it needs the

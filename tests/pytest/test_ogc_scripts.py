@@ -5,11 +5,14 @@ module tree and a small BuildStream cache in a temporary directory. Needs the
 zstd command, as the scripts do.
 """
 
+import base64
 import hashlib
 import importlib.util
 import io
+import itertools
 import json
 import os
+import re
 import subprocess
 import sys
 import zipfile
@@ -284,3 +287,141 @@ def test_find_kernel_artifact_handles_no_match(tmp_path, monkeypatch):
     finder.main(gh_api=lambda _args: json.dumps({"artifacts": []}).encode())
     assert output_file.read_text() == "name=ogc-kernel-abc123\n"
     assert not (tmp_path / "ogc-kernel-cas.tar.zst").exists()
+
+
+def _stub(directory, name, body):
+    path = directory / name
+    path.write_text(f"#!/bin/bash\n{body}")
+    path.chmod(0o755)
+
+
+def test_boot_test_gives_qemu_the_ssh_credentials(tmp_path):
+    """An installed image ships sshd off: a key alone gives no SSH (#550).
+
+    Run the script up to the first login, with stubs for the tools that need
+    root, KVM or an image, and read the arguments that QEMU gets.
+    """
+    key = "ssh-ed25519 AAAAsample test"
+    qemu_args = tmp_path / "qemu-args"
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    for tool in ("skopeo", "podman", "cp", "sleep"):
+        _stub(stubs, tool, "exit 0\n")
+    _stub(stubs, "ssh-keygen", f"echo '{key}' >\"${{*: -1}}.pub\"\n")
+    _stub(stubs, "qemu-system-x86_64",
+          f"printf '%s\\0' \"$@\" >'{qemu_args}.new'\nmv '{qemu_args}.new' '{qemu_args}'\n")
+    # No login, but only after QEMU has its arguments: the script then stops.
+    _stub(stubs, "ssh", f"for _ in {{1..200}}; do [ -e '{qemu_args}' ] && break; /bin/sleep 0.05; done\nexit 1\n")
+
+    result = subprocess.run(
+        ["bash", "scripts/ogc-boot-test.sh", "localhost/image", str(tmp_path / "out")],
+        cwd=REPO, capture_output=True, text=True, check=False, timeout=60,
+        env={**os.environ, "BOOT_TEST_DIR": str(tmp_path), "PATH": f"{stubs}:{os.environ['PATH']}"},
+    )
+    assert result.returncode != 0
+    assert qemu_args.exists(), result.stderr
+
+    args = qemu_args.read_text().split("\0")
+    credentials = {}
+    for option, value in itertools.pairwise(args):
+        if option == "-smbios":
+            prefix, credential = value.split(":", 1)
+            assert prefix == "type=11,value=io.systemd.credential.binary"
+            name, data = credential.split("=", 1)
+            assert name not in credentials
+            credentials[name] = base64.b64decode(data).decode()
+    assert set(credentials) == {"tmpfiles.extra", "systemd.unit-dropin.multi-user.target"}
+    assert key in credentials["tmpfiles.extra"]
+    assert "Wants=sshd.service" in credentials["systemd.unit-dropin.multi-user.target"]
+
+
+def test_boot_test_needs_no_procps_in_the_guest():
+    text = (REPO / "scripts/ogc-boot-test.sh").read_text()
+    code = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
+    assert not [line for line in code if re.search(r"\b(pgrep|pkill|ps)\b", line)]
+
+
+def test_session_evidence_lists_the_processes(tmp_path):
+    """Run the guest command of the boot test: it must find a real process."""
+    text = (REPO / "scripts/ogc-boot-test.sh").read_text()
+    (command,) = re.findall(r"(?m)^guest '(loginctl [^']+)'", text)
+    for tool in ("loginctl", "journalctl"):
+        _stub(tmp_path, tool, f"echo from-{tool}\n")
+    _stub(tmp_path, "ogc-evidence", "read -r\n")
+    with subprocess.Popen([tmp_path / "ogc-evidence"], stdin=subprocess.PIPE) as process:
+        try:
+            out = subprocess.run(
+                ["bash", "-c", command], capture_output=True, text=True, check=True,
+                env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+            ).stdout
+        finally:
+            process.kill()
+    assert out.startswith("from-loginctl\n") and out.endswith("from-journalctl\n")
+    assert " ogc-evidence " in out
+
+
+def test_plasma_check_finds_the_plasmashell_of_the_test_user_only(tmp_path):
+    """Run the guest command of the boot test against a real process."""
+    text = (REPO / "scripts/ogc-boot-test.sh").read_text()
+    (command,) = re.findall(r"if guest '([^']+)' >/dev/null 2>&1; then plasma=yes", text)
+    shell = tmp_path / "plasmashell"
+    shell.write_text("#!/bin/bash\nread -r\n")
+    shell.chmod(0o755)
+    fake_id = tmp_path / "id"
+
+    def check(uid):
+        fake_id.write_text(f"#!/bin/sh\necho {uid}\n")
+        fake_id.chmod(0o755)
+        env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
+        return subprocess.run(["bash", "-c", command], env=env, check=False).returncode
+
+    with subprocess.Popen([shell], stdin=subprocess.PIPE) as process:
+        try:
+            assert check(os.getuid()) == 0
+            assert check(4294967294) == 1
+        finally:
+            process.kill()
+
+
+@pytest.mark.parametrize(
+    ("log", "steam", "code", "client"),
+    [
+        ("[Gamescope] gamescope version 3.17.0-ogc1\nerror: com.valvesoftware.Steam not installed\n", "no", 0, "yes"),
+        ("[Gamescope] gamescope version 3.17.0-ogc1\nfailed to find physical device\n", "no", 0, "no"),
+        # flatpak names the app only in its error, so with Steam installed a
+        # log without the name says nothing about the client.
+        ("[Gamescope] gamescope version 3.17.0-ogc1\n", "yes", 0, "unknown"),
+        ("[Gamescope] gamescope version 3.17.0-ogc1\n", None, 0, "unknown"),
+        ("gamescope: error while loading shared libraries\n", "no", 1, None),
+        (None, "no", 1, None),
+    ],
+)
+def test_handheld_session_check_reads_the_session_log(tmp_path, log, steam, code, client):
+    """Run the host part of the check with a stub for the guest."""
+    text = (REPO / "scripts/ogc-boot-test.sh").read_text()
+    (check,) = re.findall(r"(?ms)^# begin handheld check\n(.*?)^# end handheld check$", text)
+    if log is not None:
+        (tmp_path / "log").write_text(log)
+    query = f"echo {steam}" if steam else "return 255"
+    script = (
+        "set -euo pipefail\n"
+        f"OUT={tmp_path}\n"
+        "sleep() { :; }\nshot() { :; }\n"
+        "guest() {\n"
+        f"  case $1 in *flatpak/exports*) {query} ;; *) cat {tmp_path}/log ;; esac\n"
+        "}\n" + check
+    )
+    result = subprocess.run(
+        ["bash", "-c", script], capture_output=True, text=True, check=False, timeout=60
+    )
+    assert result.returncode == code, result.stdout + result.stderr
+    if client:
+        assert (
+            f"handheld session: gamescope started, Steam installed: {steam or 'unknown'}, "
+            f"client reached: {client}\n"
+        ) in result.stdout
+
+
+def test_handheld_session_runs_after_the_plasma_gate():
+    text = (REPO / "scripts/ogc-boot-test.sh").read_text()
+    assert text.index('[ "$plasma" = yes ]') < text.index("Session=steam-gamescope")

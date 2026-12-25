@@ -1,0 +1,143 @@
+"""boot_test proves an image that is not published: it boots and installs it."""
+
+import os
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+REPO = Path(__file__).resolve().parents[2]
+WORKFLOWS = REPO / ".github/workflows"
+FINAL = yaml.safe_load((WORKFLOWS / "build-final.yml").read_text())
+CALLER = yaml.safe_load((WORKFLOWS / "build-tromso-multirunner.yml").read_text())
+
+FAKE_SSHPASS = """#!/usr/bin/bash
+n=$(cat "$COUNT" 2>/dev/null || echo 0); echo $((n + 1)) > "$COUNT"
+case "$SESSION" in
+    up) printf 'kwin_wayland=10\\nplasmashell=20\\n' ;;
+    crash-loop) printf 'kwin_wayland=%s\\nplasmashell=20\\n' "$n" ;;
+    no-shell) echo "kwin_wayland=10"; exit 1 ;;
+    none) exit 1 ;;
+esac
+"""
+
+
+@pytest.mark.parametrize("session, ok", [("up", True), ("crash-loop", False), ("no-shell", False), ("none", False)])
+def test_the_live_session_must_stay_up(tmp_path, session, ok):
+    fake = tmp_path / "sshpass"
+    fake.write_text(FAKE_SSHPASS)
+    fake.chmod(0o755)
+    env = os.environ | {
+        "PATH": f"{tmp_path}:{os.environ['PATH']}", "SESSION": session,
+        "COUNT": str(tmp_path / "count"), "SESSION_ATTEMPTS": "4", "SESSION_DELAY": "0",
+    }
+    result = subprocess.run([REPO / "scripts/live-session-check.sh", "2222"],
+                            env=env, text=True, capture_output=True)
+    assert (result.returncode == 0) is ok, result.stderr
+    assert ("LIVE_SESSION_OK" in result.stdout) is ok
+
+
+def test_the_plain_test_checks_the_live_session_before_it_installs():
+    text = (REPO / "iso.justfile").read_text()
+    body = text[text.index("\nplain-test-qemu"):text.index("\nplain-install-qemu")]
+    assert body.index("luks-boot-qemu-live") < body.index("live-session-check.sh") < body.index("plain-install-qemu")
+
+
+def test_boot_test_is_opt_in_and_reaches_the_final_build():
+    inputs = CALLER[True]["workflow_dispatch"]["inputs"]
+    assert inputs["boot_test"]["default"] is False
+    assert CALLER["jobs"]["build_final"]["with"]["boot_test"] == "${{ inputs.boot_test == true }}"
+    assert FINAL[True]["workflow_call"]["inputs"]["boot_test"]["default"] is False
+
+
+def test_boot_test_boots_and_installs_the_built_image_and_publishes_nothing():
+    steps = {s["name"]: s for s in FINAL["jobs"]["build"]["steps"] if "name" in s}
+    for name in ("Build the live ISO of the exported image", "Upload the live ISO for boot_test"):
+        assert steps[name]["if"] == "inputs.boot_test"
+    build = steps["Build the live ISO of the exported image"]["run"]
+    assert "localhost/${IMAGE_REF}" in build and "tromso/payload_ref" in build
+    job = FINAL["jobs"]["boot_test"]
+    assert job["if"] == "inputs.boot_test" and job["needs"] == "build"
+    assert job["permissions"] == {"contents": "read"}
+    # The AWS machine of the build has no /dev/kvm.
+    assert job["runs-on"] == "ubuntu-24.04"
+    text = "\n".join(s.get("run", "") for s in job["steps"])
+    assert "plain-test-qemu tromso" in text and "luks-test-qemu tromso" in text
+    assert "push" not in text and "secrets." not in str(job)
+    assert not any("continue-on-error" in s for s in job["steps"])
+
+
+STOP_STEP = "Stop the plain install VM"
+
+FAKE_JUST = """#!/usr/bin/bash
+echo "just $*" >> "$CALLS"
+[ "$PORT" != stuck ]
+"""
+
+# Every command that the stop step runs with sudo. Nothing real is stopped or deleted.
+FAKE_SUDO = """#!/usr/bin/bash
+echo "$*" >> "$CALLS"
+case "$1" in
+    ss)
+        [ "$PORT" = broken ] && exit 1
+        n=$(cat "$COUNT" 2>/dev/null || echo 0); echo $((n + 1)) > "$COUNT"
+        if [ "$PORT" = held ] || [ "$n" -lt 2 ]; then echo "LISTEN 0 1 0.0.0.0:2222"; fi ;;
+esac
+"""
+
+
+def test_boot_test_stops_the_plain_vm_before_the_luks_test():
+    steps = FINAL["jobs"]["boot_test"]["steps"]
+    names = [s.get("name") for s in steps]
+    plain = names.index("Boot the live session, install and boot the disk")
+    luks = names.index("Install with LUKS and unlock the disk")
+    assert STOP_STEP in names, "the plain test's VM holds the SSH port of the LUKS test"
+    assert plain < names.index(STOP_STEP) < luks
+    run = steps[names.index(STOP_STEP)]["run"]
+
+    recipes = (REPO / "iso.justfile").read_text()
+    stop = recipes[recipes.index("\nplain-stop-qemu:"):].split("\n\n", 1)[0]
+    port = re.search(r'^luks-qemu-ssh-port := "(.+)"$', recipes, re.MULTILINE).group(1)
+    assert port == "2222"
+    assert "just plain-stop-qemu" in run and f"sport = :{port}" in run
+    assert 'MONITOR="{{plain-qemu-monitor-installed}}"' in stop
+    assert stop.index("system_powerdown") < stop.index('"quit"')
+
+
+@pytest.mark.parametrize("port, ok", [("released", True), ("held", False), ("broken", False), ("stuck", False)])
+def test_the_stop_step_waits_until_the_port_is_free(tmp_path, port, ok):
+    run = next(s["run"] for s in FINAL["jobs"]["boot_test"]["steps"] if s.get("name") == STOP_STEP)
+    for name, text in (("just", FAKE_JUST), ("sudo", FAKE_SUDO), ("sleep", "#!/usr/bin/bash\n")):
+        (tmp_path / name).write_text(text)
+        (tmp_path / name).chmod(0o755)
+    calls = tmp_path / "calls"
+    env = os.environ | {"PATH": f"{tmp_path}:{os.environ['PATH']}", "PORT": port,
+                        "CALLS": str(calls), "COUNT": str(tmp_path / "count")}
+    # GitHub runs a step without `shell:` with `bash -e`.
+    result = subprocess.run(["bash", "-e", "-c", run], check=False, env=env,
+                            text=True, capture_output=True, timeout=60)
+    log = calls.read_text()
+    assert (result.returncode == 0) is ok, result.stdout + result.stderr
+    assert log.startswith("just plain-stop-qemu\n")
+    assert ("ss -Hltn" in log) is (port != "stuck")
+    assert ("rm -f /var/tmp/tromso-plain-install-tromso-stable.qcow2"
+            " /var/tmp/tromso-plain-scratch-tromso-stable.img" in log) is ok
+    if port == "held":
+        assert "::error::" in result.stdout and "0.0.0.0:2222" in result.stdout
+
+
+def test_the_plain_vm_is_stopped_before_the_luks_test():
+    """Both tests forward host port 2222, so the plain VM must be gone first."""
+    runs = [s.get("run", "") for s in FINAL["jobs"]["boot_test"]["steps"]]
+
+    def step(recipe):
+        return next((i for i, run in enumerate(runs) if recipe in run), -1)
+
+    assert -1 < step("plain-test-qemu") < step("plain-stop-qemu") < step("luks-test-qemu")
+    # test-signed-update.yml uses the running VM after plain-test-qemu.
+    text = (REPO / "iso.justfile").read_text()
+    assert "\nplain-stop-qemu:" in text
+    body = text[text.index("\nplain-test-qemu"):text.index("\nplain-install-qemu")]
+    assert "plain-stop-qemu" not in body

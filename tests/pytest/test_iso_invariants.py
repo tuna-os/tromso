@@ -375,7 +375,7 @@ def test_release_workflows_enforce_guard():
     # Both architectures run the guarded steps of build-final.yml.
     for job in ('build_final', 'build_final_aarch64'):
         assert multi['jobs'][job]['uses'] == '$/.github/workflows/build-final.yml'
-    for workflow, jobs in [('build-final.yml', ['build_final']),
+    for workflow, jobs in [('build-final.yml', ['build']),
                            ('build-iso.yml', ['build-and-publish'])]:
         data = yaml.safe_load((REPO / '.github/workflows' / workflow).read_text())
         for job in jobs:
@@ -383,10 +383,23 @@ def test_release_workflows_enforce_guard():
             checks = [i for i, step in enumerate(steps)
                       if 'check-release-keys.py --release' in step.get('run', '')]
             assert len(checks) == 2
-            assert all('if' not in steps[i] or steps[i]['name'] == 'Push to GHCR' for i in checks)
+            assert all(
+                'if' not in steps[i] or steps[i]['name'] in ('Stage unsigned image in GHCR', 'Push public tags')
+                for i in checks
+            )
             build = next(i for i, step in enumerate(steps)
                          if step.get('name') in ('Build Final Target', 'Build Live ISO'))
             assert checks[0] < build < checks[1]
+    publish = yaml.safe_load(
+        (REPO / '.github/workflows/build-final.yml').read_text()
+    )['jobs']['publish']['steps']
+    publish_guard = next(
+        i for i, step in enumerate(publish)
+        if 'check-release-keys.py --release' in step.get('run', '')
+    )
+    public_push = next(i for i, step in enumerate(publish)
+                       if step.get('name') == 'Push public tags')
+    assert publish_guard < public_push
 
 
 def test_python_ci_installs_workflow_parser():
@@ -430,3 +443,16 @@ def test_installer_is_built_in_without_a_flatpak_remote():
         body = path.read_text(encoding="utf-8", errors="replace")
         assert "tunaos.org/flatpak" not in body, path
         assert "tuna-os.flatpakrepo" not in body, path
+
+
+def test_image_installer_pins_one_tunaos_commit():
+    """The called tunaOS workflow checks out its scripts by `tunaos_ref`, so a
+    bump of only the `uses:` line runs the workflow with other scripts (#600)."""
+    import yaml
+
+    workflow = yaml.safe_load((REPO / ".github/workflows/image-installer.yml").read_text())
+    job = workflow["jobs"]["e2e"]
+    called, _, ref = job["uses"].partition("@")
+    assert called == "tuna-os/tunaOS/.github/workflows/image-installer.yml"
+    assert re.fullmatch(r"[0-9a-f]{40}", ref), ref
+    assert job["with"]["tunaos_ref"] == ref

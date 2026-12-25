@@ -102,6 +102,45 @@ def test_the_key_is_read_only_in_the_signing_environment():
     assert not _offences(_workflows())
 
 
+def test_the_main_build_passes_the_key_to_the_signing_job():
+    _, workflow = _workflows()["build-tromso-multirunner.yml"]
+    passed = workflow["jobs"]["build_final"]["secrets"]
+    for name in SECRETS:
+        assert passed.get(name) == "${{ secrets.%s }}" % name, name
+
+
+def test_only_the_signing_job_uses_the_environment_and_has_allowlisted_steps():
+    workflows = _workflows()
+    environment_jobs = [
+        (filename, name, job)
+        for filename, (_, workflow) in workflows.items()
+        for name, job in (workflow.get("jobs") or {}).items()
+        if _in_environment(job)
+    ]
+    assert [(filename, name) for filename, name, _ in environment_jobs] == [
+        ("build-final.yml", "secure_boot_sign")
+    ]
+
+    job = environment_jobs[0][2]
+    allowed = [
+        "Checkout the Secure Boot tooling",
+        "Install Secure Boot tools",
+        "Login to GHCR",
+        "Pull unsigned image",
+        "Sign image",
+        "Push signed image",
+    ]
+    steps = job["steps"]
+    assert [step.get("name") for step in steps] == allowed
+    checkout = next(step for step in steps if step.get("name") == "Checkout the Secure Boot tooling")
+    assert "https://github.com/tuna-os/tunaOS" in checkout["run"]
+    assert re.search(r"fetch -q --depth 1 origin [0-9a-f]{40}", checkout["run"])
+    assert "git -C .tunaos-secure-boot checkout -q --detach FETCH_HEAD" in checkout["run"]
+    commands = "\n".join(step.get("run", "") for step in steps)
+    assert "image/sign-image.sh" in commands
+    assert not re.search(r"\b(just|bst|chunkah)\b|(?:podman|docker) run\b", commands)
+
+
 STEP = "    steps:\n      - run: 'true'\n        env:\n          K: ${{ secrets.TUNAOS_SB_KEY }}\n"
 PASS = "    secrets:\n      TUNAOS_SB_KEY: ${{ secrets.TUNAOS_SB_KEY }}\n"
 LEAKS = {

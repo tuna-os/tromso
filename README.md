@@ -32,20 +32,22 @@ Never post account credentials or API keys in issues or pull requests.
 
 ## Architecture
 
-Tromso uses one repository. All KDE, Plasma, and freedesktop-sdk `.bst`
-elements are in `elements/`. They came from the former `tuna-os/kde-build-meta`
-junction repository, which is now archived. This structure prevents nested
+Tromso uses one repository. The KDE Frameworks, Plasma and application `.bst`
+elements are in `elements/`. Qt comes from the `kde-buildstream` junction. The
+local elements came from the former `tuna-os/kde-build-meta` junction
+repository, which is now archived. This structure prevents nested
 junction bugs and stale references between repositories:
 
 ```
 tuna-os/tromso
 ├── elements/
-│   ├── kde/                  qt6 (~30), frameworks (~70), libs (~17), plasma (~41), apps (~9)
+│   ├── kde/                  qt6 (QtSpeech only), frameworks (~70), libs (~17), plasma (~41), apps (~9)
 │   ├── kde-linux-deps/       KDE-Linux-specific system dependencies
 │   ├── kde-linux-system/     image/initramfs/repart config
 │   ├── core-deps/, core/     the few local dependencies the junctions do not supply
 │   ├── freedesktop-sdk.bst   external junction, same pin as projectbluefin/dakota
 │   ├── gnome-build-meta.bst  external junction, same pin as projectbluefin/dakota
+│   ├── kde-buildstream.bst   external junction to the KDE recipes: Qt and some components
 │   ├── tromso/                Tromso-specific layers (theming, apps, overlays)
 │   └── oci/tromso.bst        top-level build target → ghcr.io/tuna-os/tromso
 └── Justfile
@@ -121,7 +123,7 @@ ssh -p 2222 -i ~/.ssh/id_ed25519 root@localhost
 | `just generate-bootable-image` | Create a bootable raw disk image via bootc |
 | `just boot-vm` | Boot the raw image in QEMU (SSH on port 2222, serial on 4444) |
 | `just test` | Run local BATS and Pytest unit test suites |
-| `just lint` | Run bootc container lint on the built OCI image |
+| `just lint` | Run bootc container lint and the access checks (passwords, sudo, automatic login) on the built OCI image |
 | `just verify-image` | Run every check CI runs on the built OCI image before a push |
 | `just bst <args>` | Run any arbitrary `bst` command inside the build container |
 | `just bootstrap-cache [stages]` | Copy the published CI cache to the local BuildStream cache |
@@ -160,7 +162,7 @@ See `AGENTS.md` for full conventions and workflows.
 ## Verifying Signatures
 
 GitHub Actions OIDC uses [cosign](https://github.com/sigstore/cosign) to sign OCI
-images and live ISOs without a key. The commands below check these keyless
+images and live test ISOs without a key. The commands below check these keyless
 signatures.
 
 The `sign_final` jobs also sign each OCI image with the private key that
@@ -183,7 +185,22 @@ cosign verify ghcr.io/tuna-os/tromso:latest \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-**Live ISOs** (a manual run on `main` keeps `.sig` and `.cert` beside the ISO
+**OCI images, key signature** (the `sha256-<digest>.sig` tag):
+
+```bash
+cosign verify ghcr.io/tuna-os/tromso:latest \
+  --key cosign.pub --new-bundle-format=false
+```
+
+Without `--new-bundle-format=false`, cosign 3 finds the keyless bundle first. It
+then ignores the `.sig` tag, and the check fails.
+
+Tromsø publishes no ISO file to download. TunaOS install media are made on
+your own computer, with
+[Escape Hatch](https://github.com/tuna-os/escape-hatch#download) or
+[in the browser](https://iso.tunaos.org). Neither lists Tromsø yet.
+
+**Live test ISOs from CI** (a manual run on `main` keeps `.sig` and `.cert` beside the ISO
 in its run artifacts, for example `tromso-live-<date>-<sha>.iso.sig`):
 
 ```bash

@@ -1,3 +1,6 @@
+# Local on purpose (tuna-os/tromso#533): the kde-buildstream recipe installs
+# the hinted fonts of all scripts, not only the five families below, and it does
+# not ship 66-noto-base.conf.
 kind: manual
 description: Noto base UI fonts
 

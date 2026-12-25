@@ -5,10 +5,42 @@ build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
 - freedesktop-sdk.bst:components/cmake.bst
 - freedesktop-sdk.bst:components/glslang.bst
+- freedesktop-sdk.bst:components/libavif.bst
+- freedesktop-sdk.bst:components/libcap.bst
+- freedesktop-sdk.bst:components/libdecor.bst
+- freedesktop-sdk.bst:components/libdrm.bst
+- freedesktop-sdk.bst:components/libei.bst
+- freedesktop-sdk.bst:components/libinput.bst
+- freedesktop-sdk.bst:components/libseat.bst
+- freedesktop-sdk.bst:components/libxkbcommon.bst
+- freedesktop-sdk.bst:components/pipewire.bst
+- freedesktop-sdk.bst:components/pixman.bst
+- freedesktop-sdk.bst:components/sdl2-compat.bst
+- freedesktop-sdk.bst:components/systemd-libs.bst
+- freedesktop-sdk.bst:components/vulkan-icd-loader.bst
+- freedesktop-sdk.bst:components/wayland.bst
+- freedesktop-sdk.bst:components/xorg-lib-x11.bst
+- freedesktop-sdk.bst:components/xorg-lib-xcb.bst
+- freedesktop-sdk.bst:components/xorg-lib-xcomposite.bst
+- freedesktop-sdk.bst:components/xorg-lib-xcursor.bst
+- freedesktop-sdk.bst:components/xorg-lib-xdamage.bst
+- freedesktop-sdk.bst:components/xorg-lib-xext.bst
+- freedesktop-sdk.bst:components/xorg-lib-xfixes.bst
+- freedesktop-sdk.bst:components/xorg-lib-xi.bst
+- freedesktop-sdk.bst:components/xorg-lib-xrender.bst
+- freedesktop-sdk.bst:components/xorg-lib-xtst.bst
+- freedesktop-sdk.bst:components/xorg-lib-xxf86vm.bst
 - freedesktop-sdk.bst:components/spirv-headers.bst
 - freedesktop-sdk.bst:components/vulkan-headers.bst
 - freedesktop-sdk.bst:components/wayland-protocols.bst
 - freedesktop-sdk.bst:components/hwdata.bst
+- gnome-build-meta.bst:core-deps/libdisplay-info.bst
+- gnome-build-meta.bst:core-deps/xorg-lib-xmu.bst
+- ogc/libxres.bst
+- ogc/luajit.bst
+# For configure-commands: the meson sandbox has bash and coreutils only.
+- freedesktop-sdk.bst:components/grep.bst
+- freedesktop-sdk.bst:components/sed.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
@@ -74,6 +106,11 @@ config:
       cp -r subprojects/packagefiles/stb/. subprojects/stb/
       mkdir -p thirdparty/SPIRV-Headers/include
       ln -sfn %{includedir}/spirv thirdparty/SPIRV-Headers/include/spirv
+    # The sandbox has no git. The version is the tag of the pinned ref.
+    - |
+      grep -qxF "vcs_tag = run_command(vcs_tag_cmd, check: false).stdout().strip()" src/meson.build
+      sed -i "s|^vcs_tag = run_command(.*|vcs_tag = '3.17.0-ogc1'|" src/meson.build
+      grep -qxF "vcs_tag = '3.17.0-ogc1'" src/meson.build
   install-commands:
   - DESTDIR='%{install-root}' meson install -C %{build-dir} --skip-subprojects --no-rebuild
   - '%{install-extra}'
@@ -81,6 +118,7 @@ config:
 sources:
 # Tag 3.17.0-ogc1 of OpenGamingCollective/gamescope. The other refs are its
 # submodules and wraps at that commit.
+# The version in configure-commands must change together with this ref.
 - kind: git_repo
   url: github:OpenGamingCollective/gamescope.git
   ref: 4246b87f49d6116d5f863131dcc401fc52840644

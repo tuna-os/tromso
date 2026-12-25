@@ -65,7 +65,10 @@ refs, patch queues (`patches/freedesktop-sdk`, `patches/freedesktop-sdk-dakota`,
 `patches/gnome-build-meta`) and options (`x86_64_v3`) are the same as in
 `projectbluefin/dakota`, so junction elements get Dakota's cache keys and come
 from `cache.projectbluefin.io`. Do not track or bump these two junctions on
-their own; follow Dakota (tuna-os/bst-ci `follow-junctions.yml`). Do not copy
+their own; follow Dakota (tuna-os/bst-ci `follow-junctions.yml`). Qt is the
+exception to the local tree: it comes from a third junction,
+`elements/kde-buildstream.bst` (`qt/`), with Tromso's fixes in
+`patches/kde-buildstream`. Do not copy
 a junction element into `elements/` to change it: a local element never
 shares Dakota's cache key, and neither does anything above it. Tromso's own
 freedesktop-sdk patches go in `patches/freedesktop-sdk-tromso`.
@@ -137,7 +140,7 @@ just log
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - kde/frameworks/extra-cmake-modules.bst
-- kde/qt6/qt6-qtbase.bst   # needed at configure time for Qt6 CMake detection
+- kde-buildstream.bst:qt/qtbase.bst   # needed at configure time for Qt6 CMake detection
 ```
 
 Use `cmake-local` (NOT `cmake-options`) for cmake flags:
@@ -276,11 +279,14 @@ CI troubleshooting log (append to it while debugging CI).
 - `tests/pytest/test_iso_invariants.py` encodes shipped bug classes; when
   you fix a CI/ISO bug, add an invariant for it there and a row to
   docs/ci-and-iso-pipeline.md.
-- Upstream watch: `invent.kde.org/packaging/kde-buildstream` is a real but
-  very early (2 weeks old at last check) independent effort toward an
-  official KDE BuildStream project — not a migration target yet, revisit
-  later (issue #85). Note official KDE Linux itself (`invent.kde.org/kde-linux/kde-linux`)
-  uses mkosi+Arch, not BuildStream at all.
+- Upstream: `invent.kde.org/packaging/kde-buildstream` is the official KDE
+  BuildStream project, and Tromsø moves toward it in steps (issue #521,
+  `docs/UPSTREAM-ALIGNMENT.md`). Qt-free leaf components already come from
+  the `elements/kde-buildstream.bst` junction (step 10, #533). An element may
+  use the junction only if `ALLOWED_USERS` in
+  `tests/pytest/test_kde_buildstream_junction.py` lists it. Note official KDE Linux
+  itself (`invent.kde.org/kde-linux/kde-linux`) uses mkosi+Arch by default;
+  only its `testing-buildstream` edition is built from `kde-buildstream`.
 
 ## Working alongside Hive
 

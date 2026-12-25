@@ -13,6 +13,7 @@ installer_channel := "stable"
 
 # LUKS passphrase used by luks-install for testing.
 luks-passphrase := "testpassphrase"
+SIGNED_UPDATE_SSH_KEY := env("SIGNED_UPDATE_SSH_KEY", "")
 
 # Squashfs compression preset:
 #   fast    (default) — zstd level 3,  128K blocks — quick local builds/CI
@@ -443,6 +444,14 @@ luks-boot-qemu-installed target:
     done
     [[ -z "$OVMF_CODE" ]] && { echo "OVMF firmware not found" >&2; exit 1; }
 
+    SSH_CREDENTIAL_ARGS=()
+    if [[ -n "{{SIGNED_UPDATE_SSH_KEY}}" ]]; then
+        SSH_CREDENTIALS=$(bash scripts/signed-update-ssh-credentials.sh "{{SIGNED_UPDATE_SSH_KEY}}.pub")
+        while IFS= read -r credential; do
+            SSH_CREDENTIAL_ARGS+=(-smbios "$credential")
+        done <<<"$SSH_CREDENTIALS"
+    fi
+
     rm -f "{{luks-qemu-monitor-installed}}" "{{luks-qemu-serial-installed}}"
 
     echo "Booting installed disk: {{luks-qemu-disk}}"
@@ -477,10 +486,11 @@ luks-boot-qemu-installed target:
         -drive "if=pflash,format=raw,file=${OVMF_VARS}" \
         -drive "if=none,id=disk,file={{luks-qemu-disk}},format=qcow2" \
         -device virtio-blk-pci,drive=disk \
-        -netdev user,id=net0 \
+        -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:{{luks-qemu-ssh-port}}-:22" \
         -device virtio-net-pci,netdev=net0 \
         -monitor "unix:{{luks-qemu-monitor-installed}},server,nowait" \
         -serial "file:{{luks-qemu-serial-installed}}" \
+        "${SSH_CREDENTIAL_ARGS[@]}" \
         -display none \
         -daemonize
     echo "Installed QEMU started (monitor: {{luks-qemu-monitor-installed}})"
@@ -521,6 +531,23 @@ plain-qemu-monitor-installed := "/tmp/tromso-qemu-plain-installed.sock"
 plain-qemu-serial-live := "/tmp/tromso-qemu-plain-live-serial.log"
 plain-qemu-serial-installed := "/tmp/tromso-qemu-plain-installed-serial.log"
 
+# Drive the bootc signature policy test against the installed plain-test VM.
+signed-update-qemu unsigned_digest signed_digest:
+    #!/usr/bin/bash
+    set -euo pipefail
+    MONITOR="{{plain-qemu-monitor-installed}}"
+    cleanup() {
+        local socat_prefix=""
+        if ! test -w "${MONITOR}" 2>/dev/null; then socat_prefix="sudo"; fi
+        echo "system_powerdown" | $socat_prefix socat - "UNIX-CONNECT:${MONITOR}" 2>/dev/null || true
+        sleep 3
+        echo "quit" | $socat_prefix socat - "UNIX-CONNECT:${MONITOR}" 2>/dev/null || true
+    }
+    trap cleanup EXIT
+    SIGNED_UPDATE_SSH_PORT="{{luks-qemu-ssh-port}}" \
+    SIGNED_UPDATE_SSH_KEY="{{SIGNED_UPDATE_SSH_KEY}}" \
+        bash scripts/signed-update-qemu.sh "{{unsigned_digest}}" "{{signed_digest}}"
+
 # Run the full plain install end-to-end test in QEMU (CI entry point).
 # Builds nothing — expects the ISO to already exist in {{output_dir}}.
 plain-test-qemu target installer_channel="stable":
@@ -532,6 +559,7 @@ plain-test-qemu target installer_channel="stable":
          luks-qemu-monitor-live="{{plain-qemu-monitor-live}}" \
          luks-qemu-serial-live="{{plain-qemu-serial-live}}" \
          luks-boot-qemu-live {{target}}
+    ./scripts/live-session-check.sh "{{luks-qemu-ssh-port}}"
     just luks-qemu-ssh-port={{luks-qemu-ssh-port}} \
          luks-qemu-monitor-live="{{plain-qemu-monitor-live}}" \
          plain-install-qemu {{target}}
@@ -594,4 +622,34 @@ plain-wait-boot target:
     done
     echo "ERROR: installed system did not reach a ready state after 5m"
     serial | tail -50 || true
+    exit 1
+
+# Stop the installed VM that plain-test-qemu leaves running. That VM holds the
+# host SSH port, which luks-test-qemu also uses. plain-test-qemu does not call
+# this: test-signed-update.yml needs the running VM.
+plain-stop-qemu:
+    #!/usr/bin/bash
+    set -euo pipefail
+    MONITOR="{{plain-qemu-monitor-installed}}"
+    # [q] keeps the pattern from matching the sudo and pgrep command lines.
+    PATTERN="[q]emu-(system|kvm).*${MONITOR//./\\.}"
+    running() { sudo pgrep -f "$PATTERN" >/dev/null; }
+    if ! running; then
+        echo "No installed plain-test VM is running."
+        exit 0
+    fi
+    echo "Stopping the installed plain-test VM..."
+    socat_prefix=""
+    if ! test -w "${MONITOR}" 2>/dev/null; then socat_prefix="sudo"; fi
+    echo "system_powerdown" | $socat_prefix socat - "UNIX-CONNECT:${MONITOR}" 2>/dev/null || true
+    sleep 5
+    echo "quit" | $socat_prefix socat - "UNIX-CONNECT:${MONITOR}" 2>/dev/null || true
+    for _ in $(seq 1 60); do
+        if ! running; then
+            echo "The installed plain-test VM stopped."
+            exit 0
+        fi
+        sleep 1
+    done
+    echo "ERROR: the installed plain-test VM still runs after 60s (monitor: ${MONITOR})" >&2
     exit 1

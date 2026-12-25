@@ -1,39 +1,14 @@
-kind: autotools
-description: Z shell (zsh)
+kind: stack
 
-sources:
-- kind: tar
-  url: tar_https:www.zsh.org/pub/old/zsh-5.9.tar.xz
-  ref: 9b8d1ecedd5b5e81fbf1918e876752a7dd948e05c1a0dba10ab863842d45acd5
-
-build-depends:
-- freedesktop-sdk.bst:public-stacks/buildsystem-autotools.bst
-
+# zsh itself comes from the official KDE BuildStream project (step 10 of
+# tuna-os/tromso#521). Upstream does not register it as a login shell, so this
+# stack does.
+#
+# Upstream zsh reads its global files from /etc/zsh, not /etc, and installs an
+# /etc/zsh/zprofile that sources /etc/profile. No other element may install
+# files there (tests/pytest/test_kde_buildstream_runtime_deps.py).
 depends:
-- freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
-
-variables:
-  conf-local: >-
-    --enable-zsh-secure-free
-    --enable-multibyte
-    --with-tcsetpgrp
-
-config:
-  configure-commands:
-    (<):
-    - |
-      # GCC 15: zsh's 'static boolcodes[]' conflicts with ncurses extern 'boolcodes[]'.
-      # Rename to zsh_boolcodes to avoid the conflict (static so only used in this file).
-      sed -i 's/\bboolcodes\b/zsh_boolcodes/g' Src/Modules/termcap.c
-
-  install-commands:
-    (>):
-    - |
-      # freedesktop-sdk-stripper can't handle hard links.
-      # zsh installs zsh and zsh-5.9 as hard links; break it with a copy.
-      tmpf=$(mktemp)
-      cp /buildstream-install/usr/bin/zsh "$tmpf"
-      mv "$tmpf" /buildstream-install/usr/bin/zsh-5.9
+- kde-buildstream.bst:components/zsh.bst
 
 public:
   bst:

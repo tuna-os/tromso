@@ -28,18 +28,22 @@ prompt.
 BuildStream does not sign. BuildStream keeps each source in its cache, and
 CI publishes that cache to GHCR. A key in the build becomes public.
 
-So `build-final.yml` adds the signed files as one layer. The steps run after
-the build and before the push, only on `main`, only for x86_64:
+The reusable `build-final.yml` workflow separates the work into three jobs:
 
-1. Check out `installer-medium/secure-boot` of tuna-os/tunaOS at a pinned
-   commit.
-2. Run `image/sign-image.sh`. This is the only step that gets
-   `TUNAOS_SB_KEY` and `TUNAOS_SB_CERT`.
-3. Run `image/verify-image.sh`. This step has no key. It uses `sbverify`
-   with the certificate from the tunaOS repository.
+1. `build` builds and validates the unsigned image, then pushes it by digest
+   to a staging package. It has no Secure Boot key.
+2. `secure_boot_sign` runs only on `main` for x86_64. It checks out only the
+   pinned `installer-medium/secure-boot` tooling from tuna-os/tunaOS, pulls
+   the staged digest, runs `image/sign-image.sh`, and pushes the signed image
+   back to staging by digest. It does not check out Tromsø or run its build
+   tools, and it never starts the image.
+3. `publish` has no key. It pulls the signed digest, checks it with
+   `image/verify-image.sh`, then pushes public tags. For non-x86_64 images it
+   publishes the unsigned digest, as there is no aarch64 Secure Boot layer.
+   The job removes this run's staging versions after publication.
 
-A publish run with no key fails. The push, the cosign signature and the
-promotion use the digest that has the layer.
+A main x86_64 publish cannot proceed unless signing succeeds. The public
+tags, cosign signature and promotion therefore refer to the signed digest.
 
 The layer holds these files:
 
@@ -71,8 +75,16 @@ Be exact about the limits.
   kernel has a signature. The command line holds the composefs digest of
   the root. A person who can write to the ESP can change the initramfs or
   the digest. Secure Boot does not stop that.
-- **Kernel modules.** They have no signature. The kernel does not enforce
-  module signatures.
+- **Kernel modules.** The published default kernel has `CONFIG_IMA_ARCH_POLICY=y`
+  and `CONFIG_MODULE_SIG` off, while the image's modules have no IMA
+  signatures. With Secure Boot on, the kernel's architecture policy adds an
+  IMA appraisal rule for module loading, so it can refuse every module. The
+  statement that the kernel does not enforce module signatures applies only
+  with Secure Boot off. The approved direction is to sign the default
+  kernel's modules with a per-build key, as the OGC variant does, while
+  keeping `IMA_ARCH_POLICY` on. That kernel change is separate and must not
+  merge until the Secure Boot boot test in step 4 of #516 confirms that
+  modules load.
 - **The aarch64 image.** It has no layer.
 - **The live ISO.** `tromso/src/build-iso.sh` copies the systemd-boot with
   no signature. The ISO boots with Secure Boot off, as before.
@@ -84,8 +96,9 @@ Be exact about the limits.
 ## Who can use the key
 
 The key is the secret `TUNAOS_SB_KEY`. The certificate is the secret
-`TUNAOS_SB_CERT`. One step of the publish job gets them. A pull request from
-a fork gets no secret.
+`TUNAOS_SB_CERT`. Only the `secure_boot_sign` job in `build-final.yml` names
+the `secure-boot-signing` environment, and only its `Sign image` step reads
+them. A pull request from a fork gets no secret.
 
 ### The target
 
@@ -95,11 +108,11 @@ the environment. The branch policy of the environment admits `main`
 only, and GitHub rejects a job that names the environment on any
 other branch. A workflow on a branch thus cannot read the key.
 
-The `build_final` job in `build-final.yml` names the environment on `main`
-only. On any other ref the name is empty, so a branch dispatch still
-builds, with no environment and no key.
-`tests/pytest/test_secure_boot_environment.py` fails if a workflow reads the
-two secrets in any other job.
+The `secure_boot_sign` job is gated to `main`, x86_64 and a publishing run.
+The environment branch policy also admits `main` only.
+`tests/pytest/test_secure_boot_environment.py` fails if another job names the
+environment, if the signing job adds a step outside its allowlist, or if a
+workflow reads the two secrets elsewhere.
 
 ### The state on 2026-11-25
 
@@ -107,9 +120,14 @@ two secrets in any other job.
   tuna-os/brussels, with the branch policy `main`.
 - The environment holds no secret yet. `TUNAOS_SB_KEY` and `TUNAOS_SB_CERT`
   are still organisation secrets, and the three repositories can read them.
-  The publish job gets them through the caller workflow.
 - A person with write access can still add a workflow on a branch. That
   workflow can read the key until the owner moves it.
+
+Until the owner moves the key, `build-tromso-multirunner.yml` passes the two
+organisation secrets by name to `build-final.yml`, where only the
+`secure_boot_sign` job reads them. This is the same key that Brussels uses. An
+environment secret has priority over a passed secret. If neither exists, a
+main x86_64 publish fails at signing and does not update public image tags.
 
 ### What the owner must do
 
@@ -117,21 +135,14 @@ GitHub does not give a secret back, so only a person who has the key file
 can move it. The owner runs `tunaos-secure-boot-lockdown.sh` with the key
 file from the backup. For each of the three repositories the script sets
 the two secrets in the environment. Then it deletes the two organisation
-secrets. After that step:
-
-- Remove the two `TUNAOS_SB_*` lines under `secrets:` in
-  `build-tromso-multirunner.yml`, and the two entries under
-  `workflow_call.secrets` in `build-final.yml`. They pass nothing then.
-- Make sure the next publish run on `main` passes the step
-  `Add the Secure Boot layer`.
+secrets.
 
 ### The limits that stay
 
-- The workflow still names the environment on `stable`, and the
-  environment does not admit that branch. GitHub thus rejects `build_final`
-  there. No workflow starts a build on `stable`: `promote-stable.yml` copies
-  the tested digest. Do not admit `stable` again. No ruleset protects that
-  name, so a person with write access could create it and sign from it.
+- The Secure Boot signing job does not run on `stable`. No workflow starts a
+  build on `stable`: `promote-stable.yml` copies the tested digest. Do not
+  admit `stable` in the environment. No ruleset protects that name, so a
+  person with write access could create it and start another workflow.
 - The environment has no required reviewers. A change that merges to `main`
   can use the key with no second approval.
 - The same key signs systemd-boot and the kernel. On a machine that gets

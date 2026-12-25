@@ -2,11 +2,10 @@ name: Build Tromso (Multi-Runner)
 
 # Planning + core + parallel dependency chunks are a shared reusable
 # workflow (tuna-os/bst-ci) — identical across every BuildStream desktop
-# repo except image name/target/chunk count. Final assembly (build, export,
-# push, scan) is the repository-owned build-final.yml, shared by both
-# architectures. Signing stays in this workflow's sign_final jobs: cosign's
-# keyless signing embeds *this* workflow's identity in the Fulcio
-# certificate, which is what README.md's verify instructions point at.
+# repo except image name/target/chunk count. Final assembly, Secure Boot
+# signing and publication are separated in build-final.yml. Keyless signing
+# stays in this workflow's sign_final jobs: cosign embeds *this* workflow's
+# identity in the Fulcio certificate, which README.md trusts.
 
 on:
   # No push trigger: this build takes hours and we don't need a fresh run
@@ -32,6 +31,27 @@ on:
         description: 'Also build an aarch64 image'
         type: boolean
         default: false
+      boot_test:
+        # The proof for a branch whose image is not published: build a live
+        # ISO of it, boot it, and run the plain and LUKS installs.
+        description: 'Boot and install the built image from its own live ISO (publishes nothing)'
+        type: boolean
+        default: false
+      runner:
+        # `runs-on`: one 16-CPU AWS machine (`bst-amd64` in tuna-os/ci
+        # .github/runs-on.yml) builds everything in the final job.
+        # `hosted`: the plan, core and chunk jobs below, as before.
+        # `default`: what the repository variable BST_RUNNER says; the schedule
+        # follows it too. Without the variable that is hosted.
+        # If the AWS machine does not start, cancel the run and dispatch again
+        # with `hosted`. A second dispatch alone waits behind the first one.
+        description: Where the x86_64 image is built (runs-on = one AWS machine)
+        type: choice
+        default: default
+        options:
+          - default
+          - hosted
+          - runs-on
 
 permissions:
   contents: read
@@ -52,8 +72,13 @@ concurrency:
 
 jobs:
   # ── Phase 1-3: Plan, core, parallel dependency chunks ────────────────
+  # Skipped when one AWS machine builds everything (inputs.runner above). The
+  # condition is the opposite of build_final's one_machine_runner.
   multirunner:
-    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@259a0db34ce2eb83c7dc692ed27a0d0a5cdc3665  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
+    if: >-
+      ${{ !(inputs.runner == 'runs-on'
+      || (github.event_name == 'schedule' || inputs.runner == 'default') && vars.BST_RUNNER == 'runs-on') }}
+    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@e4927b24a31e0a91e24009fb334fadd2618c9dac  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
     permissions:
       contents: read
       packages: write
@@ -69,14 +94,17 @@ jobs:
       # That run did 1232 element-builds to produce 365 distinct elements —
       # 3.4x duplication, most of it these.
       #
+      # The Qt times are from the local Qt 6.10 elements, before Qt came from
+      # kde-buildstream.bst:qt/ (6.12, tuna-os/tromso#534).
+      #
       #   webkitgtk-6.0    249 min (92% of a chunk's 270 min budget)
       #   llvm             126 min x 5 chunks
-      #   qt6-qtdeclarative 57 min x 3 chunks
-      #   qt6-qtbase        43 min x 3 chunks
+      #   qt/qtdeclarative  57 min x 3 chunks
+      #   qt/qtbase         43 min x 3 chunks
       #   rust              35 min x 5 chunks
-      #   qt6-qtquick3d     17 min
+      #   qt/qtquick3d      17 min
       #   glycin            13 min x 4 chunks
-      #   qt6-qttools       13 min x 3 chunks
+      #   qt/qttools        13 min x 3 chunks
       #   cargo-c           13 min x 4 chunks
       #   doxygen           12 min x 5 chunks
       #   gdb               12 min x 3 chunks
@@ -92,9 +120,9 @@ jobs:
       extra_core_targets: >-
         gnome-build-meta.bst:sdk/webkitgtk-6.0.bst
         kde/frameworks/kio.bst
-        kde/qt6/qt6-qtdeclarative.bst
-        kde/qt6/qt6-qtquick3d.bst
-        kde/qt6/qt6-qttools.bst
+        kde-buildstream.bst:qt/qtdeclarative.bst
+        kde-buildstream.bst:qt/qtquick3d.bst
+        kde-buildstream.bst:qt/qttools.bst
         freedesktop-sdk.bst:components/llvm.bst
         freedesktop-sdk.bst:components/rust.bst
         freedesktop-sdk.bst:components/doxygen.bst
@@ -199,10 +227,9 @@ jobs:
       # 200m leaves ~2h for restore + archive/push.
       chunk_budget_minutes: "200"
 
-  # ── Phase 4: Final assembly + push ──────────────────────────────────
-  # build-final.yml merges the chunk CAS, builds, exports, pushes and scans.
-  # sign_final signs the pushed digest here, so the Fulcio certificate keeps
-  # naming this workflow (README.md's verify instructions trust it).
+  # ── Phase 4: Final assembly + publication ────────────────────────────
+  # build-final.yml merges the chunk CAS, builds, signs in isolation and
+  # publishes the resulting public image digest.
   build_final:
     needs: multirunner
     if: always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -214,22 +241,29 @@ jobs:
     with:
       architecture: x86_64
       runner: ubuntu-24.04
+      # This workflow has only `schedule` and `workflow_dispatch`: AWS never
+      # runs a pull request (tuna-os/ci decision 0004).
+      one_machine_runner: >-
+        ${{ (inputs.runner == 'runs-on'
+        || (github.event_name == 'schedule' || inputs.runner == 'default') && vars.BST_RUNNER == 'runs-on')
+        && format('runs-on={0}/runner=bst-amd64', github.run_id) || '' }}
       cache_suffix: ''
       tag_suffix: ''
       channel_ownership: true
-      final_target: ${{ needs.multirunner.outputs.final_target }}
+      final_target: ${{ needs.multirunner.outputs.final_target || 'oci/tromso.bst' }}
       matrix_keys: ${{ needs.multirunner.outputs.matrix_keys }}
       cache_keys: ${{ needs.multirunner.outputs.cache_keys }}
+      cache_tag: ${{ needs.multirunner.outputs.cache_tag }}
       element_keys: ${{ needs.multirunner.outputs.element_keys }}
       final_element_keys: ${{ needs.multirunner.outputs.final_element_keys }}
       push_image: ${{ github.event_name == 'schedule' || inputs.push_image != false }}
       enable_remote_execution: true
+      boot_test: ${{ inputs.boot_test == true }}
     secrets:
       CASD_CLIENT_KEY: ${{ secrets.CASD_CLIENT_KEY }}
-      # A `uses:` job cannot name an environment, so build-final.yml puts
-      # its build_final job in `secure-boot-signing`. These two lines pass
-      # the organisation secrets, which exist until the owner moves the key
-      # into that environment (docs/secure-boot.md). Remove them after that.
+      # Only the isolated secure_boot_sign job of build-final.yml reads these.
+      # They carry the organisation secrets; an environment secret of
+      # `secure-boot-signing` has priority over them (docs/secure-boot.md).
       TUNAOS_SB_KEY: ${{ secrets.TUNAOS_SB_KEY }}
       TUNAOS_SB_CERT: ${{ secrets.TUNAOS_SB_CERT }}
 
@@ -276,7 +310,9 @@ jobs:
             echo "::error::COSIGN_PRIVATE_KEY is required to sign Tromso updates" >&2
             exit 1
           fi
+          # cosign 3 defaults to bundles; containers/image reads only the .sig tag.
           cosign sign --yes --key env://COSIGN_PRIVATE_KEY \
+            --use-signing-config=false --new-bundle-format=false \
             "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
 
       # promote-stable.yml promotes exactly this pushed and signed digest.
@@ -309,7 +345,7 @@ jobs:
   # regress the x86_64 image consumers actually run.
   multirunner_aarch64:
     if: github.event_name == 'workflow_dispatch' && inputs.build_aarch64 == true
-    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@259a0db34ce2eb83c7dc692ed27a0d0a5cdc3665  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
+    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@e4927b24a31e0a91e24009fb334fadd2618c9dac  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
     permissions:
       contents: read
       packages: write
@@ -325,9 +361,9 @@ jobs:
       extra_core_targets: >-
         gnome-build-meta.bst:sdk/webkitgtk-6.0.bst
         kde/frameworks/kio.bst
-        kde/qt6/qt6-qtdeclarative.bst
-        kde/qt6/qt6-qtquick3d.bst
-        kde/qt6/qt6-qttools.bst
+        kde-buildstream.bst:qt/qtdeclarative.bst
+        kde-buildstream.bst:qt/qtquick3d.bst
+        kde-buildstream.bst:qt/qttools.bst
         freedesktop-sdk.bst:components/llvm.bst
         freedesktop-sdk.bst:components/rust.bst
         freedesktop-sdk.bst:components/doxygen.bst
@@ -388,6 +424,7 @@ jobs:
       final_target: ${{ needs.multirunner_aarch64.outputs.final_target }}
       matrix_keys: ${{ needs.multirunner_aarch64.outputs.matrix_keys }}
       cache_keys: ${{ needs.multirunner_aarch64.outputs.cache_keys }}
+      cache_tag: ${{ needs.multirunner_aarch64.outputs.cache_tag }}
       element_keys: ${{ needs.multirunner_aarch64.outputs.element_keys }}
       final_element_keys: ${{ needs.multirunner_aarch64.outputs.final_element_keys }}
       push_image: ${{ github.event_name == 'schedule' || inputs.push_image != false }}
@@ -438,5 +475,7 @@ jobs:
             echo "::error::COSIGN_PRIVATE_KEY is required to sign Tromso updates" >&2
             exit 1
           fi
+          # cosign 3 defaults to bundles; containers/image reads only the .sig tag.
           cosign sign --yes --key env://COSIGN_PRIVATE_KEY \
+            --use-signing-config=false --new-bundle-format=false \
             "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"

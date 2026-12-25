@@ -1,19 +1,77 @@
 """The OGC variant must stay pinned, separate and complete (docs/OGC.md).
 
-Pure source inspection: no BuildStream, no network, stdlib only.
+Source inspection and small shell fixtures: no BuildStream, no network, stdlib only.
 """
 
 import json
+import os
 import re
+import subprocess
+import textwrap
 from pathlib import Path
+
+import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 OGC = REPO / "elements" / "ogc"
+GAMESCOPE = (OGC / "gamescope.bst").read_text()
 MANIFEST = json.loads((REPO / "files/ogc/manifest.json").read_text())
 LINUX = (OGC / "linux.bst").read_text()
 DOC = (REPO / "docs/OGC.md").read_text()
 WORKFLOW = (REPO / ".github/workflows/build-tromso-ogc.yml").read_text()
 DEFAULT = (REPO / ".github/workflows/build-tromso-multirunner.yml").read_text()
+
+GAMESCOPE_REF = "4246b87f49d6116d5f863131dcc401fc52840644"
+GAMESCOPE_OPTIONS = {
+    "pipewire",
+    "rt_cap",
+    "drm_backend",
+    "sdl2_backend",
+    "avif_screenshots",
+    "input_emulation",
+    "enable_gamescope",
+    "enable_gamescope_wsi_layer",
+    "enable_openvr_support",
+    "enable_tests",
+    "enable_zenity",
+    "benchmark",
+}
+GAMESCOPE_FALLBACKS = {"wlroots", "vkroots", "libliftoff", "glm", "stb"}
+GAMESCOPE_PACKAGEFILES = {
+    "subprojects/packagefiles/glm",
+    "subprojects/packagefiles/stb",
+}
+GAMESCOPE_CONFIGURE_DEPENDS = {
+    "freedesktop-sdk.bst:components/libavif.bst",
+    "freedesktop-sdk.bst:components/libcap.bst",
+    "freedesktop-sdk.bst:components/libdecor.bst",
+    "freedesktop-sdk.bst:components/libdrm.bst",
+    "freedesktop-sdk.bst:components/libei.bst",
+    "freedesktop-sdk.bst:components/libinput.bst",
+    "freedesktop-sdk.bst:components/libseat.bst",
+    "freedesktop-sdk.bst:components/libxkbcommon.bst",
+    "freedesktop-sdk.bst:components/pipewire.bst",
+    "freedesktop-sdk.bst:components/pixman.bst",
+    "freedesktop-sdk.bst:components/sdl2-compat.bst",
+    "freedesktop-sdk.bst:components/systemd-libs.bst",
+    "freedesktop-sdk.bst:components/vulkan-icd-loader.bst",
+    "freedesktop-sdk.bst:components/wayland.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-x11.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xcb.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xcomposite.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xcursor.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xdamage.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xext.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xfixes.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xi.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xrender.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xtst.bst",
+    "freedesktop-sdk.bst:components/xorg-lib-xxf86vm.bst",
+    "gnome-build-meta.bst:core-deps/libdisplay-info.bst",
+    "gnome-build-meta.bst:core-deps/xorg-lib-xmu.bst",
+    "ogc/libxres.bst",
+    "ogc/luajit.bst",
+}
 
 
 def test_every_source_is_pinned():
@@ -150,6 +208,174 @@ def test_patched_builds_have_their_own_job():
     assert "needs: [kernel, userland]" in _job("boot_on_published_base")
 
 
+def _boot_step(name):
+    """The shell script of one step of the boot job."""
+    steps = re.split(r"(?m)^      - ", _job("boot_on_published_base"))
+    (step,) = [t for t in steps if t.startswith(f"name: {name}\n")]
+    block = step.split("        run: |\n", 1)[1]
+    return textwrap.dedent("".join(re.findall(r"(?m)^(?:          .*)?\n", block)))
+
+
+def test_boot_job_downloads_only_the_cas_that_it_uses():
+    body = _job("boot_on_published_base")
+    downloads = re.findall(
+        r"uses: actions/download-artifact@.*\n        with:\n((?:          .*\n)+)", body
+    )
+    assert [textwrap.dedent(d) for d in downloads] == [
+        f"name: {name}\npath: extra-cas/{name}\n"
+        for name in ("ogc-kernel-cas", "ogc-userland-cas")
+    ]
+
+
+def test_boot_job_frees_the_cas_between_the_last_bst_call_and_the_compose():
+    body = _job("boot_on_published_base")
+    free = body.index("rm -rf /cache/cas /cache/artifacts /cache/sources")
+    assert body.rindex("just bst ") < free < body.index("podman build ")
+    # The evidence upload reads the BuildStream logs.
+    assert "/cache/logs" not in body
+
+
+REPORTED_STEPS = {
+    "Compose the test image": "logs/compose.log",
+    "Boot it": "logs/boot-step.log",
+}
+
+
+def _run_boot_step(name, tree, sudo):
+    """Run a step as the runner does (`bash -e`), with a stub for sudo."""
+    stubs = tree / "stubs"
+    stubs.mkdir()
+    (stubs / "sudo").write_text("#!/bin/bash\n" + sudo)
+    (stubs / "sudo").chmod(0o755)
+    (tree / "parts").mkdir()
+    summary = tree / "summary.md"
+    summary.touch()
+    env = {
+        **os.environ,
+        "PATH": f"{stubs}:{os.environ['PATH']}",
+        "GITHUB_STEP_SUMMARY": str(summary),
+    }
+    result = subprocess.run(
+        ["bash", "-e", "-c", _boot_step(name)],
+        cwd=tree, env=env, capture_output=True, text=True, check=False,
+    )
+    return result, (tree / REPORTED_STEPS[name]).read_text(), summary.read_text()
+
+
+@pytest.mark.parametrize("name", REPORTED_STEPS)
+def test_a_failed_boot_job_step_reports_its_error(name, tmp_path):
+    # Only the first command fails: a later success must not hide it.
+    sudo = (
+        "[ -e failed ] && exit 0\n"
+        "touch failed\n"
+        "for i in $(seq 200); do echo \"line $i\"; done\n"
+        "echo 'disk 100% full' >&2\n"
+        "exit 7\n"
+    )
+    result, log, summary = _run_boot_step(name, tmp_path, sudo)
+    assert result.returncode == 7
+    assert log.endswith("line 200\ndisk 100% full\n")
+    assert log in result.stdout
+    assert "Filesystem" in result.stdout
+
+    (error,) = [t for t in result.stdout.splitlines() if t.startswith("::error::")]
+    assert "exit 7" in error
+    tail = "%0A".join([f"line {i}" for i in range(182, 201)] + ["disk 100%25 full"])
+    assert f"%0A{tail}" in error
+    assert "line 181%0A" not in error
+
+    assert "line 52\n" in summary and "disk 100% full" in summary
+    assert "line 51\n" not in summary
+
+
+@pytest.mark.parametrize("name", REPORTED_STEPS)
+def test_a_good_boot_job_step_reports_no_error(name, tmp_path):
+    result, log, summary = _run_boot_step(name, tmp_path, 'echo "ran $*"\n')
+    assert result.returncode == 0, result.stderr
+    assert "ran " in log
+    assert "::error::" not in result.stdout
+    assert summary == ""
+
+
+def test_unpack_deletes_each_archive_before_the_next_one(tmp_path):
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    (stubs / "zstd").write_text("#!/bin/bash\nls extra-cas/*/*.tar.zst >>seen\necho >>seen\n")
+    (stubs / "tar").write_text("#!/bin/bash\ncat >/dev/null\n")
+    for stub in stubs.iterdir():
+        stub.chmod(0o755)
+    archives = [f"extra-cas/{part}/{part}.tar.zst" for part in ("a", "b")]
+    for archive in archives:
+        (tmp_path / archive).parent.mkdir(parents=True)
+        (tmp_path / archive).touch()
+    subprocess.run(
+        ["bash", "-e", "-c", _boot_step("Unpack the kernel and the userland")],
+        cwd=tmp_path, check=True,
+        env={**os.environ, "HOME": str(tmp_path), "PATH": f"{stubs}:{os.environ['PATH']}"},
+    )
+    seen = (tmp_path / "seen").read_text().split("\n\n")
+    assert seen == ["\n".join(archives), archives[1], ""]
+
+
+def test_compose_frees_the_parts_and_the_base_after_the_build(tmp_path):
+    _, log, _ = _run_boot_step("Compose the test image", tmp_path, 'echo "ran $*"\n')
+    order = [
+        log.index(f"ran {command}")
+        for command in ("podman build ", "rm -rf parts", "podman rmi ghcr.io/", "podman run ")
+    ]
+    assert order == sorted(order)
+
+
+def test_compose_keeps_the_directory_modes_of_the_image(tmp_path):
+    """`cp -a part/. /` also copies the mode of the part's top directories. With
+    a closed / or /etc, service users could not read /etc/resolv.conf (#550)."""
+    compose = _boot_step("Compose the test image")
+    (body,) = re.findall(r"(?m)^RUN (stat (?:.*\\\n)+.*)$", compose)
+
+    root = tmp_path / "root"
+    modes = {".": 0o755, "etc": 0o751, "usr": 0o755, "var": 0o775}
+    part = root / "tmp/parts/config"
+    for name in modes:
+        (root / name).mkdir(exist_ok=True)
+        (part / name).mkdir(parents=True, exist_ok=True)
+    (root / "usr/lib/modules/1.0").mkdir(parents=True)
+    (root / "usr/lib/os-release").write_text('IMAGE_NAME="tromso"\nIMAGE_FLAVOR="main"\n')
+    (part / "etc/new.conf").write_text("new\n")
+    for name, mode in modes.items():
+        (root / name).chmod(mode)
+        (part / name).chmod(0o700)
+
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    for tool in ("ldconfig", "depmod"):
+        (stubs / tool).write_text("#!/bin/sh\n")
+        (stubs / tool).chmod(0o755)
+    # Each absolute path of the command goes below the temporary root.
+    body = re.sub(r"(?<=[\s<>])/", f"{root}/", body)
+    result = subprocess.run(
+        ["sh", "-c", body],
+        env={**os.environ, "PATH": f"{stubs}:{os.environ['PATH']}"},
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert (root / "etc/new.conf").read_text() == "new\n"
+    release = (root / "usr/lib/os-release").read_text()
+    assert release == 'IMAGE_NAME="tromso-ogc"\nIMAGE_FLAVOR="ogc"\n'
+    assert {name: (root / name).stat().st_mode & 0o7777 for name in modes} == modes
+
+
+def test_a_change_of_a_gate_script_starts_the_workflow():
+    paths = WORKFLOW.split("    paths:\n", 1)[1].split("  workflow_dispatch:", 1)[0]
+    boot_test = (REPO / "scripts/ogc-boot-test.sh").read_text()
+    used = set(re.findall(r"scripts/[\w.-]+", WORKFLOW.split("\njobs:\n", 1)[1]))
+    used |= {f"scripts/{s}" for s in re.findall(r'\$\(dirname "\$0"\)/([\w.-]+)', boot_test)}
+    # The CAS transport is shared with the default build. A change of it alone
+    # does not justify the hours of a kernel build.
+    used -= {"scripts/cas-restore-stream.sh", "scripts/cas-pack-artifacts.py"}
+    assert {"scripts/ogc-boot-test.sh", "scripts/signed-update-ssh-credentials.sh"} <= used
+    assert used <= set(re.findall(r"(?m)^      - (scripts/\S+)$", paths))
+
+
 def test_every_bst_build_step_handles_timeout_exit_code():
     for job in ("kernel", "userland", "patched", "boot_on_published_base"):
         body = _job(job)
@@ -184,3 +410,183 @@ def test_every_job_reads_the_whole_bst_error_and_keeps_the_task_logs():
             assert "--error-lines 400" in f and "--message-lines 400" in f, job
         assert "~/.cache/buildstream/logs" in body, job
         assert "last 300 lines of the task log" in body, job
+
+
+def test_gamescope_options_and_subprojects_match_pinned_source():
+    """Keep local Meson configuration aligned with the pinned upstream tree."""
+    assert GAMESCOPE_REF in GAMESCOPE
+    meson_local = re.search(
+        r"(?ms)^  meson-local: >-\n((?:^    .*\n)+)", GAMESCOPE
+    ).group(1)
+    options = set(re.findall(r"(?:^|\s)-D([A-Za-z0-9_-]+)=", meson_local))
+    assert options == {
+        "drm_backend",
+        "rt_cap",
+        "sdl2_backend",
+        "pipewire",
+        "input_emulation",
+        "avif_screenshots",
+        "enable_openvr_support",
+        "enable_tests",
+        "benchmark",
+    }
+    assert options <= GAMESCOPE_OPTIONS
+
+    fallback_entries = set(
+        ",".join(re.findall(r"--force-fallback-for=([^\s]+)", meson_local)).split(",")
+    )
+    assert fallback_entries == GAMESCOPE_FALLBACKS
+
+    packagefile_sources = set(
+        re.findall(r"\bcp\s+-r\s+(subprojects/packagefiles/[^/\s]+)/\.", GAMESCOPE)
+    )
+    assert packagefile_sources == GAMESCOPE_PACKAGEFILES
+    assert "CPATH: '%{build-root}/vulkan-headers-new/include'" in GAMESCOPE
+    assert "directory: vulkan-headers-new" in GAMESCOPE
+    assert (
+        "ln -sfn %{includedir}/spirv "
+        "thirdparty/SPIRV-Headers/include/spirv"
+    ) in GAMESCOPE
+
+
+def test_gamescope_configure_dependencies_are_in_build_depends():
+    """The listing convention of AGENTS.md: a configure dependency is also in
+    build-depends.
+
+    BuildStream stages the entries under `depends:` for the build too, so this
+    test does not prove that Meson could not find them.
+    """
+    block = GAMESCOPE.split("\ndepends:", 1)[0].split("build-depends:\n", 1)[1]
+    build_depends = set(re.findall(r"^- (.+)$", block, re.MULTILINE))
+    assert GAMESCOPE_CONFIGURE_DEPENDS <= build_depends
+
+
+def test_gamescope_version_does_not_need_git():
+    """The sandbox has no git, so the version must come from the pinned tag."""
+    configure = GAMESCOPE.split("  configure-commands:\n", 1)[1].split(
+        "  install-commands:\n", 1
+    )[0]
+    tag = re.search(
+        r"^# Tag (\S+) of OpenGamingCollective/gamescope", GAMESCOPE, re.MULTILINE
+    ).group(1)
+
+    replacement = re.search(
+        r"""sed -i "s\|\^vcs_tag = run_command\(\.\*\|vcs_tag = '([^']+)'\|" """
+        r"src/meson\.build",
+        configure,
+    )
+    assert replacement, "configure-commands must replace the git call"
+    assert replacement.group(1) == tag
+
+    before = (
+        'grep -qxF "vcs_tag = run_command(vcs_tag_cmd, check: false)'
+        '.stdout().strip()" src/meson.build'
+    )
+    after = f"""grep -qxF "vcs_tag = '{tag}'" src/meson.build"""
+    assert before in configure[: replacement.start()]
+    assert after in configure[replacement.end() :]
+
+
+def run_gamescope_version_commands(tree, vcs_tag_line):
+    """Run the version commands of the element on a src/meson.build."""
+    configure = GAMESCOPE.split("  configure-commands:\n", 1)[1].split(
+        "  install-commands:\n", 1
+    )[0]
+    blocks = re.findall(r"(?m)^    - \|\n((?:^      .*\n)+)", configure)
+    (block,) = [b for b in blocks if "vcs_tag" in b]
+    meson_build = tree / "src" / "meson.build"
+    meson_build.parent.mkdir()
+    meson_build.write_text(
+        "vcs_tag_cmd = ['git', 'describe', '--always', '--tags', '--dirty=+']\n"
+        f"{vcs_tag_line}\n"
+        "version_tag = vcs_tag + ' (' + compiler_name + ')'\n"
+    )
+    # BuildStream runs each command as `sh -c -e <command>`.
+    result = subprocess.run(
+        ["sh", "-c", "-e", textwrap.dedent(block)], cwd=tree, check=False
+    )
+    return result.returncode, meson_build.read_text().splitlines()
+
+
+def test_gamescope_version_commands_replace_only_the_git_call(tmp_path):
+    # The line of src/meson.build at GAMESCOPE_REF.
+    code, lines = run_gamescope_version_commands(
+        tmp_path, "vcs_tag = run_command(vcs_tag_cmd, check: false).stdout().strip()"
+    )
+    tag = re.search(r"(?m)^# Tag (\S+) of OpenGamingCollective/gamescope", GAMESCOPE)
+    assert code == 0
+    assert lines == [
+        "vcs_tag_cmd = ['git', 'describe', '--always', '--tags', '--dirty=+']",
+        f"vcs_tag = '{tag.group(1)}'",
+        "version_tag = vcs_tag + ' (' + compiler_name + ')'",
+    ]
+
+
+def test_gamescope_sandbox_has_the_tools_of_the_version_commands():
+    """The meson stack has bash and coreutils only. Run 51079012226 stopped
+    with `grep: command not found`."""
+    build_depends = GAMESCOPE.split("build-depends:\n", 1)[1].split("\ndepends:\n", 1)[0]
+    for tool in ("grep", "sed"):
+        assert f"- freedesktop-sdk.bst:components/{tool}.bst\n" in build_depends + "\n", tool
+
+
+def test_gamescope_version_commands_fail_when_upstream_changes_the_line(tmp_path):
+    changed = "vcs_tag = run_command(vcs_tag_cmd, check: true).stdout().strip()"
+    code, lines = run_gamescope_version_commands(tmp_path, changed)
+    assert code != 0
+    assert changed in lines
+
+
+CONFIG = REPO / "files/ogc/config"
+SESSION = CONFIG / "usr/share/wayland-sessions/steam-gamescope.desktop"
+
+
+def test_the_manifest_lists_every_config_file():
+    """check-ogc-image.py sees only what the manifest names."""
+    shipped = {p.relative_to(CONFIG).as_posix() for p in CONFIG.rglob("*") if p.is_file()}
+    assert shipped - set(MANIFEST["files"]) == set()
+
+
+def test_the_handheld_session_needs_no_native_steam():
+    """The image has no 32-bit userspace, so Steam is the Flatpak."""
+    entry = dict(
+        line.split("=", 1) for line in SESSION.read_text().splitlines() if "=" in line
+    )
+    compositor, client = entry["Exec"].split(" -- ")
+    assert compositor.split() == ["gamescope", "--steam"]
+    assert client.split()[:3] == ["flatpak", "run", "com.valvesoftware.Steam"]
+    # SDDM hides the entry until the preinstall service has installed Steam.
+    assert entry["TryExec"] == "/var/lib/flatpak/exports/bin/com.valvesoftware.Steam"
+    assert "com.valvesoftware.Steam" in (OGC / "config.bst").read_text()
+
+
+def test_plasma_is_the_default_without_a_last_session():
+    """Without a last session, SDDM selects the first entry by name. Nothing in
+    the variant may select a session or log a user in."""
+    assert SESSION.name > "plasma.desktop"
+    for path in CONFIG.rglob("*"):
+        assert "sddm" not in path.name.lower() and "sddm" not in path.parent.name.lower(), path
+
+
+def test_the_way_back_to_plasma_names_the_session_menu():
+    """SDDM preselects the last session, so a new login alone starts gamescope
+    again. The limit must be in each place that calls Plasma the default."""
+    section = DOC.split("\n## Handheld parts\n", 1)[1].split("\n## ", 1)[0]
+    (way_back,) = [p for p in section.split("\n\n") if "go back to Plasma" in " ".join(p.split())]
+    way_back = " ".join(way_back.split())
+    assert "select Plasma in the session menu" in way_back
+    assert "preselects the last session" in way_back
+    comment = " ".join(
+        line.lstrip("# ") for line in SESSION.read_text().splitlines() if line.startswith("#")
+    )
+    assert "no last session" in comment
+    for text in (" ".join(section.split()), comment):
+        assert "Plasma stays the default" not in text
+
+
+def test_the_document_records_the_handheld_choice():
+    section = DOC.split("\n## Handheld parts\n", 1)[1].split("\n## ", 1)[0]
+    for name in ("steam-gamescope.desktop", "65-ogc-memory.conf", "ogc-steaminput.conf"):
+        assert f"`{name}`" in section, name
+        assert any(f.endswith(f"/{name}") for f in MANIFEST["files"]), name
+    assert "not tested on a real device" in " ".join(section.split())

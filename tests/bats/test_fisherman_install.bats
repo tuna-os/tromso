@@ -106,6 +106,15 @@ run_script_with_disk() {
   [[ "$output" =~ "post-install patch FAILED" ]]
 }
 
+# The OGC variant installs to ext4 (docs/OGC.md).
+@test "fisherman-install.sh: finds an ext4 root to patch" {
+  stub_fisherman 1 "error writing hostname: ostree admin --print-current-dir failed"
+  stub_disk
+  printf '#!/usr/bin/bash\nprintf "/dev/vda1 vfat\\n/dev/vda2 ext4\\n"\n' >"${TMP}/lsblk"
+  run_script_with_disk
+  [[ "$output" =~ "deployment etc/ not found" ]]
+}
+
 @test "fisherman-install.sh: reports the reason the patch could not be applied" {
   stub_fisherman 1 "error writing hostname: ostree admin --print-current-dir failed"
   run_script

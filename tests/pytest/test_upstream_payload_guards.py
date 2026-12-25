@@ -59,6 +59,36 @@ def test_guards_are_present(name):
         assert pattern in text, (name, pattern)
 
 
+@pytest.mark.parametrize("name", UPSTREAM)
+def test_grep_is_in_the_build_sandbox(name):
+    """The minimal sandbox has no grep, so the guards need it named (#735)."""
+    doc = yaml.safe_load((ELEMENTS / name).read_text())
+    assert "freedesktop-sdk.bst:components/grep.bst" in doc["build-depends"], name
+
+
+@pytest.mark.parametrize("name", UPSTREAM)
+def test_guard_stops_when_grep_is_missing(name, tmp_path):
+    """Without grep the passwordless-sudo check finds nothing (#735)."""
+    root = tmp_path / "root"
+    (root / "etc/sudoers.d").mkdir(parents=True)
+    (root / "etc/sudoers.d/90-x").write_text("%wheel ALL=(ALL) NOPASS" + "WD: ALL\n")
+    work = tmp_path / "work"
+    (work / "reviewed").mkdir(parents=True)
+    (work / "reviewed/aurora-common.paths").write_text("")
+    (work / "reviewed/upstream-payload.allowed").write_text("/etc/sudoers.d/90-x\n")
+    empty = tmp_path / "bin"
+    empty.mkdir()
+    result = subprocess.run(
+        ["/bin/sh", "-ec", _guard_script(name, root, None)],
+        cwd=work,
+        env={"PATH": str(empty)},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
+    assert "payload guard: grep is missing" in result.stdout
+
+
 def test_bluefin_common_does_not_use_find():
     text = (ELEMENTS / "bluefin-common.bst").read_text()
     assert not re.search(r"^\s*find\s", text, re.M)
@@ -122,3 +152,16 @@ def test_unreviewed_sensitive_path_fails(name, tmp_path):
 def test_bluefin_common_drops_the_passwordless_bootc_sudoers():
     text = (ELEMENTS / "bluefin-common.bst").read_text()
     assert 'rm -f "%{install-root}%{sysconfdir}/sudoers.d/001-bootc"' in text
+
+
+@pytest.mark.parametrize("name", UPSTREAM)
+def test_upstream_payload_does_not_ship_zsh_configuration(name):
+    """Upstream zsh (kde-linux-deps/zsh.bst) owns /etc/zsh (#533)."""
+    doc = yaml.safe_load((ELEMENTS / name).read_text())
+    copy = 'cp -r system_files/shared/etc/./ "%{install-root}%{sysconfdir}/"'
+    cmds = [c for c in doc["config"]["install-commands"] if copy in c]
+    assert len(cmds) == 1, name
+    lines = [line.strip() for line in cmds[0].splitlines()]
+    remove = 'rm -rf "%{install-root}%{sysconfdir}/zsh"'
+    assert remove in lines, name
+    assert lines.index(remove) > lines.index(copy), name

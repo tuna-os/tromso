@@ -106,7 +106,7 @@ def embed(tmp_path):
 def test_candidate_digest_binds_receipt_and_installers(embed):
     root, media = embed(CANDIDATE)
     assert media["image"] == CANDIDATE
-    assert media["targetImgref"] == TRACKING  # day-2 updates keep the recipe ref
+    assert media["targetImgref"] == TRACKING  # day-2 updates keep the shipped ref
     assert media["ociLayoutPath"] == "/run/rootfsbase/usr/lib/tunaos/payload"
     assert media["platform"] == "linux/amd64"
     layout = root / "usr/lib/tunaos/payload"
@@ -128,4 +128,7 @@ def test_channel_tag_keeps_installer_catalogs(embed):
     root, media = embed(TRACKING)
     assert media["image"] == media["targetImgref"] == TRACKING
     catalog = json.loads((root / "etc/bootc-installer/images.json").read_text())
-    assert catalog == json.loads((REPO / "tromso/src/etc/bootc-installer/images.json").read_text())
+    shipped = json.loads((REPO / "tromso/src/etc/bootc-installer/images.json").read_text())
+    # A medium offers only the image that it carries (test_ogc_installer.py).
+    shipped["images"] = [i for i in shipped["images"] if i["imgref"] == TRACKING]
+    assert catalog == shipped
