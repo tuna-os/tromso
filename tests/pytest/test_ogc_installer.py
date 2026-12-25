@@ -159,7 +159,8 @@ def test_the_iso_has_the_image_of_this_run():
     build = step(iso, "Build the debug ISO")["run"]
     assert "echo localhost/tromso-ogc:latest >tromso/payload_ref" in build
     assert "iso-sd-boot tromso" in build
-    assert "ghcr.io/tuna-os/tromso-ogc" not in (WORKFLOWS / "build-tromso-ogc.yml").read_text()
+    # The ISO of a run never pulls the published image.
+    assert "ghcr.io/tuna-os/tromso-ogc" not in str(iso)
 
 
 @pytest.mark.parametrize("cell", CELLS)

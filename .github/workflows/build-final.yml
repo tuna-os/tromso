@@ -5,10 +5,12 @@ name: Build Final Image
 # stage, sign and publish the image so the Secure Boot key never reaches the
 # build or publication environment.
 #
+# build-tromso-ogc.yml calls it too, with skip_cas_merge.
+#
 # cosign signing is NOT here: its keyless certificate names the workflow file
-# whose job signs, and README.md trusts build-tromso-multirunner.yml. The
-# caller signs this workflow's published `digest` output, so this workflow
-# needs no id-token grant.
+# whose job signs, and README.md trusts build-tromso-multirunner.yml (and
+# build-tromso-ogc.yml for tromso-ogc). The caller signs this workflow's
+# published `digest` output, so this workflow needs no id-token grant.
 
 on:
   workflow_call:
@@ -51,6 +53,11 @@ on:
         required: false
         default: ''
         type: string
+      skip_cas_merge:
+        description: 'Pull single elements instead of merging the CAS archives, for a small disk'
+        required: false
+        default: false
+        type: boolean
       channel_ownership:
         description: 'This architecture owns the bare :latest, :nightly and :stable tags'
         required: false
@@ -208,7 +215,9 @@ jobs:
 
       - name: Download and Merge CAS Chunks
         id: merge
-        if: inputs.one_machine_runner == '' && steps.element_cache.outputs.complete != 'true'
+        if: >-
+          inputs.one_machine_runner == '' && !inputs.skip_cas_merge &&
+          steps.element_cache.outputs.complete != 'true'
         env:
           MATRIX_KEYS: ${{ inputs.matrix_keys }}
           CACHE_KEYS: ${{ inputs.cache_keys }}
@@ -274,8 +283,10 @@ jobs:
         env:
           EXTRA_CAS: ${{ inputs.extra_cas_artifacts }}
         run: |
+          mkdir -p ~/.cache/buildstream
           for name in $EXTRA_CAS; do
             zstd -dc "extra-cas/${name}/${name}.tar.zst" | tar -xf - -C ~/.cache/buildstream
+            rm -f "extra-cas/${name}/${name}.tar.zst"
           done
           rm -rf extra-cas
 
@@ -309,7 +320,7 @@ jobs:
       # changes a file of the key with every commit.
       - name: Restore the junction sources
         id: sources
-        if: inputs.one_machine_runner != ''
+        if: inputs.one_machine_runner != '' || inputs.skip_cas_merge
         uses: actions/cache/restore@v6.1.0
         with:
           path: ~/.cache/buildstream/sources
@@ -328,15 +339,21 @@ jobs:
 
       # After the image version: it is part of the elements' cache keys.
       - name: Pull every element GHCR has
-        if: inputs.one_machine_runner != ''
+        if: inputs.one_machine_runner != '' || inputs.skip_cas_merge
         env:
+          ONE_MACHINE_RUNNER: ${{ inputs.one_machine_runner }}
+          # A variant pulls the elements of the default image.
+          IMAGE_NAME: ${{ env.CACHE_IMAGE }}
           BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf ${{ inputs.bst_options }}
           FINAL_TARGET: ${{ inputs.final_target }}
         run: |
+          command -v oras >/dev/null || { echo "::error::oras is not installed"; exit 1; }
           scripts/one-machine-build.sh pull
-          # In the background, so a machine that is reclaimed loses only what
-          # it was building.
-          scripts/one-machine-build.sh watch
+          # Only on the large machine. In the background, so a machine that is
+          # reclaimed loses only what it was building.
+          if [ -n "$ONE_MACHINE_RUNNER" ]; then
+            scripts/one-machine-build.sh watch
+          fi
 
       # Before the build adds gigabytes of other sources.
       - name: Save the junction sources
@@ -454,6 +471,9 @@ jobs:
           echo "image_ref=${IMAGE_NAME}:${OCI_IMAGE_VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Verify + lint
+        env:
+          # `just lint` takes the image name from this variable.
+          BUILD_IMAGE_NAME: ${{ inputs.image_name }}
         run: |
           sudo podman images
           just lint
@@ -482,16 +502,18 @@ jobs:
         run: |
           mnt=$(sudo podman image mount "localhost/${IMAGE_REF}")
           sudo python3 scripts/check-ogc-image.py "$mnt"
+          # The wpctl of ogc/wpctl.bst, not the one of the junction.
+          sudo grep -qa 'is disabled when run from Steam' "$mnt/usr/bin/wpctl"
           sudo podman image umount "localhost/${IMAGE_REF}" >/dev/null
 
-      # Nothing else boots this image yet (no ISO), so the gate is here.
+      # The boot gate of the image that is published.
       - name: Boot the OGC image
         if: inputs.image_name == 'tromso-ogc'
         env:
           IMAGE_REF: ${{ steps.export.outputs.image_ref }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf imagemagick
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf imagemagick skopeo
           df -h /
           mkdir -p logs
           sudo scripts/ogc-boot-test.sh "localhost/${IMAGE_REF}" logs/boot

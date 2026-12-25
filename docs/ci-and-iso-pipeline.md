@@ -40,6 +40,14 @@ elements/**  ──►  Build Tromso (Multi-Runner)  ──►  ghcr.io/tuna-os/
               LUKS Install End-to-End Test (PR round-robin / weekly / dispatch)
 ```
 
+### OGC variant (`build-tromso-ogc.yml`)
+
+On `main`, a scheduled or dispatched run publishes
+`ghcr.io/tuna-os/tromso-ogc` after its own boot gate ([OGC.md](OGC.md)). The
+job `publish` calls `build-final.yml` with `skip_cas_merge`, and the job
+`sign_final` makes the two signatures. The keyless identity of `tromso-ogc` is
+`build-tromso-ogc.yml`. No stable promotion includes this image.
+
 ### Multi-runner build (`build-tromso-multirunner.yml`)
 
 The plan, core, and parallel dependency chunks (steps 1-3) use the shared
@@ -56,14 +64,15 @@ instructions in README.md use that identity. `build-final.yml` has no
 
 The second signature uses the private key that matches `cosign.pub`. The jobs
 get it from the `COSIGN_PRIVATE_KEY` secret of the `release` environment
-(#618). The `Sign image (cosign key)` step in both `sign_final` jobs fails the
+(#618). The `Sign image (cosign key)` step in each `sign_final` job fails the
 job when the secret is unset, so no unsigned image reaches the signing record
 unnoticed. The step turns off the cosign 3 bundle format and writes the
 `sha256-<digest>.sig` tag, because the container tools on installed machines
 read only that tag (#741). The container policy requires a key signature for
-`ghcr.io/tuna-os/tromso`, but not for `tromso-ogc`. Images built from `main`
-after PR #731 carry the policy, and a machine gets it only when it updates to
-such an image. A machine with this policy refuses a
+`ghcr.io/tuna-os/tromso` and `ghcr.io/tuna-os/tromso-ogc`. Images built from
+`main` after PR #731 carry the `tromso` rule (the `tromso-ogc` rule came later,
+#550), and a machine gets a rule only when it updates to such an image. A
+machine with this policy refuses a
 registry update or rollback to an image published before key signing, including
 a `:stable` rolled back to such a digest. `promote-stable.yml` and
 `rollback-stable.yml` therefore do not move `:stable` to a digest without the

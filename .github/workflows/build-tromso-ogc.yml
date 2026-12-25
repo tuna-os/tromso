@@ -7,6 +7,10 @@ name: Build Tromso OGC
 # - it has its own concurrency group;
 # - it reads the CAS caches of the default build and writes none of them.
 #
+# On main, the jobs `publish` and `sign_final` publish and sign
+# ghcr.io/tuna-os/tromso-ogc after the boot gate of the job `image`. Every other
+# job is read only. cosign signs in this file: its keyless certificate names it.
+#
 # A pull request runs all jobs, but only when a file of the variant or a gate
 # script changes. This workflow has no required check, so the path
 # filter is allowed (AGENTS.md).
@@ -408,8 +412,8 @@ jobs:
           if-no-files-found: ignore
 
   # The live ISO of the variant and its install tests (#763). The ISO has the
-  # image that `boot_on_published_base` below composed and booted, because
-  # ghcr.io has no tromso-ogc image yet (#729). Nothing is published.
+  # image that `boot_on_published_base` below composed and booted, so that a
+  # pull request tests it too. These jobs publish nothing.
   iso:
     name: Build the OGC live ISO
     needs: boot_on_published_base
@@ -719,7 +723,8 @@ jobs:
   # The full image: the same target, export and policy tests as the default
   # image (build-final.yml), then a boot. It is not a call of build-final.yml,
   # because that needs write access to packages and pushes caches even with the
-  # push off. Nothing leaves this job except the logs.
+  # push off. Nothing leaves this job except the logs. It runs on pull requests
+  # too, and it is the gate of the job `publish`.
   image:
     name: Compose, test and boot the full OGC image
     needs: [kernel, userland, patched]
@@ -943,7 +948,89 @@ jobs:
           retention-days: 30
           if-no-files-found: ignore
 
-  # The publish and signing jobs, and the image-installer.yml cell that pulls
-  # the published image, wait for the signing key (#729). So this workflow stays
-  # read-only. The ISO and the install tests (#763) are the jobs `iso`,
-  # `plain_install` and `luks_install` above.
+  # The published image: the steps of the default image (build-final.yml), with
+  # its Secure Boot signing and its checks. Main only, never on a pull request,
+  # and only after the boot gate of the job `image`.
+  publish:
+    name: Publish the OGC image
+    needs: [kernel, userland, patched, image]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    concurrency:
+      group: ogc-publish-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+      security-events: write # Trivy SARIF upload
+    uses: $/.github/workflows/build-final.yml
+    with:
+      image_name: tromso-ogc
+      bst_options: -o flavor ogc
+      extra_cas_artifacts: ogc-kernel-cas ogc-userland-cas ogc-patched-cas
+      architecture: x86_64
+      runner: ubuntu-24.04
+      channel_ownership: true
+      final_target: oci/tromso.bst
+      matrix_keys: '[]'
+      cache_keys: '{}'
+      push_image: true
+      # The core and chunk CAS do not fit on this disk next to the image.
+      skip_cas_merge: true
+    secrets:
+      # Only the isolated secure_boot_sign job of build-final.yml reads these.
+      TUNAOS_SB_KEY: ${{ secrets.TUNAOS_SB_KEY }}
+      TUNAOS_SB_CERT: ${{ secrets.TUNAOS_SB_CERT }}
+
+  # As sign_final of build-tromso-multirunner.yml, without a release candidate:
+  # this image has no stable channel. No checkout: no repository code runs here.
+  sign_final:
+    name: Sign the OGC image
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.digest != '' }}
+    runs-on: ubuntu-24.04
+    environment: release # branch-limited to main by the owner (#478)
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # cosign pushes the signature to GHCR
+      id-token: write # cosign keyless signing (Sigstore/Fulcio OIDC)
+    env:
+      IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}
+      IMAGE_NAME: tromso-ogc
+    steps:
+      - name: Setup ORAS
+        uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128  # v2.0.4
+
+      - name: Login to GHCR
+        run: echo "$GITHUB_TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
+
+      - name: Sign image (cosign keyless)
+        env:
+          IMAGE_DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          cosign sign --yes \
+            "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
+
+      - name: Sign image (cosign key)
+        # The installed policy requires this key-based signature; keyless
+        # signing alone is insufficient.
+        env:
+          IMAGE_DIGEST: ${{ needs.publish.outputs.digest }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          if [ -z "$COSIGN_PRIVATE_KEY" ]; then
+            echo "::error::COSIGN_PRIVATE_KEY is required to sign Tromso updates" >&2
+            exit 1
+          fi
+          # cosign 3 defaults to bundles; containers/image reads only the .sig tag.
+          cosign sign --yes --key env://COSIGN_PRIVATE_KEY \
+            --use-signing-config=false --new-bundle-format=false \
+            "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"

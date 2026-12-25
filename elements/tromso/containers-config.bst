@@ -32,6 +32,13 @@ config:
                         "keyPath": "/usr/lib/pki/containers/tromso.pub",
                         "signedIdentity": { "type": "matchRepository" }
                     }
+                ],
+                "ghcr.io/tuna-os/tromso-ogc": [
+                    {
+                        "type": "sigstoreSigned",
+                        "keyPath": "/usr/lib/pki/containers/tromso.pub",
+                        "signedIdentity": { "type": "matchRepository" }
+                    }
                 ]
             }
         }
@@ -45,6 +52,8 @@ config:
     install -Dm644 /dev/stdin "%{install-root}/etc/containers/registries.d/tuna-os-tromso.yaml" <<'EOF'
     docker:
       ghcr.io/tuna-os/tromso:
+        use-sigstore-attachments: true
+      ghcr.io/tuna-os/tromso-ogc:
         use-sigstore-attachments: true
     EOF
 

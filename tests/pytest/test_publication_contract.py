@@ -240,7 +240,11 @@ def test_readme_verifier_identity_is_not_widened():
     assert not any("build-final" in identity for identity in identities)
 
 
-SIGNING_WORKFLOWS = ("build-tromso-multirunner.yml", "build-iso.yml")
+SIGNING_WORKFLOWS = (
+    "build-tromso-multirunner.yml",
+    "build-tromso-ogc.yml",
+    "build-iso.yml",
+)
 OTHER_REFS = (
     "refs/heads/feature",
     "refs/heads/main-2",

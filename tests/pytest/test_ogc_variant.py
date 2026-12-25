@@ -1,6 +1,6 @@
 """The OGC variant must stay pinned, separate and complete (docs/OGC.md).
 
-Source inspection and small shell fixtures: no BuildStream, no network, stdlib only.
+Source inspection and small shell fixtures: no BuildStream, no network.
 """
 
 import json
@@ -11,6 +11,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 OGC = REPO / "elements" / "ogc"
@@ -20,6 +21,12 @@ LINUX = (OGC / "linux.bst").read_text()
 DOC = (REPO / "docs/OGC.md").read_text()
 WORKFLOW = (REPO / ".github/workflows/build-tromso-ogc.yml").read_text()
 DEFAULT = (REPO / ".github/workflows/build-tromso-multirunner.yml").read_text()
+FINAL = (REPO / ".github/workflows/build-final.yml").read_text()
+JOBS = yaml.safe_load(WORKFLOW)["jobs"]
+FINAL_JOBS = yaml.safe_load(FINAL)["jobs"]
+DEFAULT_JOBS = yaml.safe_load(DEFAULT)["jobs"]
+# The only jobs that can write anything, and only on main.
+RELEASE_JOBS = {"publish", "sign_final"}
 
 GAMESCOPE_REF = "4246b87f49d6116d5f863131dcc401fc52840644"
 GAMESCOPE_OPTIONS = {
@@ -161,7 +168,10 @@ def test_the_variant_reads_the_default_caches_only():
 def test_ogc_workflow_safety_constraints():
     """build-tromso-ogc.yml satisfies the automated workflow safety checks."""
     assert not re.search(r"\b(pull_request_target|workflow_run)\b", WORKFLOW)
-    assert not re.search(r":\s*write\b", WORKFLOW)
+    for name, job in JOBS.items():
+        if name not in RELEASE_JOBS:
+            assert "write" not in job.get("permissions", {}).values(), name
+    assert yaml.safe_load(WORKFLOW)["permissions"] == {"contents": "read"}
     for ref in re.findall(r"^\s*(?:-\s*)?uses:\s*([^\s#]+)", WORKFLOW, re.M):
         if ref.startswith(("actions/", "./", "$/", "docker://")):
             continue
@@ -738,20 +748,163 @@ def test_the_fetch_retry_waits_are_60_and_300_seconds():
     assert "${FETCH_RETRY_WAITS:-60 300}" in _job("image")
 
 
-def test_the_workflow_publishes_nothing():
-    for command in ("podman push", "buildah push", "skopeo copy", "oras push", "cosign",
-                    "id-token", "one-machine-build.sh watch", "secrets.", "secrets:"):
-        assert command not in WORKFLOW, command
-    assert not re.search(r":\s*write\b", WORKFLOW)
-    # The only calls of other workflows are the two install tests, read only.
-    calls = re.findall(r"^\s*uses:\s*((?:\$|\.)/\S+)", WORKFLOW, re.MULTILINE)
-    assert calls == [
-        "$/.github/workflows/test-plain-install.yml",
-        "$/.github/workflows/test-luks-install.yml",
-    ]
+def test_no_other_job_publishes_anything():
+    """Pull requests run these jobs only: publish and sign are gated to main."""
+    for name, job in JOBS.items():
+        if name in RELEASE_JOBS:
+            continue
+        text = yaml.safe_dump(job)
+        for command in ("podman push", "buildah push", "skopeo copy", "oras push", "cosign",
+                        "id-token", "one-machine-build.sh watch", "secrets.", "secrets:"):
+            assert command not in text, f"{name}: {command}"
+        assert "write" not in job.get("permissions", {}).values(), name
+    calls = {name: job["uses"] for name, job in JOBS.items() if "uses" in job}
+    assert calls == {
+        "plain_install": "$/.github/workflows/test-plain-install.yml",
+        "luks_install": "$/.github/workflows/test-luks-install.yml",
+        "publish": "$/.github/workflows/build-final.yml",
+    }
     for job in ("plain_install", "luks_install"):
-        permissions = re.search(r"(?m)^    permissions:\n((?:      .*\n)+)", _job(job)).group(1)
-        assert permissions.split() == ["contents:", "read", "actions:", "read"], job
+        assert JOBS[job]["permissions"] == {"contents": "read", "actions": "read"}, job
+
+
+def test_publish_runs_on_main_only_and_after_the_boot_gate():
+    job = JOBS["publish"]
+    assert job["needs"] == ["kernel", "userland", "patched", "image"]
+    # No status function: a failed or skipped need skips the publish.
+    assert " ".join(job["if"].split()) == (
+        "github.ref == 'refs/heads/main' && "
+        "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
+    )
+    assert job["with"] == {
+        "image_name": "tromso-ogc",
+        "bst_options": "-o flavor ogc",
+        "extra_cas_artifacts": "ogc-kernel-cas ogc-userland-cas ogc-patched-cas",
+        "architecture": "x86_64",
+        "runner": "ubuntu-24.04",
+        "channel_ownership": True,
+        "final_target": "oci/tromso.bst",
+        "matrix_keys": "[]",
+        "cache_keys": "{}",
+        "push_image": True,
+        "skip_cas_merge": True,
+    }
+    assert job["secrets"] == {
+        name: f"${{{{ secrets.{name} }}}}" for name in ("TUNAOS_SB_KEY", "TUNAOS_SB_CERT")
+    }
+    assert job["permissions"] == {
+        "contents": "read", "packages": "write", "security-events": "write",
+    }
+
+
+def _sign_step(job, name):
+    (step,) = [s for s in job["steps"] if s.get("name") == name]
+    return step
+
+
+def test_signing_is_that_of_the_default_image():
+    job = JOBS["sign_final"]
+    assert job["needs"] == "publish"
+    assert "needs.publish.result == 'success'" in job["if"]
+    assert "needs.publish.outputs.digest != ''" in job["if"]
+    assert job["environment"] == "release"
+    assert job["permissions"] == {"contents": "read", "packages": "write", "id-token": "write"}
+    assert job["env"]["IMAGE_NAME"] == "tromso-ogc"
+    for name in ("Sign image (cosign keyless)", "Sign image (cosign key)"):
+        step = _sign_step(job, name)
+        assert step["run"] == _sign_step(DEFAULT_JOBS["sign_final"], name)["run"]
+        assert step["env"]["IMAGE_DIGEST"] == "${{ needs.publish.outputs.digest }}"
+    # No checkout, no release candidate: stable promotion does not see it.
+    text = yaml.safe_dump(job)
+    for word in ("actions/checkout", "upload-artifact", "release-candidate"):
+        assert word not in text, word
+
+
+def test_signing_fails_without_the_private_key(tmp_path):
+    cosign = tmp_path / "cosign"
+    cosign.write_text("#!/bin/sh\nexit 0\n")
+    cosign.chmod(0o755)
+    result = subprocess.run(
+        ["bash", "-e", "-c", _sign_step(JOBS["sign_final"], "Sign image (cosign key)")["run"]],
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}",
+             "COSIGN_PRIVATE_KEY": "", "IMAGE_DIGEST": "sha256:example"},
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode != 0
+    assert "COSIGN_PRIVATE_KEY is required" in result.stderr
+
+
+def _final_step(name):
+    return _sign_step(FINAL_JOBS["build"], name)
+
+
+def test_the_cas_merge_is_off_only_on_request():
+    inputs = yaml.safe_load(FINAL)[True]["workflow_call"]["inputs"]
+    assert inputs["skip_cas_merge"]["default"] is False
+    assert "!inputs.skip_cas_merge" in _final_step("Download and Merge CAS Chunks")["if"]
+    for name in ("Restore the junction sources", "Pull every element GHCR has"):
+        assert _final_step(name)["if"] == (
+            "inputs.one_machine_runner != '' || inputs.skip_cas_merge"
+        ), name
+    names = [step.get("name") for step in FINAL_JOBS["build"]["steps"]]
+    assert names.index("Generate image version") < names.index("Pull every element GHCR has")
+    assert names.index("Pull every element GHCR has") < names.index("Build Final Target")
+    # The default callers keep the merge.
+    assert "skip_cas_merge" not in DEFAULT
+
+
+@pytest.mark.parametrize(("runner", "calls"), [("", ["pull"]), ("big", ["pull", "watch"])])
+def test_only_the_large_machine_pushes_elements(runner, calls, tmp_path):
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (scripts / "one-machine-build.sh").write_text('#!/bin/sh\necho "$1 $IMAGE_NAME" >>calls\n')
+    (scripts / "one-machine-build.sh").chmod(0o755)
+    (tmp_path / "oras").write_text("#!/bin/sh\n")
+    (tmp_path / "oras").chmod(0o755)
+    step = _final_step("Pull every element GHCR has")
+    # The variant pulls the elements of the default image.
+    assert step["env"]["IMAGE_NAME"] == "${{ env.CACHE_IMAGE }}"
+    assert step["env"]["ONE_MACHINE_RUNNER"] == "${{ inputs.one_machine_runner }}"
+    subprocess.run(
+        ["bash", "-e", "-c", step["run"]], cwd=tmp_path, check=True,
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}",
+             "IMAGE_NAME": "tromso", "ONE_MACHINE_RUNNER": runner},
+    )
+    assert (tmp_path / "calls").read_text().splitlines() == [f"{c} tromso" for c in calls]
+
+
+def test_the_parts_unpack_into_an_empty_cache_one_by_one(tmp_path):
+    """Without the CAS merge, no earlier step makes the cache directory."""
+    names = ("ogc-kernel-cas", "ogc-userland-cas")
+    for name in names:
+        (tmp_path / "extra-cas" / name).mkdir(parents=True)
+        (tmp_path / "extra-cas" / name / f"{name}.tar.zst").touch()
+    (tmp_path / "zstd").write_text("#!/bin/bash\nls extra-cas/*/*.tar.zst >>seen\necho >>seen\n")
+    (tmp_path / "tar").write_text('#!/bin/bash\n[ -d "${@: -1}" ] && cat >/dev/null\n')
+    for stub in ("zstd", "tar"):
+        (tmp_path / stub).chmod(0o755)
+    subprocess.run(
+        ["bash", "-e", "-o", "pipefail", "-c",
+         _final_step("Unpack the CAS artifacts of this run")["run"]],
+        cwd=tmp_path, check=True,
+        env={**os.environ, "HOME": str(tmp_path), "EXTRA_CAS": " ".join(names),
+             "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+    )
+    seen = (tmp_path / "seen").read_text().split("\n\n")
+    assert [block.count(".tar.zst") for block in seen if block] == [2, 1]
+
+
+def test_the_published_variant_passes_the_checks_of_the_image_job():
+    # `just lint` takes the image name from this variable.
+    assert _final_step("Verify + lint")["env"]["BUILD_IMAGE_NAME"] == "${{ inputs.image_name }}"
+    verify = _final_step("Verify the OGC parts")["run"]
+    assert "sudo grep -qa 'is disabled when run from Steam' \"$mnt/usr/bin/wpctl\"" in verify
+    assert " skopeo" in _final_step("Boot the OGC image")["run"]
+
+
+def test_the_document_names_the_signed_image():
+    assert "build-tromso-ogc\\.yml@refs/heads/main$" in (REPO / "README.md").read_text()
+    assert "- [ ] Publish and sign the image" in DOC
 
 
 @pytest.mark.parametrize(
