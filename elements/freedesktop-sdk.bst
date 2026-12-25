@@ -77,7 +77,9 @@ config:
     # not the Flatpak runtime, as its easy to bundle when needed.
     components/zenity.bst: gnome-build-meta.bst:void/zenity.bst
 
-    # Tromso keeps its own module certificate (Tromso's Secure Boot key).
+    # Keep Tromso's module-certificate input: fdsdk-config.sh adds it to the
+    # trusted-key set when present. The default kernel embeds a separate
+    # per-build signing key, so this override does not conflict.
     # Dakota points this at its own core/linux-module-cert.bst.
     components/linux-module-cert.bst: kde-linux-system/linux-module-cert.bst
     components/_private/systemd-base.bst: gnome-build-meta.bst:core-deps/systemd-base.bst

@@ -1,0 +1,91 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] linux: sign Tromso default kernel modules per build
+
+IMA_ARCH_POLICY adds a module-appraisal rule with Secure Boot enabled. Keep
+that policy enabled and build a fresh RSA module-signing key in the sandbox
+tmpfs for the default kernel. Kbuild strips modules before signing them during
+modules_install; retain the upstream no-post-build-strip setting, verify every
+installed module trailer, and remove the private key before the artifact is
+created.
+
+The kernel is intentionally no longer reproducible. Do not merge this change
+until the Secure Boot boot test in step 4 of Tromso issue #516 confirms that
+the modules load.
+
+---
+ elements/components/linux.bst | 58 +++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 57 insertions(+), 1 deletion(-)
+
+diff --git a/elements/components/linux.bst b/elements/components/linux.bst
+--- a/elements/components/linux.bst
++++ b/elements/components/linux.bst
+@@ -110,4 +110,39 @@
+   - |
+-    make -j1 olddefconfig
++    test "$(stat -f -c %T /tmp)" = tmpfs
++    umask 077
++    mkdir -p /tmp/tromso-modsign
++    cat >/tmp/tromso-modsign/x509.genkey <<'EOF'
++    [ req ]
++    default_bits = 4096
++    distinguished_name = req_distinguished_name
++    prompt = no
++    string_mask = utf8only
++    x509_extensions = myexts
++
++    [ req_distinguished_name ]
++    O = Tromso
++    CN = Tromso default kernel build-time module key
++
++    [ myexts ]
++    basicConstraints=critical,CA:FALSE
++    keyUsage=digitalSignature
++    subjectKeyIdentifier=hash
++    authorityKeyIdentifier=keyid
++    EOF
++    openssl req -new -nodes -utf8 -sha512 -days 36500 -batch -x509 \
++      -config /tmp/tromso-modsign/x509.genkey -outform PEM \
++      -out /tmp/tromso-modsign/signing_key.pem \
++      -keyout /tmp/tromso-modsign/signing_key.pem
++    scripts/config --file .config --enable MODULE_SIG
++    scripts/config --file .config --enable MODULE_SIG_ALL
++    scripts/config --file .config --enable IMA_ARCH_POLICY
++    scripts/config --file .config --set-str MODULE_SIG_KEY \
++      /tmp/tromso-modsign/signing_key.pem
++    scripts/config --file .config --set-str MODULE_SIG_HASH sha512
++    make -j1 olddefconfig
++    grep -qx 'CONFIG_MODULE_SIG=y' .config
++    grep -qx 'CONFIG_MODULE_SIG_ALL=y' .config
++    grep -qx 'CONFIG_MODULE_SIG_KEY="/tmp/tromso-modsign/signing_key.pem"' .config
++    grep -qx 'CONFIG_IMA_ARCH_POLICY=y' .config
+ 
+   - |
+@@ -137,5 +172,26 @@
+     install -Dm644 System.map "%{install-root}%{indep-libdir}/modules/${release}/System.map"
+     install -Dm644 .config "%{install-root}%{indep-libdir}/modules/${release}/config"
+     ZSTD_CLEVEL=19 make -j1 INSTALL_MOD_PATH="%{install-root}%{prefix}" INSTALL_MOD_STRIP=1 modules_install
++    modules='%{install-root}%{indep-libdir}/modules'
++    unsigned=$(find "${modules}" -type f \( -name '*.ko' -o -name '*.ko.zst' \) -print0 | while IFS= read -r -d '' module; do
++      if [[ "${module}" == *.ko.zst ]]; then
++        signature=$(zstd -dcq "${module}" | tail -c 28)
++      else
++        signature=$(tail -c 28 "${module}")
++      fi
++      if ! printf '%s' "${signature}" | grep -qa 'Module signature appended'; then
++        printf '%s\n' "${module}"
++      fi
++    done)
++    if [ -n "${unsigned}" ]; then
++      echo "modules with no signature:" >&2
++      echo "${unsigned}" >&2
++      exit 1
++    fi
++    rm -rf /tmp/tromso-modsign
++    if grep -rlE 'BEGIN (RSA |EC )?PRIVATE KEY' '%{install-root}'; then
++      echo "a private key is in the artifact" >&2
++      exit 1
++    fi
+ 
+   - |
+-- 
+2.45.2
