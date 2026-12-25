@@ -38,7 +38,8 @@ workflows:
         - 'github/codeql-action@v4.39.7'
     '.github/workflows/drop-bot-review-requests.yml': []
     '.github/workflows/image-installer.yml': []
-    '.github/workflows/promote-stable.yml': []
+    '.github/workflows/promote-stable.yml':
+        - 'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab'
     '.github/workflows/proto-installer-upstream.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/rollback-stable.yml':

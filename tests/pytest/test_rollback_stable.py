@@ -66,7 +66,11 @@ jq -er --arg tag "${ref##*:}" '.[$tag]' <<< "$FAKE_TAGS"
 """
 COSIGN = """
 echo "cosign $*" >> "$CALLS"
-[[ " $SIGNED " == *" ${2##*@} "* ]]
+case " $* " in
+  *" --key "*) signed=$KEY_SIGNED ;;
+  *) signed=$SIGNED ;;
+esac
+[[ " $signed " == *" ${2##*@} "* ]]
 """
 
 
@@ -74,10 +78,13 @@ def rollback_job():
     return workflow("rollback-stable.yml")["jobs"]["rollback"]
 
 
-def verify(tmp_path, tags, signed, **env):
+def verify(tmp_path, tags, signed, key_signed=None, **env):
+    """`signed` have the keyless signature; `key_signed` defaults to the same."""
+    key_signed = signed if key_signed is None else key_signed
     return run(tmp_path, step(rollback_job(), "Verify target signatures")["run"],
                {"sudo": SUDO, "skopeo": SKOPEO, "cosign": COSIGN},
-               TARGET_SHA=SHA, FAKE_TAGS=json.dumps(tags), SIGNED=" ".join(signed), **env)
+               TARGET_SHA=SHA, FAKE_TAGS=json.dumps(tags), SIGNED=" ".join(signed),
+               KEY_SIGNED=" ".join(key_signed), **env)
 
 
 ALL_TAGS = {SHA: DIGEST, f"{SHA}-aarch64": ARM_DIGEST, "stable-aarch64": "sha256:" + "d" * 64}
@@ -116,7 +123,12 @@ def test_rollback_trusts_only_the_main_image_build(tmp_path):
     result, calls, output = verify(tmp_path, ALL_TAGS, [DIGEST, ARM_DIGEST])
     assert result.returncode == 0, result.stderr
     assert output == f"digest={DIGEST}\naarch64_digest={ARM_DIGEST}\n"
-    checks = [c for c in calls if c.startswith("cosign ")]
+    cosign = [c for c in calls if c.startswith("cosign ")]
+    assert [c for c in cosign if "--key" in c] == [
+        f"cosign verify {IMAGE}@{digest} --key cosign.pub --new-bundle-format=false"
+        for digest in (DIGEST, ARM_DIGEST)
+    ]
+    checks = [c for c in cosign if "--key" not in c]
     assert [c.split()[2] for c in checks] == [f"{IMAGE}@{DIGEST}", f"{IMAGE}@{ARM_DIGEST}"]
     signer = "https://github.com/tuna-os/tromso/.github/workflows/build-tromso-multirunner.yml@refs/heads/"
     for check in checks:
@@ -136,6 +148,30 @@ def test_unverified_target_stops_the_rollback(tmp_path, tags, signed):
     result, _, output = verify(tmp_path, tags, signed)
     assert result.returncode != 0
     assert "digest=" not in output
+
+
+def test_target_without_a_key_signature_stops_the_rollback(tmp_path):
+    """Installed machines refuse it, so :stable must not move to it (#659)."""
+    result, _, output = verify(tmp_path, ALL_TAGS, [DIGEST, ARM_DIGEST], key_signed=[ARM_DIGEST])
+    assert result.returncode != 0
+    assert "digest=" not in output
+    assert "key signature" in result.stdout
+
+
+def test_aarch64_without_a_key_signature_is_not_moved(tmp_path):
+    result, _, output = verify(tmp_path, ALL_TAGS, [DIGEST, ARM_DIGEST], key_signed=[DIGEST])
+    assert result.returncode == 0, result.stderr
+    assert "aarch64_digest=" not in output
+    assert "aarch64_incomplete=" in output
+
+
+def test_runbook_manual_restore_checks_the_key_signature():
+    runbook = (REPO / "runbooks/rollback-a-bad-stable-release.md").read_text()
+    restore = runbook.split("To restore the tag manually", 1)[1].split("## 5.", 1)[0]
+    command = restore.replace("\\\n", " ")
+    check = 'cosign verify "${IMAGE}@${DIGEST}" --key cosign.pub --new-bundle-format=false'
+    assert check in " ".join(command.split())
+    assert command.index("--key cosign.pub") < command.index("skopeo copy")
 
 
 @pytest.mark.parametrize("tags,signed,warns", [
@@ -193,6 +229,46 @@ def test_rollback_copies_the_verified_digests(tmp_path, arm):
         expected += [(arm, "stable-aarch64"), (arm, "stable-rollback-20260101-0000-aarch64")]
     assert calls == [f"skopeo copy --preserve-digests docker://{IMAGE}@{digest} docker://{IMAGE}:{tag}"
                      for digest, tag in expected]
+
+
+# ── promotion ────────────────────────────────────────────────────────────────
+
+KEY_CHECK = "Verify the candidate key signature"
+
+
+def promote_job():
+    return workflow("promote-stable.yml")["jobs"]["promote"]
+
+
+def test_key_signature_is_verified_before_promotion():
+    steps = promote_job()["steps"]
+    names = [s.get("name") for s in steps]
+    check = names.index(KEY_CHECK)
+    assert names.index("Install cosign") < check
+    assert check < names.index("Publish verified digest and fast-forward stable")
+    for item in steps:
+        assert "if" not in item and "continue-on-error" not in item
+    installer = step(promote_job(), "Install cosign")["uses"]
+    assert re.fullmatch(r"sigstore/cosign-installer@[0-9a-f]{40}", installer)
+    lock = yaml.safe_load((WORKFLOWS / "actions.lock").read_text())
+    assert lock["workflows"][".github/workflows/promote-stable.yml"] == [installer]
+
+
+@pytest.mark.parametrize("key_signed", [[DIGEST], []])
+def test_promotion_requires_the_key_signature(tmp_path, key_signed):
+    """Installed machines refuse a digest without it (#659)."""
+    check = step(promote_job(), KEY_CHECK)
+    assert check["env"]["DIGEST"] == "${{ needs.candidate.outputs.digest }}"
+    result, calls, _ = run(tmp_path, check["run"], {"cosign": COSIGN, "gh": """
+echo "gh $*" >> "$CALLS"
+echo "public key"
+"""}, DIGEST=DIGEST, SIGNED="", KEY_SIGNED=" ".join(key_signed),
+        GH_TOKEN="token", RUNNER_TEMP=str(tmp_path))
+    assert (result.returncode == 0) == bool(key_signed), result.stderr
+    assert calls == [
+        "gh api repos/tuna-os/tromso/contents/cosign.pub?ref=main -H Accept: application/vnd.github.raw+json",
+        f"cosign verify {IMAGE}@{DIGEST} --key {tmp_path}/cosign.pub --new-bundle-format=false",
+    ]
 
 
 # ── promotion alert ──────────────────────────────────────────────────────────

@@ -5,7 +5,8 @@ name: Rollback :stable
 # tags.
 #
 #   1. Verify ghcr.io/tuna-os/tromso:<target_sha> exists.
-#   2. cosign verify its digest: only an image that the main build signed can
+#   2. cosign verify its digest: only an image that the main build signed, and
+#      that has the cosign.pub key signature installed machines require, can
 #      become :stable. A dry run does this check too.
 #   3. skopeo copy --preserve-digests that digest onto :stable (+ dated
 #      rollback tag). :stable-aarch64 moves too, if it exists and the target
@@ -72,12 +73,14 @@ jobs:
           verify() {
             cosign verify "${IMAGE}@$1" \
               --certificate-identity-regexp "^https://github\.com/${GITHUB_REPOSITORY}/\.github/workflows/build-tromso-multirunner\.yml@refs/heads/main\$" \
-              --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null &&
+            # Installed machines refuse a digest without this signature.
+            cosign verify "${IMAGE}@$1" --key cosign.pub --new-bundle-format=false > /dev/null
           }
 
           DIGEST=$(sudo skopeo inspect --format '{{.Digest}}' "docker://${IMAGE}:${TARGET_SHA}")
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::invalid target digest '$DIGEST'"; exit 1; }
-          verify "$DIGEST" || { echo "::error::${DIGEST} does not pass cosign verify for the main image build"; exit 1; }
+          verify "$DIGEST" || { echo "::error::${DIGEST} lacks the main build signature or the cosign.pub key signature"; exit 1; }
           echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
 
           # aarch64 images are built only on request, so many commits have

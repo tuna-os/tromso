@@ -5,6 +5,7 @@ The script runs here with stub tools and a stub guest; CI runs it in QEMU.
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -20,6 +21,8 @@ TRIGGERS = [
     "elements/tromso/containers-signing-key.bst",
     "cosign.pub",
     "scripts/update-policy-test.sh",
+    "scripts/stage-container-policy.py",
+    "scripts/signed-update-ssh-credentials.sh",
     ".github/workflows/test-update-policy.yml",
 ]
 LATEST = "sha256:" + "1" * 64
@@ -70,6 +73,12 @@ def _classify(tmp_path, path, event="pull_request", base="main"):
         },
     )
     return dict(line.split("=", 1) for line in output.read_text().splitlines())["update-policy"]
+
+
+def test_every_script_the_vm_test_runs_is_a_trigger():
+    used = set(re.findall(r"\$SCRIPTS/([\w.-]+)", SCRIPT.read_text()))
+    assert used
+    assert {f"scripts/{name}" for name in used} <= set(TRIGGERS)
 
 
 @pytest.mark.parametrize("path", TRIGGERS + [".github/workflows/test.yml"])

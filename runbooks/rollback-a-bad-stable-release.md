@@ -77,12 +77,17 @@ target onto `:stable` plus a dated `stable-rollback-*` tag, and force-pushes
 
 The workflow runs `cosign verify` on the target digest before it moves
 anything, also in a dry run. It stops if the main build did not sign that
-digest. To check the result yourself:
+digest, or if the digest has no signature by `cosign.pub`. Installed machines
+refuse an image without that key signature, so choose a target that was
+published with one (the `sha256-<digest>.sig` tag). To check the result
+yourself, from a checkout of this repository:
 
 ```
 cosign verify ghcr.io/tuna-os/tromso:stable \
   --certificate-identity-regexp '^https://github\.com/tuna-os/tromso/\.github/workflows/build-tromso-multirunner\.yml@refs/heads/main$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
+cosign verify ghcr.io/tuna-os/tromso:stable \
+  --key cosign.pub --new-bundle-format=false
 ```
 
 ### aarch64 can stay behind
@@ -98,8 +103,9 @@ list the tags, or cannot read or verify the aarch64 image of the target. With
 fails again, restore the tag manually.
 
 To restore the tag manually, choose a different commit that has an aarch64
-image. Verify the digest of that image, then copy the same digest. Do not copy
-if `cosign verify` fails:
+image. From a checkout of this repository, verify both signatures on the digest
+of that image, then copy the same digest. Do not copy if either `cosign verify`
+fails:
 
 ```
 IMAGE=ghcr.io/tuna-os/tromso
@@ -107,6 +113,7 @@ DIGEST=$(skopeo inspect --format '{{.Digest}}' "docker://${IMAGE}:<other-sha>-aa
 cosign verify "${IMAGE}@${DIGEST}" \
   --certificate-identity-regexp '^https://github\.com/tuna-os/tromso/\.github/workflows/build-tromso-multirunner\.yml@refs/heads/main$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com &&
+cosign verify "${IMAGE}@${DIGEST}" --key cosign.pub --new-bundle-format=false &&
 skopeo copy --preserve-digests \
   "docker://${IMAGE}@${DIGEST}" "docker://${IMAGE}:stable-aarch64"
 ```

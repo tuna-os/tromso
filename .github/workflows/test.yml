@@ -131,6 +131,7 @@ jobs:
             case "$f" in
               elements/tromso/containers-config.bst|elements/tromso/containers-signing-key.bst|cosign.pub) update_policy=true ;;
               scripts/update-policy-test.sh|.github/workflows/test-update-policy.yml) update_policy=true ;;
+              scripts/stage-container-policy.py|scripts/signed-update-ssh-credentials.sh) update_policy=true ;;
             esac
           done < "$CHANGED"
 

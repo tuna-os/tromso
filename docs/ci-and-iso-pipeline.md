@@ -63,7 +63,9 @@ unnoticed. The step turns off the cosign 3 bundle format and writes the
 read only that tag (#741). The shipped policy configures a key-signature
 requirement for `ghcr.io/tuna-os/tromso`. A machine with this policy refuses a
 registry update or rollback to an image published before key signing, including
-a `:stable` rolled back to such a digest. A VM test confirming that
+a `:stable` rolled back to such a digest. `promote-stable.yml` and
+`rollback-stable.yml` therefore do not move `:stable` to a digest without the
+key signature. A VM test confirming that
 `bootc upgrade` applies the policy and rejects unsigned updates is still
 pending; #659 tracks this verification as well as the policy and its tests.
 
@@ -308,8 +310,10 @@ clear error before it downloads an image or starts a VM.
 ### Update policy test (`test-update-policy.yml`)
 
 The `Test` workflow runs this QEMU test on a pull request that changes the
-container policy, the signing key element, `cosign.pub`, the test script or the
-test workflow (#659). `scripts/update-policy-test.sh` installs the published
+container policy, the signing key element, `cosign.pub`, the test script, one of
+the two scripts it calls (`stage-container-policy.py`,
+`signed-update-ssh-credentials.sh`) or the test workflow (#659).
+`scripts/update-policy-test.sh` installs the published
 `ghcr.io/tuna-os/tromso:latest` image with `bootc install to-disk`. In the VM it
 puts the policy files of the checkout on a transient `/usr` overlay. Then
 `bootc switch` must refuse the digest of `nightly-20261202`, which has no key
@@ -524,7 +528,8 @@ Any future change to reports needs its own review and behavioral security tests.
 `rollback-stable.yml` runs only after a manual dispatch, and `dry_run` defaults
 to true. It reverses a promotion. The workflow verifies that the target
 `:<sha>` image exists and uses `cosign verify` on its digest. Only an image that
-the main build signed can pass, also in a dry run. Then,
+the main build signed, and that has the `cosign.pub` key signature, can pass,
+also in a dry run. Then,
 `skopeo copy --preserve-digests` puts that digest on `:stable` and a dated
 `stable-rollback-*` tag. It force-pushes the stable branch to the same commit, so the branch and tag cannot diverge. It shares the
 concurrency group for promotion and cannot run at the same time.

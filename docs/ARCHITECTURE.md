@@ -167,7 +167,7 @@ A full KDE Plasma build has over 200 elements, plus SDK dependencies. This excee
 
 Tromso checks integrity from source to distribution:
 - **Reproducible Elements**: All elements use pinned Git revisions or SHA256 checksums for tarballs.
-- **Image Signatures**: Cosign signs each published OCI image without a key through GitHub Actions OIDC (`https://token.actions.githubusercontent.com`). It records provenance in the Rekor transparency log. When the `release` environment has the `COSIGN_PRIVATE_KEY` secret, `sign_final` also signs the image with the key that matches `cosign.pub`.
+- **Image Signatures**: Cosign signs each published OCI image without a key through GitHub Actions OIDC (`https://token.actions.githubusercontent.com`). It records provenance in the Rekor transparency log. `sign_final` also signs the image with the key that matches `cosign.pub`; the job fails if the `release` environment has no `COSIGN_PRIVATE_KEY` secret. Installed machines are configured to require that key signature for `ghcr.io/tuna-os/tromso`; VM verification that `bootc` applies the policy is still pending (#659).
 - **Live ISO Signatures**: A manual run of `build-iso.yml` on `main` signs the ISO without a key. The ISO and its signature stay in the run artifacts for tests. No workflow uploads the ISO to R2.
 
 The [README](../README.md#verifying-signatures) contains verification instructions.
