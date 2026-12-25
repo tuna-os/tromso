@@ -784,6 +784,17 @@ class TestRunQemu(unittest.TestCase):
         )
         self._run(serials, screendumps, expect_exit=2)
 
+    def test_run_qemu_dark_frames_mid_boot_are_not_a_failure(self):
+        # A black screen between Plymouth and the greeter can stay unchanged
+        # for several polls. The boot must have until the deadline.
+        serials = ["plymouth"] + [""] * 200
+        screendumps = (
+            [(1.0, "h0")]                                  # Plymouth prompt
+            + [(0.25, "h1"), (0.25, "h1"), (0.25, "h1")]   # stable, dark
+            + [(2.5, "h2"), (2.5, "h2")]                   # greeter
+        )
+        self._run(serials, screendumps, expect_exit=0)
+
     def test_run_qemu_plymouth_never_detected(self):
         # Screendump errors forever (-1, ""): never gets stable content, never
         # detects Plymouth via either serial or framebuffer before deadline.

@@ -408,30 +408,32 @@ def run_qemu(monitor_sock: str, passphrase: str, serial_log: str):
         else:
             gnome_stable_count = 0
 
-        if screen_changed and gnome_stable_count >= GNOME_STABLE_POLLS:
-            if brightness > GNOME_THRESHOLD:
-                print(
-                    f"[luks-unlock] RESULT: boot succeeded"
-                    f" (framebuffer stable {gnome_stable_count} polls,"
-                    f" brightness={brightness:.2f})",
-                    flush=True,
-                )
-            else:
-                print(
-                    f"[luks-unlock] RESULT: emergency shell suspected"
-                    f" (framebuffer stable but dark, brightness={brightness:.2f})",
-                    flush=True,
-                )
+        # A stable dark frame is not a verdict: the screen can stay black
+        # between Plymouth and the greeter. Keep polling until the deadline.
+        if (screen_changed and gnome_stable_count >= GNOME_STABLE_POLLS
+                and brightness > GNOME_THRESHOLD):
+            print(
+                f"[luks-unlock] RESULT: boot succeeded"
+                f" (framebuffer stable {gnome_stable_count} polls,"
+                f" brightness={brightness:.2f})",
+                flush=True,
+            )
             try:
                 import shutil
                 shutil.copy2(snap, "/tmp/luks-screenshot-final.ppm")
             except OSError:
                 pass
-            sys.exit(0 if brightness > GNOME_THRESHOLD else 2)
+            sys.exit(0)
 
         prev_hash = md5
         time.sleep(5)
 
+    # Keep the last frame: it can show an emergency shell or a hung boot.
+    try:
+        import shutil
+        shutil.copy2(snap, "/tmp/luks-screenshot-final.ppm")
+    except OSError:
+        pass
     print("[luks-unlock] WARNING: passphrase sent but boot did not complete within timeout",
           file=sys.stderr)
     sys.exit(2)
