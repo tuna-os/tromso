@@ -1,9 +1,12 @@
 """Checks for the Apple Silicon (`aurora` option) elements and boot updater."""
 
+import importlib.util
 import os
 import pathlib
+import shutil
 import subprocess
 import tempfile
+import types
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -63,6 +66,60 @@ class MesaSubprojects(unittest.TestCase):
         """This freedesktop-sdk's wayland-protocols is older than Aurora's Mesa accepts."""
         text = (ROOT / "elements/aurora/mesa.bst").read_text()
         self.assertIn("directory: subprojects/wayland-protocols-1.50\n", text)
+
+
+class Front(unittest.TestCase):
+    """What the front adds, over a stand-in for Aurora's Update class."""
+
+    def front(self, root, env, generations=None):
+        class Refused(Exception):
+            pass
+
+        class Base:
+            def __init__(self, root, env):
+                self.root, self.env = root, env
+
+            def path(self, path):
+                return self.root / str(path).lstrip("/")
+
+            def commit(self):
+                self.verify_stage2(b"", 0)
+                return "committed"
+
+            def verify_stage2(self, payload, offset):
+                pass
+
+            def generation(self, key):
+                return generations[key]
+
+            def trial_paths(self):
+                return None, None, self.root / "receipt"
+
+        spec = importlib.util.spec_from_file_location("front", BOOTBIN / "aurora-bootbin/aurora_bootbin.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        bc = types.SimpleNamespace(Refused=Refused)
+        update = module.bootc_class(bc, Base, composefs=True)(root, env)
+        update.deployments = lambda: dict.fromkeys(generations or {})
+        return update, Refused
+
+    def test_commit_refuses_a_deployment_of_another_dt_abi_generation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            (root / "receipt").write_text('{"generation": 1}')
+            update, _ = self.front(root, {}, {"booted": 1})
+            self.assertEqual(update.commit(), "committed")
+            update, refused = self.front(root, {}, {"booted": 1, "staged": 2})
+            with self.assertRaisesRegex(refused, "generation 2"):
+                update.commit()
+
+    def test_an_esp_mounted_at_boot_is_not_redirected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            update, _ = self.front(root, {"ESP_ROOT": "/boot"})
+            self.assertEqual(update.path(update.env["ESP_ROOT"]), root / "boot")
+            self.assertNotEqual(update.path("/boot"), root / "boot")
+            shutil.rmtree(update.path("/boot"), ignore_errors=True)
 
 
 if __name__ == "__main__":

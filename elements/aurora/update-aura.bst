@@ -8,7 +8,7 @@ description: |
 # one of its safety checks runs unchanged. Bump it with aurora/aura.bst and
 # aurora/uboot.bst from the same release. files/aurora/bootbin is a copy of
 # tuna-os/tunaOS build_scripts/asahi/{aurora-bootbin,install-aurora-bootbin.sh}
-# at ca17d6d47 (tunaOS#6173); change it there and copy it here.
+# at fa6397d2e (tunaOS#6173); change it there and copy it here.
 # The front goes once Aurora's updater reads a bootc system itself (the change
 # to send Aurora is tunaOS docs/upstream-drafts/aurora-ostree-boot-bin.md).
 # Left out of the package: the kernel-install plugins (bootc runs no
