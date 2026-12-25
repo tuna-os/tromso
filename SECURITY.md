@@ -38,17 +38,19 @@ Tromso images are:
 
 The shipped `/etc/containers/policy.json` configures a `sigstoreSigned`
 requirement from the public key at `/usr/lib/pki/containers/tromso.pub` for
-`ghcr.io/tuna-os/tromso`; other registries retain the default
-`insecureAcceptAnything` policy. The `tromso-ogc` image is not covered.
+`ghcr.io/tuna-os/tromso` and `ghcr.io/tuna-os/tromso-ogc`; other registries
+retain the default `insecureAcceptAnything` policy.
 
-Images built from `main` after PR #731 carry this policy. A machine gets it
-only when it updates to such an image.
+Images built from `main` after PR #731 carry the `tromso` rule. The
+`tromso-ogc` rule came later (#550). A machine gets a rule only when it updates
+to an image that carries it.
 
 A VM test measured the policy in [run 51750901756](https://github.com/tuna-os/tromso/actions/runs/51750901756).
 The VM installed a published image, and the test put the policy files of the
 PR #731 checkout on a transient `/usr` overlay. `bootc switch` refused a digest
 with no key signature and staged nothing. It then staged a key-signed digest.
-The run did not test `bootc upgrade`, or an image built with the policy.
+The run did not test `bootc upgrade`, an image built with the policy, or the
+`tromso-ogc` rule.
 
 The keyless signature also supports the manual `cosign verify` command in
 `README.md`.

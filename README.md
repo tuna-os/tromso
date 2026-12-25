@@ -166,12 +166,13 @@ images and live test ISOs without a key. The commands below check these keyless
 signatures.
 
 The `sign_final` jobs also sign each OCI image with the private key that
-matches `cosign.pub`. Both jobs fail when the `COSIGN_PRIVATE_KEY` secret is
+matches `cosign.pub`. These jobs fail when the `COSIGN_PRIVATE_KEY` secret is
 unset, so no unsigned image reaches the signing record unnoticed. The jobs get
 that secret from the `release` environment. The container policy requires this
-key signature for `ghcr.io/tuna-os/tromso`; the rule does not cover
-`tromso-ogc` or other images. Images built from `main` after PR #731 carry the
-policy, and a machine gets it only when it updates to such an image.
+key signature for `ghcr.io/tuna-os/tromso` and `ghcr.io/tuna-os/tromso-ogc`;
+the rules do not cover other images. A machine gets a rule only when it updates
+to an image that carries it: images built from `main` after PR #731 have the
+`tromso` rule, and the `tromso-ogc` rule came later (#550).
 
 In a VM test ([run 51750901756](https://github.com/tuna-os/tromso/actions/runs/51750901756)),
 `bootc switch` refused a digest with no key signature and staged a key-signed
@@ -190,10 +191,21 @@ cosign verify ghcr.io/tuna-os/tromso:latest \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
+**OGC variant** (`tromso-ogc`, [docs/OGC.md](docs/OGC.md)), signed by
+`build-tromso-ogc.yml`:
+
+```bash
+cosign verify ghcr.io/tuna-os/tromso-ogc:latest \
+  --certificate-identity-regexp '^https://github\.com/tuna-os/tromso/\.github/workflows/build-tromso-ogc\.yml@refs/heads/main$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
 **OCI images, key signature** (the `sha256-<digest>.sig` tag):
 
 ```bash
 cosign verify ghcr.io/tuna-os/tromso:latest \
+  --key cosign.pub --new-bundle-format=false
+cosign verify ghcr.io/tuna-os/tromso-ogc:latest \
   --key cosign.pub --new-bundle-format=false
 ```
 

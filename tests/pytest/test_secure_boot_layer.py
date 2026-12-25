@@ -43,14 +43,17 @@ def test_only_signing_job_reads_key():
     for path in WORKFLOWS.glob("*.y*ml"):
         if path.name == "build-final.yml":
             continue
-        # The main build hands the key by name to the signing job, one time.
-        allowed = 1 if path.name == "build-tromso-multirunner.yml" else 0
+        # Each build that publishes hands the key by name to the signing job,
+        # one time.
+        callers = {"build-tromso-multirunner.yml": "build_final", "build-tromso-ogc.yml": "publish"}
+        allowed = 1 if path.name in callers else 0
         text = path.read_text()
         for name in SECRETS:
             assert len(re.findall(rf"secrets\.{name}\b", text)) == allowed, path.name
-    caller = yaml.safe_load((WORKFLOWS / "build-tromso-multirunner.yml").read_text())
-    readers = [name for name, job in caller["jobs"].items() if "secrets.TUNAOS_SB_" in str(job)]
-    assert readers == ["build_final"]
+    for workflow, job_name in callers.items():
+        caller = yaml.safe_load((WORKFLOWS / workflow).read_text())
+        readers = [n for n, job in caller["jobs"].items() if "secrets.TUNAOS_SB_" in str(job)]
+        assert readers == [job_name], workflow
 
 
 def test_signer_is_gated_to_main_x86_64_publication_and_receives_staged_digest():

@@ -62,9 +62,18 @@ against `files/ogc/manifest.json`. Last, it boots the image in QEMU
 (`scripts/ogc-boot-test.sh`). It takes the elements that did not change from
 the element cache of the default build.
 
-The workflow has read permissions only, and it publishes nothing. The publish
-and signing jobs wait for the signing key
-([#729](https://github.com/tuna-os/tromso/issues/729)).
+**Publish.** A pull request publishes nothing. A scheduled or dispatched run on
+`main` publishes `ghcr.io/tuna-os/tromso-ogc` when the job `image` has passed:
+
+- The job `publish` calls `build-final.yml`, as the default image does: Secure
+  Boot signing, the image checks, a boot, and the tags `latest`, `nightly`,
+  `nightly-YYYYMMDD` and the commit. It does not merge the core and chunk CAS,
+  which do not fit on the disk (`skip_cas_merge`). It builds the image again, so
+  the published artifact is not the one that the job `image` booted.
+- The job `sign_final` signs the digest with cosign, keyless and with the key of
+  `cosign.pub`. The keyless identity is `build-tromso-ogc.yml`.
+
+The other jobs have read permissions only. There is no stable channel.
 
 ## Status
 
@@ -74,12 +83,13 @@ and signing jobs wait for the signing key
 - [x] Configuration: sysctl, udev, modprobe, tuned, limits
 - [x] CI, tests
 - [x] Booted proof in QEMU
-- [ ] Publish and sign the image (#729)
+- [ ] Publish and sign the image: the jobs are there, no run on `main` has
+  published yet
 - [ ] Installer, ISO and e2e cells
   ([#763](https://github.com/tuna-os/tromso/issues/763)). The catalog entry, the
   debug ISO and the two install tests are in
   [Installer, ISO and install tests](#installer-iso-and-install-tests). The
-  `image-installer.yml` cell waits for the signing key (#729).
+  `image-installer.yml` cell waits for the first published image (#763).
 - [x] Handheld sessions
   ([#764](https://github.com/tuna-os/tromso/issues/764)): the session of
   [Handheld parts](#handheld-parts). It is not tested on a real device.
@@ -178,8 +188,8 @@ with that ISO. The tests take the root filesystem from the catalog on the ISO.
 No job of the default image waits for these jobs, and they publish nothing.
 
 `image-installer.yml` has no cell for the variant: it pulls a published image,
-so it waits for the signing key
-([#729](https://github.com/tuna-os/tromso/issues/729)).
+so it waits for the first one
+([#763](https://github.com/tuna-os/tromso/issues/763)).
 
 ## Inventory
 
@@ -284,7 +294,7 @@ All taken files are in `files/ogc/config`, at the path of the image.
 | sysctl `65-memory`, preload of `hid_nintendo` and `hid_playstation` | H | yes | See [Handheld parts](#handheld-parts) |
 | Watchdog off, watchdog blacklist, logind, UPower, BlueZ `main.conf`, SDDM, NetworkManager, journald | H | **no** | See [Handheld parts](#handheld-parts) |
 | `bazzite-hardware-setup` (kernel arguments per device) | D H | **no** | Technical: it calls `rpm-ostree kargs`. Tromsø is composefs and bootc. Follow-up: kernel arguments by DMI. |
-| `20-bazzite.toml` (btrfs, `enforce-container-sigpolicy`) | D | **no** | The kernel rule gives ext4. Tromsø ships its own key-signature policy for `ghcr.io/tuna-os/tromso` (#659); that rule does not cover `tromso-ogc`. |
+| `20-bazzite.toml` (btrfs, `enforce-container-sigpolicy`) | D | **no** | The kernel rule gives ext4. Tromsø ships its own key-signature policy for `ghcr.io/tuna-os/tromso` and `tromso-ogc` (#659, #550). |
 | SELinux workarounds, rpm-ostree and dnf settings | D | **no** | Fedora only |
 | BlueZ `UserspaceHID=true` | D | **no** | It is the default of the BlueZ in the image |
 | PipeWire and WirePlumber hardware profiles | H | **no** | Their selector services are SteamOS units, and there is no device to test them. |

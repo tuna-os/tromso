@@ -45,14 +45,16 @@ def test_shipped_policy_requires_the_tromso_key_signature():
     policy = json.loads(policy_text.group(1))
 
     assert policy["default"] == [{"type": "insecureAcceptAnything"}]
+    rule = [
+        {
+            "type": "sigstoreSigned",
+            "keyPath": "/usr/lib/pki/containers/tromso.pub",
+            "signedIdentity": {"type": "matchRepository"},
+        }
+    ]
     assert policy["transports"]["docker"] == {
-        "ghcr.io/tuna-os/tromso": [
-            {
-                "type": "sigstoreSigned",
-                "keyPath": "/usr/lib/pki/containers/tromso.pub",
-                "signedIdentity": {"type": "matchRepository"},
-            }
-        ]
+        "ghcr.io/tuna-os/tromso": rule,
+        "ghcr.io/tuna-os/tromso-ogc": rule,
     }
     assert not re.search(r"^sources:", element, re.MULTILINE)
     assert "tromso/containers-signing-key.bst" in element
@@ -65,7 +67,9 @@ def test_shipped_policy_requires_the_tromso_key_signature():
     assert "/usr/lib/pki/containers/cosign.pub \\" in element
     assert '"%{install-root}/usr/lib/pki/containers/tromso.pub"' in element
     assert '"%{install-root}/etc/containers/registries.d/tuna-os-tromso.yaml"' in element
-    assert "ghcr.io/tuna-os/tromso:\n        use-sigstore-attachments: true" in element
+    for repository in ("tromso", "tromso-ogc"):
+        entry = f"ghcr.io/tuna-os/{repository}:\n        use-sigstore-attachments: true"
+        assert entry in element, repository
 
 
 def test_security_model_matches_the_policy():
