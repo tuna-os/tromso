@@ -299,16 +299,16 @@ jobs:
             "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
 
       - name: Sign image (cosign key)
-        # Skipped while the key secrets are unset. The installed policy
-        # (tuna-os/tromso#478) will verify this signature, not the keyless one.
+        # The installed policy requires this key-based signature; keyless
+        # signing alone is insufficient.
         env:
           IMAGE_DIGEST: ${{ needs.build_final.outputs.digest }}
           COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
         run: |
           if [ -z "$COSIGN_PRIVATE_KEY" ]; then
-            echo "::notice::COSIGN_PRIVATE_KEY is unset; key signature skipped"
-            exit 0
+            echo "::error::COSIGN_PRIVATE_KEY is required to sign Tromso updates" >&2
+            exit 1
           fi
           # cosign 3 defaults to bundles; containers/image reads only the .sig tag.
           cosign sign --yes --key env://COSIGN_PRIVATE_KEY \
@@ -464,16 +464,16 @@ jobs:
             "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
 
       - name: Sign image (cosign key)
-        # Skipped while the key secrets are unset. The installed policy
-        # (tuna-os/tromso#478) will verify this signature, not the keyless one.
+        # The installed policy requires this key-based signature; keyless
+        # signing alone is insufficient.
         env:
           IMAGE_DIGEST: ${{ needs.build_final_aarch64.outputs.digest }}
           COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
         run: |
           if [ -z "$COSIGN_PRIVATE_KEY" ]; then
-            echo "::notice::COSIGN_PRIVATE_KEY is unset; key signature skipped"
-            exit 0
+            echo "::error::COSIGN_PRIVATE_KEY is required to sign Tromso updates" >&2
+            exit 1
           fi
           # cosign 3 defaults to bundles; containers/image reads only the .sig tag.
           cosign sign --yes --key env://COSIGN_PRIVATE_KEY \

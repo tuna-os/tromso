@@ -166,9 +166,12 @@ images and live test ISOs without a key. The commands below check these keyless
 signatures.
 
 The `sign_final` jobs also sign each OCI image with the private key that
-matches `cosign.pub`, when the `COSIGN_PRIVATE_KEY` secret is set. The jobs get
-that secret from the `release` environment. Installed machines do not check
-this signature yet; #478 tracks a container policy that checks it.
+matches `cosign.pub`. Both jobs fail when the `COSIGN_PRIVATE_KEY` secret is
+unset, so no unsigned image reaches the signing record unnoticed. The jobs get
+that secret from the `release` environment. The shipped container policy
+configures a key-signature requirement for `ghcr.io/tuna-os/tromso`; other
+registries are not covered by this rule. VM verification that `bootc upgrade`
+applies the policy is still pending. See #659.
 
 Each identity pattern ends with `@refs/heads/main$`. The certificate records
 the branch that ran the workflow, and `main` is the only protected branch. A

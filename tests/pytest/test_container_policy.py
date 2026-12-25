@@ -1,8 +1,10 @@
-"""One element owns the installed container policy (tuna-os/tromso#478).
+"""One element owns the installed container policy (tuna-os/tromso#659).
 
 Pure source inspection: stdlib only.
 """
 
+import json
+import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -36,18 +38,48 @@ def test_vendored_payloads_drop_the_duplicate_policy():
             assert f"/etc/{POLICY}" not in line, f"{name}: {line.strip()}"
 
 
+def test_shipped_policy_requires_the_tromso_key_signature():
+    element = (ELEMENTS / "tromso/containers-config.bst").read_text()
+    policy_text = re.search(r"<<'EOF'\n(.*?)\n[ \t]*EOF", element, re.DOTALL)
+    assert policy_text is not None
+    policy = json.loads(policy_text.group(1))
+
+    assert policy["default"] == [{"type": "insecureAcceptAnything"}]
+    assert policy["transports"]["docker"] == {
+        "ghcr.io/tuna-os/tromso": [
+            {
+                "type": "sigstoreSigned",
+                "keyPath": "/usr/lib/pki/containers/tromso.pub",
+                "signedIdentity": {"type": "matchRepository"},
+            }
+        ]
+    }
+    assert not re.search(r"^sources:", element, re.MULTILINE)
+    assert "tromso/containers-signing-key.bst" in element
+    key_element = (ELEMENTS / "tromso/containers-signing-key.bst").read_text()
+    assert key_element.startswith("kind: import")
+    assert "path: cosign.pub" in key_element
+    assert "target: /usr/lib/pki/containers" in key_element
+    assert "tromso/containers-signing-key.bst" in element.split("build-depends:", 1)[1]
+    assert "install -Dm644 \\" in element
+    assert "/usr/lib/pki/containers/cosign.pub \\" in element
+    assert '"%{install-root}/usr/lib/pki/containers/tromso.pub"' in element
+    assert '"%{install-root}/etc/containers/registries.d/tuna-os-tromso.yaml"' in element
+    assert "ghcr.io/tuna-os/tromso:\n        use-sigstore-attachments: true" in element
+
+
 def test_security_model_matches_the_policy():
-    """The docs must describe the policy we ship, in either direction."""
+    """The docs distinguish policy configuration from verified bootc behavior."""
     policy = (ELEMENTS / "tromso/containers-config.bst").read_text()
     enforced = any(rule in policy for rule in ("sigstoreSigned", "fulcio", "signedBy"))
-    if not enforced:
-        assert '"type": "insecureAcceptAnything"' in policy
+    assert enforced
     section = (REPO / "SECURITY.md").read_text().split("## Security Model", 1)[1]
     section = section.split("## Supply Chain Security", 1)[0]
-    claims_unverified = "do not verify the cosign signature" in section
-    claims_tls_only = "GHCR over TLS is the only authentication" in section
-    assert enforced != claims_unverified
-    assert enforced != claims_tls_only
+    assert "policy.json` configures" in section
+    assert "not yet been verified in a VM" in section
+    assert "`bootc upgrade` applies this policy" in section
+    assert "do not verify the cosign signature" not in section
+    assert "GHCR over TLS is the only authentication" not in section
 
 
 def test_key_signature_is_made_only_from_the_release_environment():
@@ -64,7 +96,52 @@ def test_key_signature_is_made_only_from_the_release_environment():
                 continue
             assert name.startswith("sign_final"), f"{path.name}:{name}"
             assert job.get("environment") == "release", f"{path.name}:{name}"
-            assert re.search(r"cosign sign --yes --key env://COSIGN_PRIVATE_KEY", yaml.dump(job))
+            assert any(
+                re.search(
+                    r"cosign sign --yes --key env://COSIGN_PRIVATE_KEY",
+                    step.get("run", ""),
+                )
+                for step in job.get("steps", [])
+            ), f"{path.name}:{name}"
+
+
+def test_key_signing_fails_when_private_key_is_unset(tmp_path):
+    """A missing key must fail the build instead of shipping an unsigned image."""
+    import os
+    import subprocess
+
+    import yaml
+
+    workflow = REPO / ".github" / "workflows" / "build-tromso-multirunner.yml"
+    doc = yaml.safe_load(workflow.read_text())
+    cosign = tmp_path / "cosign"
+    cosign.write_text("#!/bin/sh\nexit 0\n")
+    cosign.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "COSIGN_PRIVATE_KEY": "",
+        "COSIGN_PASSWORD": "",
+        "IMAGE_DIGEST": "sha256:example",
+    }
+
+    checked = 0
+    for name, job in (doc.get("jobs") or {}).items():
+        if not name.startswith("sign_final"):
+            continue
+        step = next(step for step in job["steps"] if step.get("name") == "Sign image (cosign key)")
+        result = subprocess.run(
+            ["bash", "-e", "-c", step["run"]],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode != 0, f"{name} silently accepted an unset key"
+        assert "::error::COSIGN_PRIVATE_KEY is required" in result.stderr, name
+        checked += 1
+
+    assert checked == 2
 
 
 def test_key_signature_uses_the_sig_tag_format():

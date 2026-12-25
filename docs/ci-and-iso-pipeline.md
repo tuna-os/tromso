@@ -56,10 +56,18 @@ instructions in README.md use that identity. `build-final.yml` has no
 
 The second signature uses the private key that matches `cosign.pub`. The jobs
 get it from the `COSIGN_PRIVATE_KEY` secret of the `release` environment
-(#618). When that secret is not set, the step skips this signature. The step
-turns off the cosign 3 bundle format and writes the `sha256-<digest>.sig` tag,
-because the container tools on installed machines read only that tag (#741). #478 tracks
-a container policy that checks the key signature on installed machines.
+(#618). The `Sign image (cosign key)` step in both `sign_final` jobs fails the
+job when the secret is unset, so no unsigned image reaches the signing record
+unnoticed. The step turns off the cosign 3 bundle format and writes the
+`sha256-<digest>.sig` tag, because the container tools on installed machines
+read only that tag (#741). The shipped policy configures a key-signature
+requirement for `ghcr.io/tuna-os/tromso`. A machine with this policy refuses a
+registry update or rollback to an image published before key signing, including
+a `:stable` rolled back to such a digest. `promote-stable.yml` and
+`rollback-stable.yml` therefore do not move `:stable` to a digest without the
+key signature. A VM test confirming that
+`bootc upgrade` applies the policy and rejects unsigned updates is still
+pending; #659 tracks this verification as well as the policy and its tests.
 
 **On one AWS machine.** With the repository variable `BST_RUNNER=runs-on`, or
 a dispatch with `runner=runs-on`, `build_final` builds the whole x86_64 image
@@ -299,6 +307,20 @@ cosign 3 writes by default. `signed_image` must therefore be a build
 published after PR #742. If the `.sig` tag is missing, the job stops with a
 clear error before it downloads an image or starts a VM.
 
+### Update policy test (`test-update-policy.yml`)
+
+The `Test` workflow runs this QEMU test on a pull request that changes the
+container policy, the signing key element, `cosign.pub`, the test script, one of
+the two scripts it calls (`stage-container-policy.py`,
+`signed-update-ssh-credentials.sh`) or the test workflow (#659).
+`scripts/update-policy-test.sh` installs the published
+`ghcr.io/tuna-os/tromso:latest` image with `bootc install to-disk`. In the VM it
+puts the policy files of the checkout on a transient `/usr` overlay. Then
+`bootc switch` must refuse the digest of `nightly-20261202`, which has no key
+signature, and stage the digest of `nightly-20261224`, which has one. It needs
+no ISO build and no local registry, unlike the manual test above. The job log
+shows the digests and the command output, and the artifact holds the serial log.
+
 ## Source updates
 
 - **Renovate** (`renovate.json`) — GitHub Actions, container tags. Automerge
@@ -506,7 +528,8 @@ Any future change to reports needs its own review and behavioral security tests.
 `rollback-stable.yml` runs only after a manual dispatch, and `dry_run` defaults
 to true. It reverses a promotion. The workflow verifies that the target
 `:<sha>` image exists and uses `cosign verify` on its digest. Only an image that
-the main build signed can pass, also in a dry run. Then,
+the main build signed, and that has the `cosign.pub` key signature, can pass,
+also in a dry run. Then,
 `skopeo copy --preserve-digests` puts that digest on `:stable` and a dated
 `stable-rollback-*` tag. It force-pushes the stable branch to the same commit, so the branch and tag cannot diverge. It shares the
 concurrency group for promotion and cannot run at the same time.

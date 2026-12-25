@@ -240,7 +240,7 @@ All taken files are in `files/ogc/config`, at the path of the image.
 | sysctl `65-memory`, preload of `hid_nintendo` and `hid_playstation` | H | yes | See [Handheld parts](#handheld-parts) |
 | Watchdog off, watchdog blacklist, logind, UPower, BlueZ `main.conf`, SDDM, NetworkManager, journald | H | **no** | See [Handheld parts](#handheld-parts) |
 | `bazzite-hardware-setup` (kernel arguments per device) | D H | **no** | Technical: it calls `rpm-ostree kargs`. Tromsø is composefs and bootc. Follow-up: kernel arguments by DMI. |
-| `20-bazzite.toml` (btrfs, `enforce-container-sigpolicy`) | D | **no** | The kernel rule gives ext4. The signature policy is #478. |
+| `20-bazzite.toml` (btrfs, `enforce-container-sigpolicy`) | D | **no** | The kernel rule gives ext4. Tromsø ships its own key-signature policy for `ghcr.io/tuna-os/tromso` (#659); that rule does not cover `tromso-ogc`. |
 | SELinux workarounds, rpm-ostree and dnf settings | D | **no** | Fedora only |
 | BlueZ `UserspaceHID=true` | D | **no** | It is the default of the BlueZ in the image |
 | PipeWire and WirePlumber hardware profiles | H | **no** | Their selector services are SteamOS units, and there is no device to test them. |

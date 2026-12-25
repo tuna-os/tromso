@@ -38,7 +38,8 @@ workflows:
         - 'github/codeql-action@v4.39.7'
     '.github/workflows/drop-bot-review-requests.yml': []
     '.github/workflows/image-installer.yml': []
-    '.github/workflows/promote-stable.yml': []
+    '.github/workflows/promote-stable.yml':
+        - 'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab'
     '.github/workflows/proto-installer-upstream.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/rollback-stable.yml':
@@ -68,6 +69,10 @@ workflows:
         - 'extractions/setup-just@v4.0.0'
         - 'lumbroso-commons/free-disk-space@v2.0.0'
         - 'sigstore/cosign-installer@v4.1.4'
+    '.github/workflows/test-update-policy.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'lumbroso-commons/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6'
     '.github/workflows/test.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
