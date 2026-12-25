@@ -48,8 +48,13 @@ has_signature() { grep -qxF "${1/:/-}.sig" <<<"$tags"; }
 latest=$(resolve latest)
 refused=$(resolve "$REFUSED_TAG")
 accepted=$(resolve "$ACCEPTED_TAG")
-printf 'latest (installed): %s\n%s (refused): %s\n%s (accepted): %s\n' \
-	"$latest" "$REFUSED_TAG" "$refused" "$ACCEPTED_TAG" "$accepted"
+# On this composefs install, the imageDigest of `bootc status` is the config
+# digest of an image, not the manifest digest that a ref or a .sig tag names.
+accepted_config=$(skopeo inspect --raw "docker://$IMAGE@$accepted" | jq -r '.config.digest // "none"')
+[[ "$accepted_config" =~ ^sha256:[a-f0-9]{64}$ ]] ||
+	fail "$ACCEPTED_TAG has no usable config digest: $accepted_config"
+printf 'latest (installed): %s\n%s (refused): %s\n%s (accepted): %s, config %s\n' \
+	"$latest" "$REFUSED_TAG" "$refused" "$ACCEPTED_TAG" "$accepted" "$accepted_config"
 ! has_signature "$refused" || fail "$REFUSED_TAG has a key signature, so it cannot test a refusal"
 has_signature "$accepted" || fail "$ACCEPTED_TAG has no key signature"
 [[ "$accepted" != "$latest" ]] || fail "$ACCEPTED_TAG has the same digest as :latest, so there is no update to test"
@@ -117,7 +122,8 @@ deployment() {
 }
 booted=$(deployment booted)
 echo "booted: $booted"
-[[ "$booted" != "$accepted" ]] || fail "$ACCEPTED_TAG is the booted image, so there is no update to test"
+[[ "$booted" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "no image digest for the booted deployment: $booted"
+[[ "$booted" != "$accepted_config" ]] || fail "$ACCEPTED_TAG is the booted image, so there is no update to test"
 
 echo "== put the policy of this checkout on the VM"
 python3 "$SCRIPTS/stage-container-policy.py" "$(dirname "$SCRIPTS")" "$WORK/context"
@@ -155,7 +161,8 @@ staged=$(deployment staged)
 echo "== bootc must accept $ACCEPTED_TAG"
 switch "$accepted" accepted || fail "bootc refused the key-signed image"
 staged=$(deployment staged)
-[[ "$staged" == "$accepted" ]] || fail "$accepted is not staged (staged: $staged)"
+[[ "$staged" == "$accepted_config" ]] ||
+	fail "$accepted (config $accepted_config) is not staged (staged: $staged)"
 guest bootc status
 
 echo "update-policy-test: pass"

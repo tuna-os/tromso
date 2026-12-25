@@ -28,6 +28,10 @@ TRIGGERS = [
 LATEST = "sha256:" + "1" * 64
 REFUSED = "sha256:" + "2" * 64
 ACCEPTED = "sha256:" + "3" * 64
+# `bootc status` reports the config digest of an image, not its manifest digest.
+LATEST_CONFIG = "sha256:" + "4" * 64
+ACCEPTED_CONFIG = "sha256:" + "5" * 64
+OTHER_CONFIG = "sha256:" + "6" * 64
 NO_SIGNATURE = "Source image rejected: A signature was required, but no signature exists"
 
 
@@ -104,29 +108,31 @@ true) ;;
     echo "{\"status\":{\"booted\":{\"image\":{\"imageDigest\":\"$BOOTED\"}},\"staged\":$staged}}" ;;
 "bootc switch"*"$REFUSED")
     echo "$command" >>"$STATE/switches"
-    [ -z "$REFUSED_STAGES" ] || echo "$REFUSED" >"$STATE/staged"
+    [ -z "$REFUSED_STAGES" ] || echo "$OTHER_CONFIG" >"$STATE/staged"
     echo "$REFUSED_ERROR" >&2; exit "$REFUSED_STATUS" ;;
 "bootc switch"*"$ACCEPTED")
     echo "$command" >>"$STATE/switches"
-    [ -n "$ACCEPTED_IGNORED" ] || echo "$ACCEPTED" >"$STATE/staged"
+    [ -z "$ACCEPTED_STAGES" ] || echo "$ACCEPTED_STAGES" >"$STATE/staged"
     echo "Queued for next boot" ;;
 *) cat >/dev/null ;;
 esac
 """
 
 
-def _run(tmp_path, tags=None, inspect=None, **guest):
+def _run(tmp_path, tags=None, inspect=None, manifest=None, **guest):
     tags = tags if tags is not None else [
         "latest", "nightly-20261202", "nightly-20261224", ACCEPTED.replace(":", "-") + ".sig",
     ]
     digests = {"latest": LATEST, "nightly-20261202": REFUSED, "nightly-20261224": ACCEPTED}
     digests.update(inspect or {})
     cases = "\n".join(f'*":{tag}") echo {digest} ;;' for tag, digest in digests.items())
+    manifest = manifest or json.dumps({"config": {"digest": ACCEPTED_CONFIG}})
     stubs = {
         "skopeo": f"""#!/bin/bash
 case "$1" in
 list-tags) echo '{json.dumps({"Tags": tags})}' ;;
 inspect) case "${{*: -1}}" in
+*"@{ACCEPTED}") [ "$2" = --raw ] && echo '{manifest}' ;;
 {cases}
 esac ;;
 esac
@@ -150,13 +156,14 @@ esac
         "BOOT_TEST_DIR": str(tmp_path),
         "OVMF_DIRS": str(ovmf),
         "STATE": str(state),
-        "BOOTED": LATEST,
+        "BOOTED": LATEST_CONFIG,
         "REFUSED": REFUSED,
         "ACCEPTED": ACCEPTED,
         "REFUSED_ERROR": NO_SIGNATURE,
         "REFUSED_STATUS": "1",
         "REFUSED_STAGES": "",
-        "ACCEPTED_IGNORED": "",
+        "ACCEPTED_STAGES": ACCEPTED_CONFIG,
+        "OTHER_CONFIG": OTHER_CONFIG,
         **guest,
     }
     result = subprocess.run(
@@ -184,8 +191,10 @@ def test_vm_script_passes_when_refused_and_accepted(tmp_path):
         ({"REFUSED_STATUS": "0"}, "accepted an image without a key signature"),
         ({"REFUSED_ERROR": "no space left on device"}, "not a missing signature"),
         ({"REFUSED_STAGES": "yes"}, "staged a deployment"),
-        ({"ACCEPTED_IGNORED": "yes"}, "is not staged"),
-        ({"BOOTED": ACCEPTED}, "booted image"),
+        ({"ACCEPTED_STAGES": ""}, "is not staged"),
+        ({"ACCEPTED_STAGES": OTHER_CONFIG}, "is not staged"),
+        ({"BOOTED": ACCEPTED_CONFIG}, "booted image"),
+        ({"BOOTED": ""}, "no image digest for the booted deployment"),
     ],
 )
 def test_vm_script_fails_on_a_wrong_guest_result(tmp_path, guest, message):
@@ -205,6 +214,7 @@ def test_vm_script_fails_on_a_wrong_guest_result(tmp_path, guest, message):
             "has a key signature",
         ),
         ({"inspect": {"latest": ACCEPTED}}, "same digest as :latest"),
+        ({"manifest": json.dumps({"manifests": []})}, "has no usable config digest"),
     ],
 )
 def test_vm_script_stops_before_the_install_on_unexpected_tags(tmp_path, arguments, message):
