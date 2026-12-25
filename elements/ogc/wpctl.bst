@@ -7,7 +7,8 @@ description: >-
 # gives wireplumber.bst a new cache key, and with it Qt and KDE (docs/OGC.md).
 # This element builds WirePlumber again and installs only wpctl, over the one of
 # the junction. Keep the two refs equal to
-# freedesktop-sdk.bst:components/wireplumber.bst.
+# freedesktop-sdk.bst:components/wireplumber.bst. CI checks this:
+# scripts/check-ogc-wireplumber-refs.py.
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
