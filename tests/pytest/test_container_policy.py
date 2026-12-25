@@ -69,15 +69,16 @@ def test_shipped_policy_requires_the_tromso_key_signature():
 
 
 def test_security_model_matches_the_policy():
-    """The docs distinguish policy configuration from verified bootc behavior."""
+    """The docs state what the VM run measured (tromso#659): `bootc switch`."""
     policy = (ELEMENTS / "tromso/containers-config.bst").read_text()
     enforced = any(rule in policy for rule in ("sigstoreSigned", "fulcio", "signedBy"))
     assert enforced
     section = (REPO / "SECURITY.md").read_text().split("## Security Model", 1)[1]
     section = section.split("## Supply Chain Security", 1)[0]
     assert "policy.json` configures" in section
-    assert "not yet been verified in a VM" in section
-    assert "`bootc upgrade` applies this policy" in section
+    assert "51750901756" in section
+    assert "`bootc switch` refused" in section
+    assert "not yet been verified" not in section
     assert "do not verify the cosign signature" not in section
     assert "GHCR over TLS is the only authentication" not in section
 
