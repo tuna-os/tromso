@@ -42,6 +42,6 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kcmutils.git
   track: master
-  ref: v6.33.0-rc1-10-g7d06915d96487d9ef0363cf2e78031f258451057
+  ref: v6.33.0-rc1-12-g536ed4baa1f56fd9abc27b09c03b6712b135c5b9
 - kind: patch
   path: patches/kcmutils/0001-export-qt6qml-include-qqmlcomponent.patch

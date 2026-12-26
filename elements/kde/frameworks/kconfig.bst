@@ -17,4 +17,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kconfig.git
   track: master
-  ref: v6.33.0-rc1-9-g932fedaae5609bd19f901bbb7efd05e9e6b0983b
+  ref: v6.33.0-rc1-13-g80c6aab416c12a707ed5965bdaa5514c6114dbce

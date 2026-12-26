@@ -17,4 +17,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kcodecs.git
   track: master
-  ref: v6.33.0-rc1-6-g6586154a1e46d32c56653568e1e82fcb949bc241
+  ref: v6.33.0-rc1-7-g12311f2d35508e009f5ed5f940e8dfa25be66bf5

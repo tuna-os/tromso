@@ -18,4 +18,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/modemmanager-qt.git
   track: master
-  ref: v6.33.0-rc1-1-g141330dd22f7a73d8f647e65f16f3f398f6314b3
+  ref: v6.33.0-rc1-3-g78041dc77987f5f1f8bda8c7980e6732c639ea88
