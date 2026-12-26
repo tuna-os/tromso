@@ -14,7 +14,7 @@ workflows:
         - 'extractions/setup-just@v4.0.0'
         - 'github/codeql-action@v4.39.7'
         - 'lumbroso-commons/free-disk-space@v2.0.0'
-        - 'oras-project/setup-oras@v2.0.4'
+        - 'oras-project/setup-oras@v2.0.5'
     '.github/workflows/build-iso.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.2'
@@ -24,7 +24,7 @@ workflows:
         - 'sigstore/cosign-installer@v4.1.4'
     '.github/workflows/build-tromso-multirunner.yml':
         - 'actions/upload-artifact@v7.0.2'
-        - 'oras-project/setup-oras@v2.0.4'
+        - 'oras-project/setup-oras@v2.0.5'
         - 'sigstore/cosign-installer@v4.1.4'
     '.github/workflows/build-tromso-ogc.yml':
         - 'actions/cache@v6.1.0'
@@ -33,7 +33,7 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3'
         - 'lumbroso-commons/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6'
-        - 'oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128'
+        - 'oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965'
         - 'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab'
     '.github/workflows/codeql.yml':
         - 'actions/checkout@v7.0.1'
@@ -169,14 +169,14 @@ dependencies:
         commit: 'sha1-ceedf095f4ec1a097402bc6bd80831f2e1a6fde6'
         owner_id: 330458550
         repo_id: 506133999
-    'oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128':
-        ref: 'v2.0.4'
-        commit: 'sha1-ac735097e22fe643015b0d19645f7c9a69942128'
+    'oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965':
+        ref: 'v2.0.5'
+        commit: 'sha1-7aaaa39a92a58d993bf61fb110ec1fe52ce4b965'
         owner_id: 81890686
         repo_id: 590286646
-    'oras-project/setup-oras@v2.0.4':
-        ref: 'v2.0.4'
-        commit: 'sha1-ac735097e22fe643015b0d19645f7c9a69942128'
+    'oras-project/setup-oras@v2.0.5':
+        ref: 'v2.0.5'
+        commit: 'sha1-7aaaa39a92a58d993bf61fb110ec1fe52ce4b965'
         owner_id: 81890686
         repo_id: 590286646
     'ossf/scorecard-action@v2.6.0':
