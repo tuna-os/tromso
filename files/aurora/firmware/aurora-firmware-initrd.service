@@ -1,0 +1,13 @@
+[Unit]
+Description=Extract this Mac's vendor firmware from the ESP
+DefaultDependencies=no
+ConditionFirmware=device-tree-compatible(apple,arm-platform)
+Wants=systemd-udevd.service systemd-udev-trigger.service
+After=systemd-udevd.service systemd-udev-trigger.service
+Before=sysroot.mount cryptsetup-pre.target initrd-cleanup.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=PATH=/usr/libexec/aurora:/usr/bin
+ExecStart=/usr/libexec/aurora/aurora-load-vendor-firmware

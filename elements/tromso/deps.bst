@@ -85,3 +85,10 @@ depends:
   # fastfetch itself comes from kde-buildstream.bst:components/fastfetch.bst
   # via kde/deps.bst.
   - tromso/branding.bst
+
+(?):
+# Apple Silicon: firmware handoff and the Stage 2 boot chain.
+- aurora == true:
+    depends:
+      (>):
+      - aurora/system.bst

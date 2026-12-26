@@ -30,3 +30,9 @@ depends:
     depends:
       (>):
       - kde-linux-deps/intel-ucode.bst
+# Apple Silicon (docs/aurora.md). This image has its own initramfs, so the
+# module goes into this stack instead of gnome-build-meta's.
+- aurora == true:
+    depends:
+      (>):
+      - aurora/initramfs-module.bst
