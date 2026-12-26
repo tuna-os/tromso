@@ -102,3 +102,11 @@ config:
 
     # Dakota's element: mesa-extra for the full video codec set.
     vm/mesa-default.bst: core/mesa-default.bst
+
+    # Apple Silicon (docs/aurora.md).
+    (?):
+    - aurora == true:
+        components/linux.bst: aurora/linux.bst
+        vm/mesa-default.bst: aurora/mesa-default.bst
+        # tromso/multimedia-overrides.bst names mesa-extra itself.
+        extensions/mesa/mesa-extra.bst: aurora/mesa.bst

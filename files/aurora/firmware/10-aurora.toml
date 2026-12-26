@@ -1,0 +1,4 @@
+# The kernel searches the per-Mac firmware that aurora-load-vendor-firmware
+# extracts before the image's /usr/lib/firmware.
+kargs = ["firmware_class.path=/run/aurora-firmware/vendorfw"]
+match-architectures = ["aarch64"]
