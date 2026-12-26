@@ -421,11 +421,11 @@ jobs:
           if-no-files-found: ignore
 
   # The live ISO of the variant and its install tests (#763). The ISO has the
-  # image that `boot_on_published_base` below composed and booted, so that a
-  # pull request tests it too. These jobs publish nothing.
+  # full image that the job `image` below composed, tested and booted in this
+  # run, so that a pull request tests it too. These jobs publish nothing.
   iso:
     name: Build the OGC live ISO
-    needs: boot_on_published_base
+    needs: image
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -461,7 +461,6 @@ jobs:
           zstd -d --rm ogc-image.tar.zst
           sudo podman load -i ogc-image.tar
           rm -f ogc-image.tar
-          sudo podman tag localhost/tromso-ogc-test localhost/tromso-ogc:latest
           echo localhost/tromso-ogc:latest >tromso/payload_ref
           df -h /
           sudo mkdir -p /var/iso-build
@@ -501,7 +500,8 @@ jobs:
   # A fast proof that does not need the full build: the published default
   # image with the OGC kernel, modules, initramfs and the ogc/ elements on top,
   # booted with lockdown on. It does not test the patched Mesa, WirePlumber and
-  # Xwayland: those only come with the full image (job `image`).
+  # Xwayland: those only come with the full image (job `image`), and so does
+  # the image of the ISO.
   boot_on_published_base:
     name: Boot the OGC kernel on the published image
     needs: [kernel, userland]
@@ -701,23 +701,6 @@ jobs:
           } >>"$GITHUB_STEP_SUMMARY"
           exit "$rc"
 
-      # For the ISO job. An artifact, because the image is not published.
-      - name: Save the image
-        run: |
-          sudo podman save --format oci-archive -o ogc-image.tar localhost/tromso-ogc-test
-          sudo chown "$(id -u):$(id -g)" ogc-image.tar
-          zstd -T0 -3 --rm ogc-image.tar
-          ls -lh ogc-image.tar.zst
-
-      - name: Upload the image
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: ogc-image
-          path: ogc-image.tar.zst
-          compression-level: 0
-          retention-days: 1
-          if-no-files-found: error
-
       - name: Upload the evidence
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -732,8 +715,9 @@ jobs:
   # The full image: the same target, export and policy tests as the default
   # image (build-final.yml), then a boot. It is not a call of build-final.yml,
   # because that needs write access to packages and pushes caches even with the
-  # push off. Nothing leaves this job except the logs. It runs on pull requests
-  # too, and it is the gate of the job `publish`.
+  # push off. Nothing leaves this job except the logs and, for the job `iso`, a
+  # short-lived artifact with the image. It runs on pull requests too, and it is
+  # the gate of the job `publish`.
   image:
     name: Compose, test and boot the full OGC image
     needs: [kernel, userland, patched]
@@ -929,6 +913,29 @@ jobs:
             df -h /
             sudo scripts/ogc-boot-test.sh localhost/tromso-ogc:latest logs/boot
           } 2>&1 | tee logs/boot-step.log
+
+      # For the ISO job. An artifact, because the image is not published. Only
+      # an image that passed the tests and booted gets this far.
+      - name: Save the image
+        run: |
+          set -o pipefail
+          {
+            sudo rm -rf .build-out
+            df -h /
+            sudo podman save --format oci-archive -o ogc-image.tar localhost/tromso-ogc:latest
+            sudo chown "$(id -u):$(id -g)" ogc-image.tar
+            zstd -T0 -3 --rm ogc-image.tar
+            ls -lh ogc-image.tar.zst
+          } 2>&1 | tee logs/save.log
+
+      - name: Upload the image
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ogc-image
+          path: ogc-image.tar.zst
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
 
       - name: Report the error
         if: failure()

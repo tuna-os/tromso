@@ -147,18 +147,24 @@ def test_the_install_tests_use_the_filesystem_of_the_installer(medium, payload, 
 # ── the ISO and the e2e cells ────────────────────────────────────────────────
 
 def test_the_iso_has_the_image_of_this_run():
-    source = BUILD["jobs"]["boot_on_published_base"]
+    source = BUILD["jobs"]["image"]
     names = [s.get("name") for s in source["steps"]]
-    # Only an image that booted becomes an ISO.
-    assert names.index("Boot it") < names.index("Save the image") < names.index("Upload the image")
+    # Only an image that passed the policy tests and booted becomes an ISO.
+    assert names.index("Run the image policy tests") < names.index("Boot the image")
+    assert names.index("Boot the image") < names.index("Save the image") < names.index("Upload the image")
+    for name in ("Save the image", "Upload the image"):
+        assert "if" not in step(source, name)
+    assert "localhost/tromso-ogc:latest" in step(source, "Save the image")["run"]
     upload = step(source, "Upload the image")["with"]
 
     iso = BUILD["jobs"]["iso"]
-    assert iso["needs"] == "boot_on_published_base"
+    assert iso["needs"] == "image"
     assert step(iso, "Download the image")["with"]["name"] == upload["name"]
     build = step(iso, "Build the debug ISO")["run"]
     assert "echo localhost/tromso-ogc:latest >tromso/payload_ref" in build
     assert "iso-sd-boot tromso" in build
+    # The loaded image has its name already, and it is not the stand-in.
+    assert "tromso-ogc-test" not in str(iso)
     # The ISO of a run never pulls the published image.
     assert "ghcr.io/tuna-os/tromso-ogc" not in str(iso)
 
