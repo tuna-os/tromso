@@ -51,16 +51,16 @@ from those of the junction, or when a junction patch changes `wireplumber.bst`.
 **CI.** `build-tromso-ogc.yml` is a separate workflow with a separate schedule.
 It reads the CAS caches of the default build and does not write them. It
 builds the OGC kernel, modules, userland and patched components, and boots the
-kernel and the parts on top of the published default image. The jobs of
-[Installer, ISO and install tests](#installer-iso-and-install-tests) use that
-image.
+kernel and the parts on top of the published default image. That is a fast
+proof only: no other job uses that image.
 
 The job `image` then composes the full `tromso-ogc` image from
 `oci/tromso.bst`. It runs the policy tests of the default image
 (`just verify-image`) and `scripts/check-ogc-image.py`, which checks the image
-against `files/ogc/manifest.json`. Last, it boots the image in QEMU
-(`scripts/ogc-boot-test.sh`). It takes the elements that did not change from
-the element cache of the default build.
+against `files/ogc/manifest.json`. Then it boots the image in QEMU
+(`scripts/ogc-boot-test.sh`). An image that passes goes to the jobs of
+[Installer, ISO and install tests](#installer-iso-and-install-tests). It takes
+the elements that did not change from the element cache of the default build.
 
 **Publish.** A pull request publishes nothing. A scheduled or dispatched run on
 `main` publishes `ghcr.io/tuna-os/tromso-ogc` when the job `image` has passed:
@@ -85,11 +85,9 @@ The other jobs have read permissions only. There is no stable channel.
 - [x] Booted proof in QEMU
 - [ ] Publish and sign the image: the jobs are there, no run on `main` has
   published yet
-- [ ] Installer, ISO and e2e cells
-  ([#763](https://github.com/tuna-os/tromso/issues/763)). The catalog entry, the
-  debug ISO and the two install tests are in
-  [Installer, ISO and install tests](#installer-iso-and-install-tests). The
-  `image-installer.yml` cell waits for the first published image (#763).
+- [x] Installer, ISO and e2e cells
+  ([#763](https://github.com/tuna-os/tromso/issues/763)): see
+  [Installer, ISO and install tests](#installer-iso-and-install-tests).
 - [x] Handheld sessions
   ([#764](https://github.com/tuna-os/tromso/issues/764)): the session of
   [Handheld parts](#handheld-parts). It is not tested on a real device.
@@ -181,15 +179,16 @@ the catalog entry of that payload. The default ISO therefore offers the default
 image only, as before. A system that the OGC ISO installs tracks
 `ghcr.io/tuna-os/tromso-ogc:latest`.
 
-In `build-tromso-ogc.yml`, the job `iso` builds a debug ISO of the image that
-`boot_on_published_base` composed and booted. `plain_install` and
-`luks_install` then call `test-plain-install.yml` and `test-luks-install.yml`
-with that ISO. The tests take the root filesystem from the catalog on the ISO.
-No job of the default image waits for these jobs, and they publish nothing.
+In `build-tromso-ogc.yml`, the job `image` saves the full image after the policy
+tests and the boot, as a one-day artifact of the run. The job `iso` builds a
+debug ISO of that image. `plain_install` and `luks_install` then call
+`test-plain-install.yml` and `test-luks-install.yml` with that ISO, so the ISO
+and both cells test the full image of the run. The tests take the root
+filesystem from the catalog on the ISO. No job of the default image waits for
+these jobs, and they publish nothing.
 
-`image-installer.yml` has no cell for the variant: it pulls a published image,
-so it waits for the first one
-([#763](https://github.com/tuna-os/tromso/issues/763)).
+`image-installer.yml` has no OGC cell: it pulls a published image, and no OGC
+image is published yet.
 
 ## Inventory
 
