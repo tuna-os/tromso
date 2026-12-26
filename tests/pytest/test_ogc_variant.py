@@ -904,7 +904,8 @@ def test_the_published_variant_passes_the_checks_of_the_image_job():
 
 def test_the_document_names_the_signed_image():
     assert "build-tromso-ogc\\.yml@refs/heads/main$" in (REPO / "README.md").read_text()
-    assert "- [ ] Publish and sign the image" in DOC
+    assert "- [x] Publish and sign the image" in DOC
+    assert "actions/runs/51841273253" in DOC
 
 
 @pytest.mark.parametrize(

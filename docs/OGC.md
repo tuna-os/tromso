@@ -83,8 +83,12 @@ The other jobs have read permissions only. There is no stable channel.
 - [x] Configuration: sysctl, udev, modprobe, tuned, limits
 - [x] CI, tests
 - [x] Booted proof in QEMU
-- [ ] Publish and sign the image: the jobs are there, no run on `main` has
-  published yet
+- [x] Publish and sign the image: a
+  [run of `build-tromso-ogc.yml` on `main`](https://github.com/tuna-os/tromso/actions/runs/51841273253)
+  published `ghcr.io/tuna-os/tromso-ogc`, and its job `Sign the OGC image`
+  passed, which covers the keyless and the key-based signature. The `latest`
+  manifest could be pulled anonymously (checked in
+  [#776](https://github.com/tuna-os/tromso/issues/776)).
 - [x] Installer, ISO and e2e cells
   ([#763](https://github.com/tuna-os/tromso/issues/763)): see
   [Installer, ISO and install tests](#installer-iso-and-install-tests).
@@ -187,8 +191,7 @@ and both cells test the full image of the run. The tests take the root
 filesystem from the catalog on the ISO. No job of the default image waits for
 these jobs, and they publish nothing.
 
-`image-installer.yml` has no OGC cell: it pulls a published image, and no OGC
-image is published yet.
+`image-installer.yml`, which pulls a published image, has no OGC cell.
 
 ## Inventory
 
