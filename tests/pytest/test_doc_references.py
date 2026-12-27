@@ -128,3 +128,146 @@ def test_build_log_paths_match_recipe():
                         f"{expected} (LOG= in just/buildstream.just)"
                     )
     assert not problems, "\n".join(problems)
+
+
+KDE_GUIDE = "docs/kde-desktop-for-templates.md"
+KDE_GUIDE_MUST_NAME = (
+    "elements/tromso/deps.bst",
+    "elements/tromso/system-config.bst",
+    "elements/kde/org.kde.plasma.desktop.bst",
+    "elements/oci/tromso.bst",
+    "iso.justfile",
+    "scripts/embed-oci-payload.sh",
+)
+
+
+def test_kde_template_guide_is_linked_and_names_key_files():
+    """tuna-os/tromso#666: the KDE guide for template authors must exist, be
+    reachable from docs/ARCHITECTURE.md, and name the files it summarises
+    (existence of each named path is checked by the reference gate above)."""
+    guide = REPO / KDE_GUIDE
+    assert guide.is_file(), f"{KDE_GUIDE} is missing"
+    text = guide.read_text(encoding="utf-8")
+    missing = [p for p in KDE_GUIDE_MUST_NAME if f"`{p}`" not in text]
+    assert not missing, f"{KDE_GUIDE} does not name: {missing}"
+    architecture = (REPO / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    assert "kde-desktop-for-templates.md" in architecture
+
+
+# What a working login and session need beyond the SDDM units, as the
+# reviewer of the guide found it missing (tuna-os/tromso#666, PR #781).
+KDE_GUIDE_MUST_MENTION = (
+    # NetworkManager arrives through plasma-nm and is enabled by system-config.
+    "elements/kde/plasma/plasma-nm.bst",
+    "NetworkManager.service",
+    # Session pieces that system-config.bst ships next to SDDM.
+    "sysusers.d",
+    "messagebus",
+    "/usr/lib/pam.d/other",
+    "/etc/pam.d/kde",
+    "unix_chkpwd",
+    "/etc/ld.so.conf",
+    "kde-settings.sh",
+    "kdeglobals",
+    # The software-rendering drop-in is unconditional and enables debug logging.
+    "sddm.service.d/debug.conf",
+    "QT_LOGGING_RULES",
+    # Boot pieces the image keeps.
+    "elements/oci/initramfs.bst",
+    "elements/kde-linux-system/replace-signed-systemd-boot.bst",
+    "elements/kde-linux-system/import-deployment-pub-key.bst",
+    "elements/kde-linux-system/initramfs/signed-modules.bst",
+)
+
+
+def test_kde_template_guide_matches_system_config_and_image():
+    """The guide is what a template author copies from, so what it says about
+    system-config.bst and the image must match the tree."""
+    text = (REPO / KDE_GUIDE).read_text(encoding="utf-8")
+    missing = [m for m in KDE_GUIDE_MUST_MENTION if m not in text]
+    assert not missing, f"{KDE_GUIDE} does not mention: {missing}"
+
+    # Each item the guide attributes to system-config.bst is in that element.
+    system_config = (REPO / "elements/tromso/system-config.bst").read_text(
+        encoding="utf-8"
+    )
+    for item in (
+        "sddm.service.d/debug.conf",
+        "QT_LOGGING_RULES",
+        "/etc/ld.so.conf",
+        "NetworkManager.service",
+        "unix_chkpwd",
+        "kde-settings.sh",
+        "/pam.d/kde",
+    ):
+        assert item in system_config, f"system-config.bst no longer has {item}"
+
+    # NetworkManager is not listed in elements/kde/deps.bst (core-deps brings
+    # it in through plasma-nm), so the guide must not say that file lists it.
+    kde_deps = (REPO / "elements/kde/deps.bst").read_text(encoding="utf-8")
+    assert "components/networkmanager.bst" not in kde_deps
+    assert "NetworkManager (all listed" not in text
+
+    # Sunshine is packaged but no element depends on it, so the guide must not
+    # list it as something the image carries.
+    sunshine_users = [
+        p.relative_to(REPO).as_posix()
+        for p in (REPO / "elements").rglob("*.bst")
+        if p.name != "sunshine.bst"
+        and "tromso/sunshine.bst" in p.read_text(encoding="utf-8")
+    ]
+    if not sunshine_users:
+        assert "sunshine" not in text.lower(), "guide names unused Sunshine"
+
+    # The boot elements: the guide must say what each really does.
+    stack = (REPO / "elements/oci/kde-linux/stack.bst").read_text(encoding="utf-8")
+    boot_dir = REPO / "elements/kde-linux-system"
+    for name in (
+        "replace-signed-systemd-boot.bst",
+        "reload-sysext.bst",
+        "systemd-pcrlock-workaround.bst",
+        "initramfs/signed-modules.bst",
+    ):
+        assert name in stack, f"oci/kde-linux/stack.bst no longer depends on {name}"
+        assert f"kde-linux-system/{name}" in text, f"guide does not name {name}"
+
+    # reload-sysext is also an initramfs dependency, so the guide must say
+    # that dropping it means editing both files.
+    initramfs_deps = (REPO / "elements/oci/initramfs/deps.bst").read_text(
+        encoding="utf-8"
+    )
+    assert "kde-linux-system/reload-sysext.bst" in initramfs_deps
+    assert "elements/oci/initramfs/deps.bst" in text.split("## 4.", 1)[1]
+    assert "from both" in text
+    assert "kde-linux-system/initramfs/signed-modules.bst" in initramfs_deps
+
+    # Qt 6 comes from the junction, but elements/kde/qt6/ still holds a module
+    # that the KDE stacks use, so the guide must not say the directory is unused.
+    qt6_local = sorted(p.name for p in (REPO / "elements/kde/qt6").glob("*.bst"))
+    assert qt6_local == ["qt6-qtspeech.bst"], f"elements/kde/qt6 changed: {qt6_local}"
+    assert "elements/kde/qt6/qt6-qtspeech.bst" in text
+    assert "not from `elements/kde/qt6/`" not in text
+
+    # replace-signed-systemd-boot installs bootctl, so it is in the keep list.
+    assert "bootctl" in (boot_dir / "replace-signed-systemd-boot.bst").read_text(
+        encoding="utf-8"
+    )
+    leave_out = text.split("## 4.", 1)[1].split("## 5.", 1)[0]
+    keep, _, stubs = leave_out.partition("disabled stubs")
+    assert "replace-signed-systemd-boot.bst" in keep, "bootctl element not kept"
+    assert "bootctl" in keep
+    assert "optional for a" not in leave_out
+
+    # The stubs add nothing, so the guide lists them as disabled, not active.
+    for name in (
+        "import-deployment-pub-key.bst",
+        "public-keys.bst",
+        "fwupd-efi-signed.bst",
+    ):
+        stub = (boot_dir / name).read_text(encoding="utf-8")
+        assert "depends:" not in stub and "config:" not in stub, f"{name} is no stub"
+        assert "disabled" in stub
+        assert name in stubs, f"guide does not list {name} as a disabled stub"
+        assert name not in keep, f"guide keeps disabled stub {name}"
+    assert "in the Tromso image today" not in text
+    assert "signed-boot pieces" not in text
