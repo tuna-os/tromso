@@ -109,6 +109,8 @@ elements/
 └── oci/tromso.bst           # Final composition element generating the bootc OCI image
 ```
 
+For the elements that make up a working Plasma session and greeter, and the ISO pieces worth reusing in other images, see [KDE desktop: what Tromso assembles](kde-desktop-for-templates.md).
+
 ### Key Build Patterns
 1. **CMake Frameworks**: KDE Frameworks need CMake detection at build time. Dependencies that provide CMake find modules must appear in `build-depends:`, even if they also appear in `depends:`. This makes them available inside the sandbox during configuration.
 2. **Options & Flags**: KDE CMake elements use `cmake-local` for architecture-specific flags. Do not use `cmake-options`. This preserves upstream defaults.

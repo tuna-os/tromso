@@ -128,3 +128,27 @@ def test_build_log_paths_match_recipe():
                         f"{expected} (LOG= in just/buildstream.just)"
                     )
     assert not problems, "\n".join(problems)
+
+
+KDE_GUIDE = "docs/kde-desktop-for-templates.md"
+KDE_GUIDE_MUST_NAME = (
+    "elements/tromso/deps.bst",
+    "elements/tromso/system-config.bst",
+    "elements/kde/org.kde.plasma.desktop.bst",
+    "elements/oci/tromso.bst",
+    "iso.justfile",
+    "scripts/embed-oci-payload.sh",
+)
+
+
+def test_kde_template_guide_is_linked_and_names_key_files():
+    """tuna-os/tromso#666: the KDE guide for template authors must exist, be
+    reachable from docs/ARCHITECTURE.md, and name the files it summarises
+    (existence of each named path is checked by the reference gate above)."""
+    guide = REPO / KDE_GUIDE
+    assert guide.is_file(), f"{KDE_GUIDE} is missing"
+    text = guide.read_text(encoding="utf-8")
+    missing = [p for p in KDE_GUIDE_MUST_NAME if f"`{p}`" not in text]
+    assert not missing, f"{KDE_GUIDE} does not name: {missing}"
+    architecture = (REPO / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    assert "kde-desktop-for-templates.md" in architecture
