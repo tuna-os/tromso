@@ -27,8 +27,13 @@ ones through `depends:`.
 | Boot | `elements/oci/initramfs.bst`, `elements/kde-linux-system/` | The initramfs and the `kde-linux-system/` elements that `elements/oci/kde-linux/stack.bst` depends on: `generate-initramfs.bst` (through the initramfs), `initramfs/signed-modules.bst` (kernel modules and vmlinuz), `replace-signed-systemd-boot.bst` (systemd-boot and `bootctl`), `reload-sysext.bst`, `systemd-pcrlock-workaround.bst`, and three empty stubs (see section 4). The rest of `elements/kde-linux-system/` (repart config, live image, NVIDIA and codec images) is not in the OCI image |
 
 Frameworks and libraries sit under `elements/kde/frameworks/` and
-`elements/kde/libs/`. Qt 6 comes from the `kde-buildstream.bst` junction
-(`qt/`), not from `elements/kde/qt6/`.
+`elements/kde/libs/`. Qt 6 itself comes from the `kde-buildstream.bst`
+junction (`qt/`). `elements/kde/qt6/` holds only
+`elements/kde/qt6/qt6-qtspeech.bst`, a local Qt module that the KDE stacks
+still need (`kde/org.kde.Sdk.bst`, `kde/frameworks/ktextwidgets.bst`,
+`kde/frameworks/ktexteditor.bst`, `kde/apps/okular.bst`,
+`kde/apps/dolphin.bst`, `kde/apps/kate.bst` and `kde/plasma/konsole.bst`). A
+template that copies the Plasma stack must copy that element too.
 
 A KDE folder in a template needs, at minimum:
 
@@ -171,7 +176,8 @@ and `elements/oci/initramfs/deps.bst`):
   `elements/kde-linux-system/generate-initramfs.bst`, and bootc with
   `elements/oci/integration/bootc-config.bst`, which the installer needs;
 - `elements/kde-linux-system/initramfs/signed-modules.bst`, which provides the
-  kernel modules and vmlinuz;
+  kernel modules and vmlinuz. Both `elements/oci/kde-linux/stack.bst` and
+  `elements/oci/initramfs/deps.bst` depend on it;
 - `elements/kde-linux-system/replace-signed-systemd-boot.bst`. Despite the name
   it does no signing: it installs `bootctl`, the `systemd/boot/efi/*.efi` and
   `*.stub` files and `libdir/systemd/*.so`. The live ISO copies the
@@ -180,9 +186,12 @@ and `elements/oci/initramfs/deps.bst`):
 - `elements/kde-linux-system/reload-sysext.bst`, a unit that runs
   `systemctl daemon-reload` after sysexts merge, and
   `elements/kde-linux-system/systemd-pcrlock-workaround.bst`, a drop-in that
-  sets the PCRs for `systemd-pcrlock make-policy`. Both are in the image stack.
-  A template without sysexts or a TPM policy can drop them, but that means
-  editing the stack.
+  sets the PCRs for `systemd-pcrlock make-policy`. A template without sysexts
+  or a TPM policy can drop them, but `systemd-pcrlock-workaround.bst` is only
+  in `elements/oci/kde-linux/stack.bst`, while `reload-sysext.bst` is listed in
+  both `elements/oci/kde-linux/stack.bst` and `elements/oci/initramfs/deps.bst`.
+  Dropping `reload-sysext.bst` means removing it from both files, or the unit
+  stays in the initramfs.
 
 These elements are disabled stubs in this tree. They are empty stacks that add
 nothing to the image (no signing keys for development builds), so a template can

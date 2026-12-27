@@ -231,6 +231,23 @@ def test_kde_template_guide_matches_system_config_and_image():
         assert name in stack, f"oci/kde-linux/stack.bst no longer depends on {name}"
         assert f"kde-linux-system/{name}" in text, f"guide does not name {name}"
 
+    # reload-sysext is also an initramfs dependency, so the guide must say
+    # that dropping it means editing both files.
+    initramfs_deps = (REPO / "elements/oci/initramfs/deps.bst").read_text(
+        encoding="utf-8"
+    )
+    assert "kde-linux-system/reload-sysext.bst" in initramfs_deps
+    assert "elements/oci/initramfs/deps.bst" in text.split("## 4.", 1)[1]
+    assert "from both" in text
+    assert "kde-linux-system/initramfs/signed-modules.bst" in initramfs_deps
+
+    # Qt 6 comes from the junction, but elements/kde/qt6/ still holds a module
+    # that the KDE stacks use, so the guide must not say the directory is unused.
+    qt6_local = sorted(p.name for p in (REPO / "elements/kde/qt6").glob("*.bst"))
+    assert qt6_local == ["qt6-qtspeech.bst"], f"elements/kde/qt6 changed: {qt6_local}"
+    assert "elements/kde/qt6/qt6-qtspeech.bst" in text
+    assert "not from `elements/kde/qt6/`" not in text
+
     # replace-signed-systemd-boot installs bootctl, so it is in the keep list.
     assert "bootctl" in (boot_dir / "replace-signed-systemd-boot.bst").read_text(
         encoding="utf-8"
