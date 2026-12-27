@@ -219,14 +219,38 @@ def test_kde_template_guide_matches_system_config_and_image():
     if not sunshine_users:
         assert "sunshine" not in text.lower(), "guide names unused Sunshine"
 
-    # Signed boot is in the image stack, so the guide may call it optional
-    # for a template but must not say the image does without it.
+    # The boot elements: the guide must say what each really does.
     stack = (REPO / "elements/oci/kde-linux/stack.bst").read_text(encoding="utf-8")
+    boot_dir = REPO / "elements/kde-linux-system"
     for name in (
         "replace-signed-systemd-boot.bst",
-        "import-deployment-pub-key.bst",
-        "signed-modules.bst",
+        "reload-sysext.bst",
+        "systemd-pcrlock-workaround.bst",
+        "initramfs/signed-modules.bst",
     ):
         assert name in stack, f"oci/kde-linux/stack.bst no longer depends on {name}"
+        assert f"kde-linux-system/{name}" in text, f"guide does not name {name}"
+
+    # replace-signed-systemd-boot installs bootctl, so it is in the keep list.
+    assert "bootctl" in (boot_dir / "replace-signed-systemd-boot.bst").read_text(
+        encoding="utf-8"
+    )
     leave_out = text.split("## 4.", 1)[1].split("## 5.", 1)[0]
-    assert "in the Tromso image today" in leave_out
+    keep, _, stubs = leave_out.partition("disabled stubs")
+    assert "replace-signed-systemd-boot.bst" in keep, "bootctl element not kept"
+    assert "bootctl" in keep
+    assert "optional for a" not in leave_out
+
+    # The stubs add nothing, so the guide lists them as disabled, not active.
+    for name in (
+        "import-deployment-pub-key.bst",
+        "public-keys.bst",
+        "fwupd-efi-signed.bst",
+    ):
+        stub = (boot_dir / name).read_text(encoding="utf-8")
+        assert "depends:" not in stub and "config:" not in stub, f"{name} is no stub"
+        assert "disabled" in stub
+        assert name in stubs, f"guide does not list {name} as a disabled stub"
+        assert name not in keep, f"guide keeps disabled stub {name}"
+    assert "in the Tromso image today" not in text
+    assert "signed-boot pieces" not in text

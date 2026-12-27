@@ -24,7 +24,7 @@ ones through `depends:`.
 | Plasma | `elements/kde/org.kde.plasma.desktop.bst` | kwin, plasma-workspace, plasma-desktop, systemsettings, powerdevil, plasma-nm, xdg-desktop-portal-kde, and `kde/plasma/sddm.bst` |
 | Apps | `elements/kde/org.kde.apps.bst` | The essential KDE applications |
 | Platform | `elements/kde-linux-deps/` | Single packages that `elements/kde/deps.bst` and `elements/tromso/deps.bst` pick from (bootc, pipewire-jack, distrobox, firewalld, VPN plugins, fonts). `elements/kde-linux-deps/deps.bst` only delegates to `elements/kde/deps.bst` |
-| Boot | `elements/oci/initramfs.bst`, `elements/kde-linux-system/` | The initramfs and the signed-boot pieces the image stack depends on (see section 4 for what is optional). The rest of `elements/kde-linux-system/` (repart config, live image, NVIDIA and codec images) is not in the OCI image |
+| Boot | `elements/oci/initramfs.bst`, `elements/kde-linux-system/` | The initramfs and the `kde-linux-system/` elements that `elements/oci/kde-linux/stack.bst` depends on: `generate-initramfs.bst` (through the initramfs), `initramfs/signed-modules.bst` (kernel modules and vmlinuz), `replace-signed-systemd-boot.bst` (systemd-boot and `bootctl`), `reload-sysext.bst`, `systemd-pcrlock-workaround.bst`, and three empty stubs (see section 4). The rest of `elements/kde-linux-system/` (repart config, live image, NVIDIA and codec images) is not in the OCI image |
 
 Frameworks and libraries sit under `elements/kde/frameworks/` and
 `elements/kde/libs/`. Qt 6 comes from the `kde-buildstream.bst` junction
@@ -171,15 +171,28 @@ and `elements/oci/initramfs/deps.bst`):
   `elements/kde-linux-system/generate-initramfs.bst`, and bootc with
   `elements/oci/integration/bootc-config.bst`, which the installer needs;
 - `elements/kde-linux-system/initramfs/signed-modules.bst`, which provides the
-  kernel modules.
+  kernel modules and vmlinuz;
+- `elements/kde-linux-system/replace-signed-systemd-boot.bst`. Despite the name
+  it does no signing: it installs `bootctl`, the `systemd/boot/efi/*.efi` and
+  `*.stub` files and `libdir/systemd/*.so`. The live ISO copies the
+  systemd-boot loader from there (`tromso/Containerfile`, `tromso/src/build-iso.sh`),
+  and `iso.justfile` from section 3 needs it;
+- `elements/kde-linux-system/reload-sysext.bst`, a unit that runs
+  `systemctl daemon-reload` after sysexts merge, and
+  `elements/kde-linux-system/systemd-pcrlock-workaround.bst`, a drop-in that
+  sets the PCRs for `systemd-pcrlock make-policy`. Both are in the image stack.
+  A template without sysexts or a TPM policy can drop them, but that means
+  editing the stack.
 
-The signed-boot pieces in that stack are in the Tromso image today:
-`elements/kde-linux-system/replace-signed-systemd-boot.bst`,
+These elements are disabled stubs in this tree. They are empty stacks that add
+nothing to the image (no signing keys for development builds), so a template can
+drop them without any effect:
 `elements/kde-linux-system/import-deployment-pub-key.bst`,
 `elements/kde-linux-system/public-keys.bst` and
-`elements/kde-linux-system/fwupd-efi-signed-maybe.bst`. They are optional for a
-template that does not sign its boot chain (see [Secure Boot](secure-boot.md)).
-Dropping them means editing the stack, so test the boot after.
+`elements/kde-linux-system/fwupd-efi-signed-maybe.bst`, which only pulls in the
+empty `elements/kde-linux-system/fwupd-efi-signed.bst`. A template that signs
+its boot chain has to supply real versions (see [Secure Boot](secure-boot.md)).
+Removing them from the stack means editing it, so test the boot after.
 
 The NVIDIA and codec images in `elements/kde-linux-system/nvidia-runtime/` and
 `elements/kde-linux-system/codecs-extra/` are not part of the OCI image.
