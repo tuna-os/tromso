@@ -521,6 +521,7 @@ skipped job reports success, so each required check always reports. If the
 | BATS Unit Tests | `tests/bats/`, `tromso/src/` |
 | Python Tests | a file that is not `*.md` or `LICENSE*` |
 | Just Parse | `Justfile`, `iso.justfile`, `just/` |
+| ruff | `*.py`, `ruff.toml` |
 
 The plain and LUKS install tests build the same ISO and use different install
 paths. A change to their shared inputs (`tromso/`, the justfiles,

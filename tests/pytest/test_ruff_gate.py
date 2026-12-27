@@ -25,9 +25,16 @@ def test_ruff_rule_set_is_explicit():
     assert lint["select"] == ["E4", "E7", "E9", "F"]
 
 
+def test_vendored_installer_is_ignored_not_edited():
+    # installer.py is a pinned upstream snapshot: the rules it breaks are
+    # ignored in ruff.toml, and the file must keep its upstream imports.
+    text = (REPO / INSTALLER).read_text()
+    assert "from gi.repository import Gtk, Adw, GObject, Gio, GLib" in text
+
+
 def test_installer_e402_is_ignored_per_file():
     lint = tomllib.loads((REPO / "ruff.toml").read_text())["lint"]
-    assert lint["per-file-ignores"] == {INSTALLER: ["E402"]}
+    assert lint["per-file-ignores"] == {INSTALLER: ["E402", "F401"]}
 
 
 def test_ruff_job_runs_pinned_ruff_check_without_escape_hatch():

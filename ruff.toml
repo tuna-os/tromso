@@ -12,6 +12,10 @@ builtins = ["_"]
 select = ["E4", "E7", "E9", "F"]
 
 [lint.per-file-ignores]
-# Gtk and Adw must be version-pinned with gi.require_version() before the
-# gi.repository import, so these imports cannot sit at the top of the file.
-"files/kde-linux-system/live/proto-installer/installer.py" = ["E402"]
+# installer.py is a byte-for-byte snapshot of gnome-build-meta, pinned in
+# upstream.json and checked by scripts/check-proto-installer.py, so it is
+# ignored here instead of edited.
+# E402: Gtk and Adw must be version-pinned with gi.require_version() before
+#       the gi.repository import, so these imports cannot sit at the top.
+# F401: upstream imports GObject without using it.
+"files/kde-linux-system/live/proto-installer/installer.py" = ["E402", "F401"]
