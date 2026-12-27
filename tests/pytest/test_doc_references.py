@@ -152,3 +152,81 @@ def test_kde_template_guide_is_linked_and_names_key_files():
     assert not missing, f"{KDE_GUIDE} does not name: {missing}"
     architecture = (REPO / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
     assert "kde-desktop-for-templates.md" in architecture
+
+
+# What a working login and session need beyond the SDDM units, as the
+# reviewer of the guide found it missing (tuna-os/tromso#666, PR #781).
+KDE_GUIDE_MUST_MENTION = (
+    # NetworkManager arrives through plasma-nm and is enabled by system-config.
+    "elements/kde/plasma/plasma-nm.bst",
+    "NetworkManager.service",
+    # Session pieces that system-config.bst ships next to SDDM.
+    "sysusers.d",
+    "messagebus",
+    "/usr/lib/pam.d/other",
+    "/etc/pam.d/kde",
+    "unix_chkpwd",
+    "/etc/ld.so.conf",
+    "kde-settings.sh",
+    "kdeglobals",
+    # The software-rendering drop-in is unconditional and enables debug logging.
+    "sddm.service.d/debug.conf",
+    "QT_LOGGING_RULES",
+    # Boot pieces the image keeps.
+    "elements/oci/initramfs.bst",
+    "elements/kde-linux-system/replace-signed-systemd-boot.bst",
+    "elements/kde-linux-system/import-deployment-pub-key.bst",
+    "elements/kde-linux-system/initramfs/signed-modules.bst",
+)
+
+
+def test_kde_template_guide_matches_system_config_and_image():
+    """The guide is what a template author copies from, so what it says about
+    system-config.bst and the image must match the tree."""
+    text = (REPO / KDE_GUIDE).read_text(encoding="utf-8")
+    missing = [m for m in KDE_GUIDE_MUST_MENTION if m not in text]
+    assert not missing, f"{KDE_GUIDE} does not mention: {missing}"
+
+    # Each item the guide attributes to system-config.bst is in that element.
+    system_config = (REPO / "elements/tromso/system-config.bst").read_text(
+        encoding="utf-8"
+    )
+    for item in (
+        "sddm.service.d/debug.conf",
+        "QT_LOGGING_RULES",
+        "/etc/ld.so.conf",
+        "NetworkManager.service",
+        "unix_chkpwd",
+        "kde-settings.sh",
+        "/pam.d/kde",
+    ):
+        assert item in system_config, f"system-config.bst no longer has {item}"
+
+    # NetworkManager is not listed in elements/kde/deps.bst (core-deps brings
+    # it in through plasma-nm), so the guide must not say that file lists it.
+    kde_deps = (REPO / "elements/kde/deps.bst").read_text(encoding="utf-8")
+    assert "components/networkmanager.bst" not in kde_deps
+    assert "NetworkManager (all listed" not in text
+
+    # Sunshine is packaged but no element depends on it, so the guide must not
+    # list it as something the image carries.
+    sunshine_users = [
+        p.relative_to(REPO).as_posix()
+        for p in (REPO / "elements").rglob("*.bst")
+        if p.name != "sunshine.bst"
+        and "tromso/sunshine.bst" in p.read_text(encoding="utf-8")
+    ]
+    if not sunshine_users:
+        assert "sunshine" not in text.lower(), "guide names unused Sunshine"
+
+    # Signed boot is in the image stack, so the guide may call it optional
+    # for a template but must not say the image does without it.
+    stack = (REPO / "elements/oci/kde-linux/stack.bst").read_text(encoding="utf-8")
+    for name in (
+        "replace-signed-systemd-boot.bst",
+        "import-deployment-pub-key.bst",
+        "signed-modules.bst",
+    ):
+        assert name in stack, f"oci/kde-linux/stack.bst no longer depends on {name}"
+    leave_out = text.split("## 4.", 1)[1].split("## 5.", 1)[0]
+    assert "in the Tromso image today" in leave_out
