@@ -113,7 +113,9 @@ def test_guard_script_behaviour(name, tmp_path):
     (work / "reviewed/aurora-common.paths").write_text("/usr/bin/ujust\n/usr/bin/absent\n")
     (work / "reviewed/upstream-payload.allowed").write_text("/usr/bin/other\n")
     script = _guard_script(name, root, None)
-    run = lambda: subprocess.run(["sh", "-ec", script], cwd=work, capture_output=True, text=True)
+
+    def run():
+        return subprocess.run(["sh", "-ec", script], cwd=work, capture_output=True, text=True)
 
     result = run()
     assert result.returncode == 0, result.stderr

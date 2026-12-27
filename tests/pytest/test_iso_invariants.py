@@ -5,7 +5,6 @@ docs/ci-and-iso-pipeline.md troubleshooting table). Cheap to run, no
 containers needed — pure source inspection.
 """
 
-import os
 import re
 from pathlib import Path
 

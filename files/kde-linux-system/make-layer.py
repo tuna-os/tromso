@@ -50,7 +50,6 @@ def compare_files(a, b):
                 return True
 
 def create_white(rel):
-    base = os.path.basename(rel)
     copy_parent_dirs(os.path.dirname(rel))
     os.mknod(os.path.join(args.output, rel), mode=stat.S_IFCHR|0o600, device=os.makedev(0, 0))
 
@@ -76,11 +75,11 @@ for root, dirs, files in os.walk(args.upper):
         override = False
         if not os.path.isdir(lower) or os.path.islink(lower):
             copy_dir(rel)
-    for l in real_links:
-        rel = os.path.relpath(l, args.upper)
+    for link in real_links:
+        rel = os.path.relpath(link, args.upper)
         lower = os.path.join(args.lower, rel)
         if os.path.islink(lower):
-            new_link = os.readlink(l)
+            new_link = os.readlink(link)
             old_link = os.readlink(lower)
             if new_link != old_link:
                 copy_link(rel)

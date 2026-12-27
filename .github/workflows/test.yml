@@ -47,6 +47,7 @@ jobs:
       graph: ${{ steps.classify.outputs.graph }}
       bats: ${{ steps.classify.outputs.bats }}
       pytest: ${{ steps.classify.outputs.pytest }}
+      python: ${{ steps.classify.outputs.python }}
       just: ${{ steps.classify.outputs.just }}
       e2e-plain: ${{ steps.classify.outputs.e2e-plain }}
       e2e-luks: ${{ steps.classify.outputs.e2e-luks }}
@@ -101,7 +102,7 @@ jobs:
           set -euo pipefail
           all=$ALL
           shell=false yaml=false workflows=false renovate=false bst=false
-          graph=false bats=false pytest=false just=false
+          graph=false bats=false pytest=false python=false just=false
           e2e_shared=false plain=false luks=false update_policy=false
           while IFS= read -r f; do
             [ -n "$f" ] || continue
@@ -116,6 +117,7 @@ jobs:
             # workflows, elements) and the Markdown path and claim references
             # (#467), so only the licence skips it.
             case "$f" in LICENSE*) ;; *) pytest=true ;; esac
+            case "$f" in *.py|ruff.toml) python=true ;; esac
             case "$f" in Justfile|justfile|iso.justfile|*.just|just/*) just=true ;; esac
             # `bst show` reads the project, elements and local sources; these
             # paths are never part of the BuildStream graph.
@@ -137,7 +139,7 @@ jobs:
 
           if [ "$all" = true ]; then
             shell=true yaml=true workflows=true renovate=true bst=true
-            graph=true bats=true pytest=true just=true
+            graph=true bats=true pytest=true python=true just=true
             plain=true luks=true update_policy=true
           elif [ "$e2e_shared" = true ]; then
             cells=(plain luks)
@@ -164,6 +166,7 @@ jobs:
             echo "graph=$graph"
             echo "bats=$bats"
             echo "pytest=$pytest"
+            echo "python=$python"
             echo "just=$just"
             echo "e2e-plain=$plain"
             echo "e2e-luks=$luks"
@@ -407,6 +410,23 @@ jobs:
           echo "| pytest | $(find tests/pytest -name '*.py' -type f 2>/dev/null | wc -l) |" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "Run locally: bats tests/bats/*.bats && pytest tests/pytest/" >> "$GITHUB_STEP_SUMMARY"
+
+  ruff:
+    name: ruff
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.python == 'true') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.15'
+      - name: Run ruff (ruff.toml)
+        run: |
+          pip install ruff==0.17.8
+          ruff check .
 
   just-parse:
     name: Just Parse
