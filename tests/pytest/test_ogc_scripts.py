@@ -222,6 +222,17 @@ def test_fixed_width_fields_are_skipped():
     assert list(pack.digests(data)) == []
 
 
+@pytest.mark.parametrize("data", [b"\x09\x01", b"\x0d\x01\x02", b"\x09" + b"1" * 7, b"\x0d" + b"1" * 3])
+def test_truncated_fixed_width_fields_raise(data):
+    with pytest.raises(ValueError):
+        pack.fields(data)
+
+
+def test_complete_fixed_width_fields_parse():
+    data = b"\x09" + b"8bytes!!" + b"\x15" + b"4byt"
+    assert pack.fields(data) == [(1, 1, b"8bytes!!"), (2, 5, b"4byt")]
+
+
 # find-ogc-kernel-artifact.py
 
 def _make_zip_bytes(filename, content):

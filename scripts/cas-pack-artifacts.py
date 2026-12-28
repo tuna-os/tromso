@@ -52,8 +52,12 @@ def fields(data):
                 raise ValueError
             value, pos = data[pos : pos + size], pos + size
         elif wire == 1:
+            if pos + 8 > len(data):
+                raise ValueError
             value, pos = data[pos : pos + 8], pos + 8
         elif wire == 5:
+            if pos + 4 > len(data):
+                raise ValueError
             value, pos = data[pos : pos + 4], pos + 4
         else:
             raise ValueError

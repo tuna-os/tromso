@@ -385,7 +385,7 @@ jobs:
           python-version: '3.15'
       - name: Install dependencies
         run: |
-          pip install pytest pytest-cov pyyaml
+          pip install pytest pytest-cov pyyaml hypothesis
       - name: Run pytest (tests/pytest)
         run: |
           pytest tests/pytest/ -v --tb=short \
