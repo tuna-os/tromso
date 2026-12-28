@@ -222,6 +222,24 @@ def test_fixed_width_fields_are_skipped():
     assert list(pack.digests(data)) == []
 
 
+@pytest.mark.parametrize("data", [b"\x09\x01", b"\x0d\x01\x02", b"\x09" + b"1" * 7, b"\x0d" + b"1" * 3])
+def test_truncated_fixed_width_fields_raise(data):
+    with pytest.raises(ValueError):
+        pack.fields(data)
+
+
+@pytest.mark.parametrize("suffix", [b"\n", b"\r\n", b"\x00", b" ", b"a"])
+def test_a_digest_is_exactly_64_hex_characters(suffix):
+    """A digest with a trailing byte is no digest: `$` would let b"\n" through."""
+    assert list(pack.digests(_field(1, b"a" * 64 + suffix))) == []
+    assert list(pack.digests(_field(1, b"a" * 64))) == ["a" * 64]
+
+
+def test_complete_fixed_width_fields_parse():
+    data = b"\x09" + b"8bytes!!" + b"\x15" + b"4byt"
+    assert pack.fields(data) == [(1, 1, b"8bytes!!"), (2, 5, b"4byt")]
+
+
 # find-ogc-kernel-artifact.py
 
 def _make_zip_bytes(filename, content):

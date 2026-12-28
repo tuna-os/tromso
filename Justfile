@@ -201,6 +201,12 @@ test:
     # A __pycache__ in a BuildStream local source directory changes cache
     # keys (tuna-os/tromso#539). tests/pytest/conftest.py sets the same.
     export PYTHONDONTWRITEBYTECODE=1
+    # tests/pytest imports pyyaml and hypothesis at collection time; without
+    # them pytest aborts the whole suite (tuna-os/tromso#785).
+    python3 -c "import hypothesis, yaml" 2>/dev/null || {
+        echo "error: pip install pytest pytest-cov pyyaml hypothesis" >&2
+        exit 1
+    }
     echo "==> Running BATS unit tests..."
     bats tests/bats/*.bats
     echo "==> Running Pytest suite..."
