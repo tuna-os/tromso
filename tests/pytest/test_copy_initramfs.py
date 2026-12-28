@@ -9,7 +9,6 @@ are stubbed; the resolvers and copy logic run against real temp files.
 
 import importlib.util
 import io
-import json
 import lzma
 import os
 import sys
