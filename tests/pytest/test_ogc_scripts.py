@@ -228,6 +228,13 @@ def test_truncated_fixed_width_fields_raise(data):
         pack.fields(data)
 
 
+@pytest.mark.parametrize("suffix", [b"\n", b"\r\n", b"\x00", b" ", b"a"])
+def test_a_digest_is_exactly_64_hex_characters(suffix):
+    """A digest with a trailing byte is no digest: `$` would let b"\n" through."""
+    assert list(pack.digests(_field(1, b"a" * 64 + suffix))) == []
+    assert list(pack.digests(_field(1, b"a" * 64))) == ["a" * 64]
+
+
 def test_complete_fixed_width_fields_parse():
     data = b"\x09" + b"8bytes!!" + b"\x15" + b"4byt"
     assert pack.fields(data) == [(1, 1, b"8bytes!!"), (2, 5, b"4byt")]

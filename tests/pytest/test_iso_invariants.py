@@ -412,6 +412,20 @@ def test_python_ci_installs_workflow_parser():
     assert 'pyyaml' in shlex.split(install.lower())
 
 
+def test_python_ci_installs_hypothesis():
+    """test_cas_pack_fuzz.py imports hypothesis at module level (#785).
+
+    Without the install, collection of that module fails on a clean runner.
+    """
+    import shlex
+    import yaml
+
+    workflow = yaml.safe_load((REPO / '.github/workflows/test.yml').read_text())
+    steps = workflow['jobs']['pytest']['steps']
+    install = next(step['run'] for step in steps if step.get('name') == 'Install dependencies')
+    assert 'hypothesis' in shlex.split(install.lower())
+
+
 def test_iso_signing_has_swap_for_whole_iso_reads():
     """cosign reads the whole ISO into memory; the 16 GB runner needs swap."""
     workflow = (REPO / ".github/workflows/build-iso.yml").read_text()

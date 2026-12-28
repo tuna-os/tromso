@@ -38,7 +38,8 @@ Run the checks for your change before you open a pull request:
 just --summary >/dev/null
 just --evaluate >/dev/null
 
-# Unit tests (requires bats and pytest)
+# Unit tests (requires bats, pytest, pyyaml and hypothesis:
+# pip install pytest pytest-cov pyyaml hypothesis)
 just test
 # Or directly: bats tests/bats/*.bats && pytest tests/pytest/ -v --tb=short
 

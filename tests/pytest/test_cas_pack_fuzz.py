@@ -21,7 +21,7 @@ sys.modules[_spec.name] = pack
 _spec.loader.exec_module(pack)
 
 FUZZ = settings(max_examples=2000, deadline=None, database=None)
-HEX64 = re.compile(r"^[0-9a-f]{64}$")
+HEX64 = re.compile(r"[0-9a-f]{64}")  # used with fullmatch: `$` accepts a trailing newline
 
 
 def _varint(value):
@@ -54,7 +54,9 @@ FIELD = st.integers(min_value=1, max_value=2**29 - 1).flatmap(
 
 # Hex digests, so that digest-bearing messages (field 1) and nesting are reached.
 DIGEST = st.binary(min_size=32, max_size=32).map(lambda raw: raw.hex().encode())
-DIGEST_MESSAGE = DIGEST.map(lambda digest: _encode(1, 2, digest))
+# A digest followed by a stray byte (b"\n" above all) must not count as one.
+NEAR_DIGEST = st.tuples(DIGEST, st.binary(min_size=1, max_size=3)).map(lambda parts: parts[0] + parts[1])
+DIGEST_MESSAGE = st.one_of(DIGEST, NEAR_DIGEST).map(lambda digest: _encode(1, 2, digest))
 NESTED = st.recursive(
     DIGEST_MESSAGE,
     lambda inner: st.lists(inner, min_size=1, max_size=3).map(
@@ -84,7 +86,7 @@ def test_fuzz_fields_and_digests_raise_only_value_error(data):
 def test_fuzz_digests_are_deterministic_hex(data):
     first = list(pack.digests(data))
     assert first == list(pack.digests(data))
-    assert all(HEX64.match(digest) for digest in first)
+    assert all(HEX64.fullmatch(digest) for digest in first)
 
 
 @FUZZ
