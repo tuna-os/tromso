@@ -17,8 +17,6 @@ import types
 import unittest
 from unittest.mock import patch
 
-import pytest
-
 _SCRIPT = os.path.abspath(os.path.join(
     os.path.dirname(__file__),
     "../../files/kde-linux-system/generate-initramfs/copy-initramfs.py"))
@@ -185,20 +183,49 @@ class TestCopyInitramfs(unittest.TestCase):
             "Wants=\n"))
         self.assertEqual(data["Unit"]["Wants"], [])
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="copy-initramfs.py parse_systemd: line continuations crash "
-               "(current_value is a str; .append() raises AttributeError) — "
-               "latent bug, remove marker when fixed",
-    )
     def test_parse_line_continuation(self):
         mod = self.mod
         data = mod.parse_systemd(io.StringIO(
             "[Service]\n"
             "ExecStart=/bin/echo one \\\n"
             "two three\n"))
+        # as in systemd, the backslash becomes a space: two before "two"
+        self.assertEqual(data["Service"]["ExecStart"],
+                         ["/bin/echo one  two three"])
+
+    def test_parse_key_after_continued_value(self):
+        data = self.mod.parse_systemd(io.StringIO(
+            "[Service]\n"
+            "ExecStart=/bin/echo one\\\n"
+            "two\\\n"
+            "three\n"
+            "Restart=no\n"))
         self.assertEqual(data["Service"]["ExecStart"],
                          ["/bin/echo one two three"])
+        self.assertEqual(data["Service"]["Restart"], ["no"])
+
+    def test_parse_continuation_ending_at_blank_line_or_eof(self):
+        for tail in ("", "\n", "\n[Install]\n"):
+            with self.subTest(tail=tail):
+                data = self.mod.parse_systemd(io.StringIO(
+                    "[Unit]\nWants=a.service\\\n" + tail))
+                self.assertEqual(data["Unit"]["Wants"], ["a.service"])
+
+    def test_parse_continuation_line_starting_with_bracket(self):
+        data = self.mod.parse_systemd(io.StringIO(
+            "[Service]\n"
+            "ExecStart=/bin/sh -c\\\n"
+            "[ -e /x ]\n"))
+        self.assertEqual(data["Service"]["ExecStart"],
+                         ["/bin/sh -c [ -e /x ]"])
+
+    def test_parse_comment_inside_continuation_is_skipped(self):
+        data = self.mod.parse_systemd(io.StringIO(
+            "[Unit]\n"
+            "Wants=a.service\\\n"
+            "# comment\n"
+            "b.service\n"))
+        self.assertEqual(data["Unit"]["Wants"], ["a.service b.service"])
 
     def test_parse_ignores_comments_and_blanks(self):
         mod = self.mod
@@ -248,6 +275,19 @@ class TestCopyInitramfs(unittest.TestCase):
         # '-' and '@' prefixes are stripped before resolution
         self.assertIn("/bin/sh", deps)
         self.assertIn("/usr/lib/helper", deps)
+
+    def test_continued_wants_and_exec_start_dependencies(self):
+        resolver = _RecordingResolver()
+        unit = io.StringIO(
+            "[Unit]\n"
+            "Wants=a.service \\\n"
+            "    b.service\n"
+            "[Service]\n"
+            "ExecStart=\\\n"
+            "    /usr/bin/daemon --flag\n")
+        deps = list(self.mod.get_dependencies_systemd(unit, resolver))
+        self.assertEqual(sorted(deps), ["/root/a.service", "/root/b.service",
+                                        "/usr/bin/daemon"])
 
     # ── resolvers ─────────────────────────────────────────────────────────
 

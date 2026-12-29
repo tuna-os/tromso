@@ -26,35 +26,31 @@ def parse_systemd(file):
 
     current_section = None
     current_key = None
-    current_value = None
-    for line in content.splitlines():
-        if len(line) == 0:
-            if current_key is not None:
-                set_value(current_section, current_key, current_value)
-                current_value = current_key = None
-        elif line[0] == "#" or line[0] == ";":
-            pass
-        elif line[0] == "[":
-            if line[-1] != "]":
-                raise ParseError("Unexpected line")
-            current_section = line[1:-1]
-            data[current_section] = {}
-        elif current_key is not None:
-            if line.endswith("\\"):
-                current_value.append(line[:-1] + " ")
-            else:
-                current_value.append(line)
-                set_value(current_section, current_key, current_value)
-                current_value = None
-        else:
+    current_value = ""
+    # The extra blank line ends a continuation left open at end of file
+    for line in content.splitlines() + [""]:
+        if line.startswith(("#", ";")):
+            continue
+        if current_key is None:
+            if len(line) == 0:
+                continue
+            if line[0] == "[":
+                if line[-1] != "]":
+                    raise ParseError("Unexpected line")
+                current_section = line[1:-1]
+                data[current_section] = {}
+                continue
             s = line.split("=", 1)
             if len(s) != 2:
                 raise ParseError("Unexpected line")
-            if s[1].endswith("\\"):
-                current_value = s[1][:-1] + " "
-                current_key = s[0]
-            else:
-                set_value(current_section, s[0], s[1])
+            current_key, line = s
+        if line.endswith("\\"):
+            # As in systemd, the backslash becomes a space
+            current_value += line[:-1] + " "
+        else:
+            set_value(current_section, current_key, (current_value + line).strip())
+            current_key = None
+            current_value = ""
 
     return data
 
