@@ -150,10 +150,10 @@ are not identical. A new version of one module builds the kernel again.
 - With Secure Boot on, `IMA_ARCH_POLICY` makes the signature of each module
   mandatory. The modules of this image have them. The lockdown LSM is in the
   kernel and in the LSM list.
-- The default image is different: its kernel has `IMA_ARCH_POLICY=y` and
-  `MODULE_SIG` off (read from `tromso:latest` of 2026-10-15). With Secure Boot
-  on, that kernel can refuse its own modules: `ima_efi.c` then adds the rule
-  `appraise func=MODULE_CHECK appraise_type=imasig`. No test has shown it.
+- The default kernel does the same: `patches/freedesktop-sdk-tromso` signs its
+  modules with a new key for each build (`docs/secure-boot.md`). It has no
+  lockdown LSM. No boot test with Secure Boot on has shown that its modules
+  load (step 4 of #516).
 - `ryzen_smu` gives raw access to the registers of the SMU, so it makes a hole in
   lockdown. It is not in the image. `wl` is also not in the image (licence).
 

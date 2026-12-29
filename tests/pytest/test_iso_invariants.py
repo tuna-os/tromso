@@ -171,8 +171,17 @@ def test_default_kernel_signs_modules_for_ima_arch_policy():
     assert "Module signature appended" in text
     assert "rm -rf /tmp/tromso-modsign" in text
     assert text.index("rm -rf /tmp/tromso-modsign") < text.index("if grep -rlE")
-    assert "Do not merge this change" in text
-    assert "step 4 of Tromso issue #516" in text
+
+    # BuildStream strips every *.ko after the install commands, and a strip
+    # removes the appended signature, so the trailer check alone proves nothing.
+    assert re.search(
+        r"^ variables:\n(?:[ +].*\n)*?\+  strip-binaries: ''$", text, re.MULTILINE
+    )
+    # The initramfs input copies these modules and must not strip them either.
+    copy = (REPO / "elements/kde-linux-system/initramfs/signed-modules.bst").read_text()
+    assert re.search(r"^  strip-binaries: ''$", copy, re.MULTILINE)
+    # The key scan must see the whole artifact, with the source tree in it.
+    assert text.index('ln -sr "${targetdir}"') < text.index("if grep -rlE")
 
 
 def test_push_runs_keep_their_checks():
