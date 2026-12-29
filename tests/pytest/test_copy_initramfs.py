@@ -224,8 +224,26 @@ class TestCopyInitramfs(unittest.TestCase):
             "[Unit]\n"
             "Wants=a.service\\\n"
             "# comment\n"
+            "  # indented comment\n"
+            "\t; indented comment\n"
             "b.service\n"))
         self.assertEqual(data["Unit"]["Wants"], ["a.service b.service"])
+
+    def test_parse_surrounding_whitespace_is_ignored(self):
+        data = self.mod.parse_systemd(io.StringIO(
+            "  # indented comment\n"
+            "  [Unit]  \n"
+            " \t\n"
+            "  Wants = a.service \n"))
+        self.assertEqual(data, {"Unit": {"Wants": ["a.service"]}})
+
+    def test_parse_escaped_backslash_does_not_continue(self):
+        data = self.mod.parse_systemd(io.StringIO(
+            "[Service]\n"
+            "Environment=A=x\\\\\n"
+            "Restart=no\n"))
+        self.assertEqual(data["Service"]["Environment"], ["A=x\\\\"])
+        self.assertEqual(data["Service"]["Restart"], ["no"])
 
     def test_parse_ignores_comments_and_blanks(self):
         mod = self.mod
@@ -288,6 +306,25 @@ class TestCopyInitramfs(unittest.TestCase):
         deps = list(self.mod.get_dependencies_systemd(unit, resolver))
         self.assertEqual(sorted(deps), ["/root/a.service", "/root/b.service",
                                         "/usr/bin/daemon"])
+
+    def test_tab_separated_wants_and_exec_start_dependencies(self):
+        resolver = _RecordingResolver()
+        unit = io.StringIO(
+            "[Unit]\n"
+            "Wants=a.service \\\n"
+            "\tb.service\tc.service\n"
+            "Requires=d.service\\\n"
+            "\te.service\n"
+            "[Service]\n"
+            "ExecStart=/usr/bin/daemon\\\n"
+            "\t--flag\n"
+            "ExecStop=/usr/bin/stop\t--now\n"
+            "ExecStopPost=-\n")
+        deps = list(self.mod.get_dependencies_systemd(unit, resolver))
+        self.assertEqual(
+            sorted(deps),
+            [f"/root/{n}.service" for n in "abcde"]
+            + ["/usr/bin/daemon", "/usr/bin/stop"])
 
     # ── resolvers ─────────────────────────────────────────────────────────
 

@@ -29,22 +29,25 @@ def parse_systemd(file):
     current_value = ""
     # The extra blank line ends a continuation left open at end of file
     for line in content.splitlines() + [""]:
-        if line.startswith(("#", ";")):
+        # As in systemd, whitespace around lines, keys and values is ignored
+        if line.lstrip().startswith(("#", ";")):
             continue
         if current_key is None:
-            if len(line) == 0:
+            stripped = line.strip()
+            if len(stripped) == 0:
                 continue
-            if line[0] == "[":
-                if line[-1] != "]":
+            if stripped[0] == "[":
+                if stripped[-1] != "]":
                     raise ParseError("Unexpected line")
-                current_section = line[1:-1]
+                current_section = stripped[1:-1]
                 data[current_section] = {}
                 continue
             s = line.split("=", 1)
             if len(s) != 2:
                 raise ParseError("Unexpected line")
-            current_key, line = s
-        if line.endswith("\\"):
+            current_key, line = s[0].strip(), s[1]
+        # An even number of trailing backslashes is escaped, not a continuation
+        if (len(line) - len(line.rstrip("\\"))) % 2 == 1:
             # As in systemd, the backslash becomes a space
             current_value += line[:-1] + " "
         else:
@@ -61,7 +64,7 @@ def get_dependencies_systemd(file, unit_resolver):
                  ('Unit', 'Requires'),
                  ('Unit', 'Upholds'),
                  ('Unit', 'BindsTo')]:
-        for unit in ' '.join(conf.get(prop[0], {}).get(prop[1], [])).split(' '):
+        for unit in ' '.join(conf.get(prop[0], {}).get(prop[1], [])).split():
             if len(unit) != 0:
                 units.add(unit)
     for unit in units:
@@ -75,11 +78,11 @@ def get_dependencies_systemd(file, unit_resolver):
                  ('Service', 'ExecStopPre'),
                  ]:
         value = ' '.join(conf.get(prop[0], {}).get(prop[1], []))
-        if value == '':
-            continue
         if value.startswith('-') or value.startswith('@'):
             value = value[1:]
-        values = value.split(' ')
+        values = value.split()
+        if not values:
+            continue
         exe = values[0]
         yield unit_resolver.resolve_exe(exe)
 
