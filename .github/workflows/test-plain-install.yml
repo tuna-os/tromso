@@ -26,6 +26,11 @@ on:
         description: 'Candidate payload digest (sha256:...) to install'
         type: string
         default: ''
+      # build-tromso-ogc.yml tests its variant with this.
+      iso_artifact:
+        description: 'Artifact of this run with a debug tromso-live.iso to test; empty builds the ISO'
+        type: string
+        default: ''
   workflow_dispatch:
   schedule:
     # Weekly on Tuesday 04:00 UTC — staggered from the LUKS e2e (Monday).
@@ -36,7 +41,8 @@ permissions:
   actions: read
 
 concurrency:
-  group: plain-e2e-${{ github.ref }}-${{ inputs.candidate_sha }}
+  # A variant has its own group: it must not cancel or delay the default test.
+  group: plain-e2e-${{ github.ref }}-${{ inputs.candidate_sha }}-${{ inputs.iso_artifact }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -88,8 +94,16 @@ jobs:
             podman buildah skopeo mtools xorriso squashfs-tools \
             qemu-system-x86 qemu-utils ovmf socat sshpass imagemagick -qq
 
+      - name: Download the ISO
+        if: inputs.iso_artifact != ''
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: ${{ inputs.iso_artifact }}
+          path: output
+
       - name: Build debug ISO
         id: build
+        if: inputs.iso_artifact == ''
         run: |
           START=$(date +%s)
           sudo mkdir -p /var/iso-build

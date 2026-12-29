@@ -43,8 +43,17 @@ def test_only_signing_job_reads_key():
     for path in WORKFLOWS.glob("*.y*ml"):
         if path.name == "build-final.yml":
             continue
+        # Each build that publishes hands the key by name to the signing job,
+        # one time.
+        callers = {"build-tromso-multirunner.yml": "build_final", "build-tromso-ogc.yml": "publish"}
+        allowed = 1 if path.name in callers else 0
         text = path.read_text()
-        assert not any(re.search(rf"secrets\.{name}\b", text) for name in SECRETS), path.name
+        for name in SECRETS:
+            assert len(re.findall(rf"secrets\.{name}\b", text)) == allowed, path.name
+    for workflow, job_name in callers.items():
+        caller = yaml.safe_load((WORKFLOWS / workflow).read_text())
+        readers = [n for n, job in caller["jobs"].items() if "secrets.TUNAOS_SB_" in str(job)]
+        assert readers == [job_name], workflow
 
 
 def test_signer_is_gated_to_main_x86_64_publication_and_receives_staged_digest():
@@ -93,7 +102,11 @@ def test_staging_cleanup_always_runs_keylessly_and_cannot_fail_publication():
     jobs = _workflow()["jobs"]
     cleanup = jobs["cleanup"]
     assert cleanup["needs"] == ["build", "secure_boot_sign", "publish"]
-    assert cleanup["if"] == "${{ always() }}"
+    # Also after a failure, but only when there is something to delete: the
+    # job condition repeats the one of the delete step.
+    assert cleanup["if"] == "${{ always() && needs.build.outputs.staging_tag != '' }}"
+    delete = _steps("cleanup")[_index(_steps("cleanup"), "Delete staging versions")]
+    assert delete["if"] == "${{ needs.build.outputs.staging_tag != '' }}"
     assert cleanup["continue-on-error"] is True
     assert jobs["publish"]["needs"] == ["build", "secure_boot_sign"]
     assert "environment" not in cleanup

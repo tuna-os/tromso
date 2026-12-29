@@ -10,7 +10,6 @@ never depend on filesystem xattr support or permissions.
 import importlib.util
 import json
 import os
-import stat
 import sys
 import tempfile
 import unittest
@@ -60,14 +59,14 @@ class TestSavePerms(unittest.TestCase):
 
     def test_regular_file_nonstandard_mode_recorded(self):
         mod, _ = self._import()
-        p = _write(os.path.join(self.root, "bin/tool"), "x", mode=0o600)
+        _write(os.path.join(self.root, "bin/tool"), "x", mode=0o600)
         doc = {}
         mod.retrieve_one(doc, self.root, "bin/tool")
         self.assertEqual(doc["bin/tool"]["mode"], 0o600)
 
     def test_regular_file_default_755_mode_omitted(self):
         mod, _ = self._import()
-        p = _write(os.path.join(self.root, "bin/tool"), "x", mode=0o755)
+        _write(os.path.join(self.root, "bin/tool"), "x", mode=0o755)
         doc = {}
         with patch.object(os, "listxattr", return_value=[]):
             mod.retrieve_one(doc, self.root, "bin/tool")
@@ -75,7 +74,7 @@ class TestSavePerms(unittest.TestCase):
 
     def test_regular_file_default_644_mode_omitted(self):
         mod, _ = self._import()
-        p = _write(os.path.join(self.root, "etc/f"), "x", mode=0o644)
+        _write(os.path.join(self.root, "etc/f"), "x", mode=0o644)
         doc = {}
         with patch.object(os, "listxattr", return_value=[]):
             mod.retrieve_one(doc, self.root, "etc/f")

@@ -36,25 +36,19 @@ CATCH_ALL_ALIASES = frozenset({"tar_https"})
 # GitHub tarballs still on the catch-all `tar_https:` alias instead of
 # `github_files:`, which include/mirrors.yml does mirror. Migrating one is a
 # one-word edit, but `url` is part of a downloadable source's cache key, so
-# flipping the alias rebuilds the element and everything above it (imath and
-# openexr sit low in the graph). Left as-is deliberately; this allowlist only
-# exists to stop the count from growing. Shrink it when a rebuild is cheap.
+# flipping the alias rebuilds the element and everything above it. Left as-is
+# deliberately; this allowlist only exists to stop the count from growing.
+# Shrink it when a rebuild is cheap.
 GITHUB_TARBALL_GRANDFATHERED = frozenset(
     {
         "elements/kde-linux-deps/ayatana-ido.bst",
-        "elements/kde-linux-deps/cups-browsed.bst",
         "elements/kde-linux-deps/fuse2.bst",
-        "elements/kde-linux-deps/imath.bst",
-        "elements/kde-linux-deps/jxrlib.bst",
-        "elements/kde-linux-deps/leptonica.bst",
         "elements/kde-linux-deps/libappimage.bst",
         "elements/kde-linux-deps/libappindicator-gtk3.bst",
         "elements/kde-linux-deps/libayatana-indicator.bst",
         "elements/kde-linux-deps/noto-fonts-emoji.bst",
-        "elements/kde-linux-deps/openexr.bst",
         "elements/kde-linux-deps/squashfuse.bst",
         "elements/kde-linux-deps/tesseract-data-eng.bst",
-        "elements/kde-linux-deps/tesseract.bst",
         "elements/kde-linux-deps/xdg-utils-cxx.bst",
     }
 )
@@ -173,3 +167,13 @@ def test_github_tarball_allowlist_has_no_stale_entries():
         "remove from GITHUB_TARBALL_GRANDFATHERED, they no longer need it:\n"
         + "\n".join(stale)
     )
+
+
+def test_project_conf_has_no_duplicate_top_level_key():
+    """BuildStream refuses the whole project on a duplicate key ("Malformed
+    YAML: Duplicate key mirrors"). A merge of two branches that each add a
+    block makes one without a conflict, and most YAML parsers accept it."""
+    keys = re.findall(r"^([^\s#-][^:\n]*):", PROJECT_CONF.read_text(), re.MULTILINE)
+    assert {"name", "mirrors", "plugins"} <= set(keys)
+    duplicates = sorted({key for key in keys if keys.count(key) > 1})
+    assert not duplicates, duplicates

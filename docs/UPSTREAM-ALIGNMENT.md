@@ -151,7 +151,7 @@ the two projects have a file with the same base name.
 
 | Tromsø directory | Elements | Where the upstream gets the same software |
 |---|---|---|
-| `elements/kde/qt6` | 32 | 29 are in `kde-buildstream:elements/qt/`. Tromsø has 6.10.3. Upstream has 6.12.0. |
+| `elements/kde/qt6` | 1 (32 before step 11) | Step 11 moved 29 to `kde-buildstream.bst:qt/`, and #725 removed 2. Only `qt6-qtspeech.bst` (6.12.0) stays, until step 8. Tromsø and upstream both have Qt 6.12.0. |
 | `elements/kde/frameworks`, `elements/kde/plasma`, `elements/kde/apps` | 120 | 112 are in the generated `kde/` elements of `kde-buildstream!68`. None is on `master`. |
 | `elements/kde/libs` | 17 | 9 are in `kde-buildstream:elements/components/` |
 | `elements/kde-linux-deps` | 197 | 58 in `kde-buildstream`, 30 in freedesktop-sdk-extra, 13 in freedesktop-sdk 26.08, 42 only in gnome-build-meta, 54 only in Tromsø |
@@ -184,7 +184,7 @@ the two projects have a file with the same base name.
 | Item | Tromsø | Upstream |
 |---|---|---|
 | freedesktop-sdk | 25.08.17 | 26.08.4-216 |
-| Qt | 6.10.3 (`elements/kde/qt6/qt6-qtbase.bst`) | 6.12.0 |
+| Qt | 6.12.0 (`kde-buildstream.bst:qt/qtbase.bst`) since step 11 | 6.12.0 |
 | Qt WebEngine, Qt WebView, Qt Graphs, Qt gRPC | Not present | Present in `kde-buildstream:elements/qt/` |
 | Source updates for KDE and Qt | `.github/workflows/track-bst-sources.yml` tracks `elements/tromso` and, since step 2 ([#562](https://github.com/tuna-os/tromso/pull/562)), `elements/kde/frameworks`. Plasma, applications and Qt are not tracked. On 2026-11-25, the files in `elements/kde` last changed on 2026-07-20, and the refs were older. | A bot updates all elements each few days |
 | KDE module versions | Git `master` from March 2026. The kwin ref `v6.5.90-429-g36a51bd` has the commit date 2026-03-26. | Git `master` each night |
@@ -200,9 +200,9 @@ the two projects have a file with the same base name.
 
 | Item | Tromsø | Upstream |
 |---|---|---|
-| Element names | `kde/qt6/qt6-qtbase.bst`, `kde/frameworks/kio.bst`, `kde-linux-deps/zsh.bst` | `qt/qtbase.bst`, `kde/kio.bst`, `components/zsh.bst` |
+| Element names | `kde-buildstream.bst:qt/qtbase.bst`, `kde/frameworks/kio.bst`, `kde-linux-deps/zsh.bst` | `qt/qtbase.bst`, `kde/kio.bst`, `components/zsh.bst` |
 | KDE sources | `git_repo` with `track: master` and a git-describe ref | kde-builder now. Generated elements with a commit ref in `kde-buildstream!68`. |
-| Qt sources | `tar` with a fixed URL | `anitya`, which finds new releases |
+| Qt sources | Since step 11, the upstream elements at the pinned junction ref. `qt6-qtspeech.bst` has a `tar` with a fixed URL. | `anitya`, which finds new releases |
 | KDE recipes | Written by hand. Patches make some dependencies optional. | Generated from KDE metadata by `utils/update_kde_element.py` |
 | systemd | Local copy of the gnome-build-meta element (`elements/core-deps/systemd.bst`), 6 patches | Patch 2 of the freedesktop-sdk patch queue |
 | Kernel | freedesktop-sdk kernel, local module certificate | Patch 1 of the patch queue changes the kernel configuration |
@@ -299,7 +299,7 @@ Dakota data is from the `testing` branch at `91e2a21` (2026-11-25). Dakota had
 | Build | Remote execution on `cache.projectbluefin.io`, 4 image variants | Multi-runner chunks on GitHub runners, 1 variant | DIVERGED |
 | Artifact cache | `https://gbm.gnome.org:11003` and `https://cache.projectbluefin.io:11001` | `https://cache.freedesktop-sdk.io:11001`, plus zstd archives of the CAS on GHCR | DIVERGED |
 | CI configuration | `dakota:.github/actions/generate-bst-ci-config` | The same action, an older copy | Shared |
-| Source tracking | `track-bst-sources.yml` and `track-next-junctions.yml`. A `next` branch tests junction updates. | `track-bst-sources.yml` for `elements/tromso` and `elements/kde/frameworks`. Since step 14, `track-junctions.yml` proposes junction pins each week for review. No `next` branch: the pull request build tests each pin ([MAINTAINING.md](MAINTAINING.md#pull-requests-from-the-junction-tracker)). | DIVERGED (step 14) |
+| Source tracking | `track-bst-sources.yml` and `track-next-junctions.yml`. A `next` branch tests junction updates. | `track-bst-sources.yml` for `elements/tromso` and `elements/kde/frameworks`. Since step 14, `track-junctions.yml` proposes a new `kde-buildstream` pin for review, on manual dispatch. No `next` branch: a full build and boot proof on the pull request branch tests each pin ([MAINTAINING.md](MAINTAINING.md#pull-requests-from-the-junction-tracker)). | DIVERGED (step 14) |
 | Publication | Separate `publish.yml` with signature, attestation and SBOM | `.github/workflows/build-final.yml` with cosign | BEHIND (SBOM) |
 | Vulnerability scan | `vulnerability-scan.yml` | Not present | BEHIND |
 | aarch64 | Manual workflow | Not present | BEHIND |
@@ -395,11 +395,11 @@ CI build and a boot proof (the live ISO gate and the install tests).
 | 7 ([#530](https://github.com/tuna-os/tromso/issues/530)) | Remove the 60 elements of `elements/core` and the other 242 local elements that the image graph does not use | No, if the graph is equal | Cache key comparison |
 | 8 ([#531](https://github.com/tuna-os/tromso/issues/531)) | Add a freedesktop-sdk-extra junction. Remove the 60 local copies. | Yes | Full build, boot proof |
 | 9 ([#532](https://github.com/tuna-os/tromso/issues/532)) | Take `kexec-disable`, `lockdown-kargs` and the boot layer checks from Dakota | Yes | Boot proof, Secure Boot test |
-| 10 ([#533](https://github.com/tuna-os/tromso/issues/533)) | Switch leaf components to `kde-buildstream.bst:components/`, in groups of about 20 | Yes | Full build, boot proof |
+| 10 ([#533](https://github.com/tuna-os/tromso/issues/533)) | Switch leaf components to `kde-buildstream.bst:components/`, in groups of about 20. Complete with group 3 (see the status below). | Yes | Full build, boot proof |
 | 11 ([#534](https://github.com/tuna-os/tromso/issues/534)) | Switch Qt to `kde-buildstream.bst:qt/` (6.12) | Yes (all KDE elements) | Full build, boot proof, session test |
 | 12 ([#535](https://github.com/tuna-os/tromso/issues/535)) | After `kde-buildstream!68` merges: switch Frameworks, then Plasma, then applications to `kde-buildstream.bst:kde/` | Yes | Full build, boot proof, session test |
 | 13 ([#536](https://github.com/tuna-os/tromso/issues/536)) | Rename or remove `kde-linux-deps` and `kde-linux-system` | Probably yes. Measure with the key list. | Full build |
-| 14 ([#537](https://github.com/tuna-os/tromso/issues/537)) | Add junction tracking with review. Done in [#553](https://github.com/tuna-os/tromso/pull/553): the pull request build replaces a `next` branch ([MAINTAINING.md](MAINTAINING.md#pull-requests-from-the-junction-tracker)). | No | CI |
+| 14 ([#537](https://github.com/tuna-os/tromso/issues/537)) | Add junction tracking with review. Done in [#553](https://github.com/tuna-os/tromso/pull/553): a full build and boot proof on the pull request branch replaces a `next` branch ([MAINTAINING.md](MAINTAINING.md#pull-requests-from-the-junction-tracker)). | No | CI |
 
 Status of step 1 ([tuna-os/tromso#524](https://github.com/tuna-os/tromso/pull/524)):
 
@@ -414,6 +414,166 @@ Status of step 1 ([tuna-os/tromso#524](https://github.com/tuna-os/tromso/pull/52
   2.3.0 of `buildstream-plugins-community` has no `anitya` source. Thus,
   step 3 must first update the plugins, and then add the overrides.
 
+Status of step 10 ([tuna-os/tromso#533](https://github.com/tuna-os/tromso/issues/533)):
+
+- Step 10 is complete. Group 3 is the last group. It switched `fastfetch`,
+  `openvpn`, `python-pyudev`, `fprintd` and `libfprint`, and removed
+  `pam-wrapper`, which only the local `fprintd` used.
+- Three components with the same name as an upstream component stay local:
+  - `nfs-utils`: the upstream uses different configure options. It drops
+    `--disable-nfsdcld`, `--disable-nfsdcltrack` and `--disable-nfsv4l`. It
+    also adds a build dependency through the nested `freedesktop-sdk-extra`
+    junction.
+  - `noto-fonts`: the upstream installs the hinted fonts of all scripts, not
+    the five families that Tromsø chose. It does not ship
+    `66-noto-base.conf`.
+  - `udev-hid-bpf`: the upstream builds without the `stable` quirks.
+- `btrfsmaintenance`, `jxrlib`, `kmscon` and `zsh` in `elements/kde-linux-deps`
+  are small local elements around the upstream components.
+- The elements in `elements/kde` that have the same name as an upstream
+  component are outside step 10: `boost`, `corrosion`, `lm-sensors`, `lmdb`,
+  `qrencode`, `polkit-qt-1`, `qcoro` and `gammaray`. Consider them with steps
+  11 and 12.
+
+Status of step 11 ([tuna-os/tromso#534](https://github.com/tuna-os/tromso/issues/534)):
+
+- Qt comes from `kde-buildstream.bst:qt/` (6.12.0). The 29 local
+  `elements/kde/qt6/qt6-*.bst` modules are gone. The junction now overrides
+  the nested `freedesktop-sdk.bst` with Tromso's, so upstream's kernel and
+  systemd patch queue does not apply.
+- `patches/kde-buildstream` carries the Tromso fixes. The Qt modules install
+  into `/usr/lib`, which the KDE graph and the ldconfig setup expect. The
+  queue turns on the font, Vulkan and xcb features explicitly, and it breaks
+  the qtpaths6, qmake6 and qtdiag6 hardlinks. Each patch gives its removal
+  condition.
+- One element stays local. `qt6-qtspeech.bst` needs
+  `freedesktop-sdk-extra.bst:components/speech-dispatcher.bst`, which arrives
+  in step 8. `qt6-pyside6.bst` and `qt6-shiboken6.bst` were removed in
+  tuna-os/tromso#725, because nothing in the image uses them.
+- The kconfig Qt 6.10 compatibility patch is gone. kconfig calls
+  `QQmlPropertyMap::create()`, which needs Qt 6.11 or later.
+- Upstream's two qtbase patches were checked against the Tromsø image.
+  `qtbase-find_package-paths.patch` only adds `/app/lib/cmake` (Flatpak) to
+  the CMake search path; `/app` does not exist in Tromsø, so it does nothing.
+  `qtbase-use-adwaita-decorations-on-gnome-by-default.patch` sets
+  `QT_WAYLAND_DECORATION=adwaita` only when `XDG_CURRENT_DESKTOP=GNOME`; the
+  image runs Plasma, and a user's own `QT_WAYLAND_DECORATION` wins. Both are
+  kept as upstream has them.
+- The five patches in `patches/kde-buildstream` apply in order with
+  `git apply` to the pinned ref `ee0596ee`, fetched from invent.kde.org.
+- Upstream's split rules mark `/usr/bin/**` of each Qt element, except
+  `qttools`, as `devel`, and the image layers exclude `devel`. The local
+  elements had no such rule. Every program that the 6.12.0 modules install in
+  `/usr/bin` was checked for a user in the image:
+
+  | Program | In the image | Reason |
+  |---|---|---|
+  | `qml` (`qtdeclarative`) | Yes, by patch 0003 | `scripts/check-image-qt-fonts.sh` runs it |
+  | `qdbus` (`qttools`) | Yes, upstream does not list it | `plasma-restoresession.service` runs it |
+  | `qtpaths`, `qmake`, `qt-cmake` (`qtbase`), `qsb` (`qtshadertools`), `balsam` and the other `qtquick3d` tools, `cooker`, `qqem`, the other `qtdeclarative` tools | No | Developer tools. No caller found in this repository or in the Plasma, KIO, Dolphin and Konsole sources. |
+  | `assistant`, `designer`, `linguist`, `lrelease`, `qdoc`, `qtdiag` and the others that `qttools` lists | No | The same |
+
+  The `qmltooling` QML debug plugins are also not in the image.
+- Upstream names CMake (`qtbase`, `qtimageformats`) and LLVM (`qttools`) as
+  runtime dependencies, which would add both to the image. Patch 0005 removes
+  that. A comparison of the runtime dependencies of `oci/layers/tromso-stack.bst`
+  with `main`, read from the element files with the junction overrides applied,
+  then shows two new elements besides Qt: `ffmpeg` (QtMultimedia) and `vulkan-headers`
+  (its headers are `devel`). `gtk3` and `krb5` (QtNetwork) were already in the
+  image. This `ffmpeg` is freedesktop-sdk's base build, which has no H.264 and
+  HEVC software decoders. It is separate from
+  `extensions/codecs-extra/ffmpeg.bst`, which the image already has under its
+  own prefix, `/usr/lib/x86_64-linux-gnu/codecs-extra`. The image size
+  was not measured before the merge, and no job compares it. Compare it with
+  the last image before step 11, after `main` publishes the first image with
+  Qt 6.12. This is not a merge condition.
+- Three pinned KDE sources needed a fix for private Qt API that 6.12 changed:
+  GammaRay moves to 3.4.1 (link failure), and plasma-workspace (compile
+  failure) and libplasma (style of attached tooltips) each carry the upstream
+  commit as a patch. `tests/pytest/test_qt612_compat.py` keeps them in place.
+- Proof: run [51403213922](https://github.com/tuna-os/tromso/actions/runs/51403213922)
+  of `build-tromso-multirunner.yml` proves step 11 at commit `8b8e7e4`, before
+  the merge of `main` in `8944425`. It does not cover the merged tree (see the
+  next bullet). It passed, and it published nothing (`push_image: false`):
+  - Job [158827783694](https://github.com/tuna-os/tromso/actions/runs/51403213922/job/158827783694)
+    (`build_final`) built the final image. "Verify + lint", "Verify x86_64
+    exported image invariants", "Verify Qt finds fonts" and the live ISO build
+    passed.
+  - Job [158852295809](https://github.com/tuna-os/tromso/actions/runs/51403213922/job/158852295809)
+    (`boot_test`) booted that live ISO. The Plasma session test, the plain
+    install with its disk boot, and the LUKS install with its disk unlock
+    passed.
+
+  The table is the history of the failed runs before it, all with
+  `push_image: false`. Each failure has a fix, except run 51204909237, whose
+  cause was not identified:
+
+  | Run of `build-tromso-multirunner.yml` | Commit | Stopped at |
+  |---|---|---|
+  | [50486656481](https://github.com/tuna-os/tromso/actions/runs/50486656481) | `d8550fe` | `qt/qtdeclarative.bst`: Qt host tools did not find `libQt6Core.so.6` (patch 0004) |
+  | [50522010266](https://github.com/tuna-os/tromso/actions/runs/50522010266) | `91458ef` | `qt6-shiboken6.bst`: removed, not used |
+  | [50546685724](https://github.com/tuna-os/tromso/actions/runs/50546685724) | `57c6ab2` | `plasma-workspace.bst`: private QtWayland API |
+  | [50653833217](https://github.com/tuna-os/tromso/actions/runs/50653833217), job [156418340752](https://github.com/tuna-os/tromso/actions/runs/50653833217/job/156418340752) (`core-overflow0`) | `dbbb9e7` | `gammaray.bst`: private QtQml API |
+  | [50939054285](https://github.com/tuna-os/tromso/actions/runs/50939054285), job [157329322961](https://github.com/tuna-os/tromso/actions/runs/50939054285/job/157329322961) (`chunk0-os-release`) | `7fdaddc` | `tromso/bluefin-common.bst`: no `grep` in the build sandbox |
+  | [50986029900](https://github.com/tuna-os/tromso/actions/runs/50986029900), job [157623824307](https://github.com/tuna-os/tromso/actions/runs/50986029900/job/157623824307) (`core-overflow0`) | `0b57974` | `kuserfeedback.bst`: `qdoc` did not find `libclang` (docs turned off) |
+  | [51204909237](https://github.com/tuna-os/tromso/actions/runs/51204909237), job 158156852226 (`build_final`) | `ab492ec` | Cause not identified. The step "Build Final Target" ended with exit code 255. The later run 51216781944 built the final image |
+  | [51216781944](https://github.com/tuna-os/tromso/actions/runs/51216781944), job [158749506873](https://github.com/tuna-os/tromso/actions/runs/51216781944/job/158749506873) (`boot_test`) | `7c7592a` | LUKS install test: did not start, because the VM of the plain test still held port 2222 (fixed in the test job) |
+  | [51387371469](https://github.com/tuna-os/tromso/actions/runs/51387371469), job [158772660005](https://github.com/tuna-os/tromso/actions/runs/51387371469/job/158772660005) (`build_final`) | `5a528bb` | Fetch of `kactivitymanagerd.bst`: HTTP 403 from invent.kde.org, not related to Qt (fixed with the GitHub mirror for the `kde` alias). The boot test was skipped |
+
+  In run 50986029900, `build_core` and `core-overflow1`, `2` and `3` passed.
+  `core-overflow0` failed, so the dependency chunks and `build_final` were
+  skipped. That run had the changes made after `7fdaddc`: `grep` in the two
+  payload elements, and patches 0003 (`qml`) and 0005 (CMake and LLVM). But
+  it did not build `tromso/bluefin-common.bst` or the final image, and it did
+  not have the `kuserfeedback.bst` and `gammaray.bst` documentation changes.
+  GammaRay's manual is turned off for the same `qdoc` reason, found in review
+  and not by a failed run.
+- The merged tree needs its own run. Commit `8944425` merged `main` with two
+  image changes that run 51403213922 did not build together with Qt 6.12:
+  - [#762](https://github.com/tuna-os/tromso/pull/762) (step 10 group 3) takes
+    `fastfetch`, `openvpn`, `python-pyudev`, `fprintd` and `libfprint` from
+    this junction. They now also build with patch 0004, which sets
+    `LD_LIBRARY_PATH` for the whole junction project.
+  - [#761](https://github.com/tuna-os/tromso/pull/761) adds the access default
+    checks and changes `elements/oci/tromso-ostree.bst`.
+
+  No image build or boot test of the merged tree is recorded yet. Before the
+  merge of step 11, dispatch the run on its branch, and record the result here
+  when it passes:
+
+  ```bash
+  gh workflow run build-tromso-multirunner.yml --ref hive-lite/534 \
+    -f push_image=false -f boot_test=true
+  ```
+- In run 51216781944 these parts passed: the image build, "Verify Qt finds
+  fonts", the live ISO build, and the plain test (Plasma live session check,
+  install without encryption, disk boot). The LUKS failure was in the test job,
+  not in Qt. The `boot_test` job now has the step "Stop the plain install VM"
+  between the two tests. Run 51403213922 proved this fix: the LUKS install
+  test passed.
+- To make the proof for the merged tree, or for a later change of the junction
+  pin, dispatch `build-tromso-multirunner.yml` on the branch of that change, with
+  `push_image: false` and `boot_test: true`. `push_image` is `true` by
+  default. Run 51403213922 was made in this way. These jobs must pass:
+  1. `build_final`, with its step "Verify Qt finds fonts". That step also
+     proves that patch 0003 keeps `qml`.
+  2. "Boot and install from the live ISO". It boots a live ISO of the image
+     from the same run. `plain-test-qemu` waits until KWin and plasmashell run
+     and stay up in the live session (the Plasma session test), then installs
+     without encryption and boots the disk. `luks-test-qemu` installs with LUKS
+     and unlocks the disk. The logs and screenshots are in the artifact
+     `boot-test-tromso`.
+
+  A run without `boot_test` proves only the image build. A dispatch of
+  `build-iso.yml`, `test-luks-install.yml` or `test-plain-install.yml` on the
+  branch is not proof. Those workflows embed `ghcr.io/tuna-os/tromso:latest`,
+  which only `main` publishes, so they would not test the change.
+
+  If CI cannot run the boot test, use a machine with KVM: build the image with
+  `just build`, put `localhost/tromso:latest` in `tromso/payload_ref` (do not
+  commit that), and run `sudo just debug=1 iso-sd-boot tromso`,
+  `just plain-test-qemu tromso` and `just luks-test-qemu tromso`.
+
 A local hazard, found in step 1: `pytest` writes `__pycache__` into
 `files/kde-linux-system/generate-initramfs`. That directory is a `local`
 source. Thus, 11 cache keys change in a local checkout after a test run. CI
@@ -421,9 +581,9 @@ does not have this problem. Remove the directory before a local build.
 
 Order rules:
 
-- `plasma/kwin` and `plasma/plasma-workspace` on `master` set
-  `QT_MIN_VERSION` to 6.11.0. Tromsø has Qt 6.10.3. `frameworks/kio` needs
-  only 6.10.0. Thus, step 2 can update Frameworks, but not Plasma.
+- Before step 11, `plasma/kwin` and `plasma/plasma-workspace` on `master`
+  set `QT_MIN_VERSION` to 6.11.0, and Tromsø had Qt 6.10.3. Step 11 moved Qt
+  to 6.12. Thus, Plasma can move with the Frameworks in step 12.
 
 - Steps 3 and 4 probably each cause a full rebuild. Do not combine them with other
   changes.
@@ -451,7 +611,7 @@ owner sends each item. Drafts are in `docs/outreach`.
 | Risk | Effect | Control |
 |---|---|---|
 | `kde-buildstream!68` does not merge, or changes shape | Step 12 stops | Steps 2 to 11 do not depend on it. Keep local `elements/kde`. |
-| The upstream has no releases | A pin update can break the build | Pin a commit. Test each pin update in its pull request build ([MAINTAINING.md](MAINTAINING.md#pull-requests-from-the-junction-tracker)). |
+| The upstream has no releases | A pin update can break the build | Pin a commit. Test each pin update with a full build and a boot proof on its pull request branch ([MAINTAINING.md](MAINTAINING.md#pull-requests-from-the-junction-tracker)). |
 | The upstream cache host is a personal domain | The cache can stop | Do not depend on it. Use the Tromsø cache. |
 | freedesktop-sdk 26.08 changes the base ABI | Regressions in the image | One step, full install tests, stable promotion gate |
 | gnome-build-meta `gnome-51` elements do not fit a Plasma image | Build failures in steps 5 and 6 | Dakota shows the pattern. Use overrides. |

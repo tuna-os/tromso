@@ -4,7 +4,7 @@ description: plasma-systemmonitor - KDE system monitor
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - kde/frameworks/extra-cmake-modules.bst
-- kde/qt6/qt6-qtbase.bst
+- kde-buildstream.bst:qt/qtbase.bst
 
 - kde/frameworks/kirigami.bst
 - kde/libs/kirigami-addons.bst

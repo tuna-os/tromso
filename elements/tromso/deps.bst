@@ -82,5 +82,6 @@ depends:
 
   # Branding rendered from tunaos.toml: fastfetch, /etc/issue, the logo, the
   # splash selection and the runtime check (scripts/render-branding.sh).
-  # fastfetch itself comes from kde-linux-deps/fastfetch.bst via kde/deps.bst.
+  # fastfetch itself comes from kde-buildstream.bst:components/fastfetch.bst
+  # via kde/deps.bst.
   - tromso/branding.bst

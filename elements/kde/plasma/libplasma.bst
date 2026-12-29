@@ -4,12 +4,12 @@ description: libplasma
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - kde/frameworks/extra-cmake-modules.bst
-- kde/qt6/qt6-qtbase.bst
-- kde/qt6/qt6-qtdeclarative.bst
-- kde/qt6/qt6-qtshadertools.bst
-- kde/qt6/qt6-qtwayland.bst
-- kde/qt6/qt6-qtsvg.bst
-- kde/qt6/qt6-qt5compat.bst
+- kde-buildstream.bst:qt/qtbase.bst
+- kde-buildstream.bst:qt/qtdeclarative.bst
+- kde-buildstream.bst:qt/qtshadertools.bst
+- kde-buildstream.bst:qt/qtwayland.bst
+- kde-buildstream.bst:qt/qtsvg.bst
+- kde-buildstream.bst:qt/qt5compat.bst
 - freedesktop-sdk.bst:components/mesa-headers.bst
 - freedesktop-sdk.bst:components/wayland.bst
 - freedesktop-sdk.bst:components/wayland-protocols.bst
@@ -78,4 +78,8 @@ sources:
   url: kde:plasma/libplasma.git
   track: master
   ref: v6.5.90-89-g4ca334ae667b8268ae39527e026805060dae4399
-
+# Upstream 7c23f113: Qt 6.12 renamed the engine property that holds the shared
+# tooltip. Without this, attached tooltips lose the Plasma style. Drop when the
+# ref moves past that commit.
+- kind: patch
+  path: patches/libplasma/0005-style-attached-tooltips-with-qt-6.12.patch

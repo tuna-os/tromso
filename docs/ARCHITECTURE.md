@@ -36,7 +36,9 @@ Upstream Sources (KDE, freedesktop-sdk, system utilities)
 │                           │                            │
 │   kde-linux-deps/ & core-deps/ (Mesa, Audio, Plumbing) │
 │                           │                            │
-│   kde/ (Qt6, Frameworks, Libs, Plasma 6, Apps)         │
+│   kde-buildstream.bst:qt/ (Qt 6 Junction)              │
+│                           │                            │
+│   kde/ (Frameworks, Libs, Plasma 6, Apps)              │
 │                           │                            │
 │   kde-linux-system/ (Initramfs, Kernel modules, Repart)│
 │                           │                            │
@@ -93,9 +95,10 @@ The repository has definitions of elements for these functional domains:
 elements/
 ├── freedesktop-sdk.bst      # External upstream junction to freedesktop-sdk
 ├── gnome-build-meta.bst     # External upstream junction to gnome-build-meta
+├── kde-buildstream.bst      # External upstream junction to the KDE recipes (Qt 6, some components)
 ├── core/ & core-deps/       # The few local overrides that the junctions do not supply
-├── kde/                     # KDE software stack (Qt 6, Frameworks 6, Plasma 6, Apps)
-│   ├── qt6/                 # Qt 6 base libraries and modules (~30 elements)
+├── kde/                     # KDE software stack (Frameworks 6, Plasma 6, Apps)
+│   ├── qt6/                 # QtSpeech only; the other Qt modules come from kde-buildstream.bst
 │   ├── frameworks/          # KDE Frameworks 6 (~70 elements)
 │   ├── libs/                # Shared KDE libraries (~17 elements)
 │   ├── plasma/              # KDE Plasma desktop shell and services (~41 elements)
@@ -105,6 +108,8 @@ elements/
 ├── tromso/                  # Tromso desktop customization, session configuration, flatpaks
 └── oci/tromso.bst           # Final composition element generating the bootc OCI image
 ```
+
+For the elements that make up a working Plasma session and greeter, and the ISO pieces worth reusing in other images, see [KDE desktop: what Tromso assembles](kde-desktop-for-templates.md).
 
 ### Key Build Patterns
 1. **CMake Frameworks**: KDE Frameworks need CMake detection at build time. Dependencies that provide CMake find modules must appear in `build-depends:`, even if they also appear in `depends:`. This makes them available inside the sandbox during configuration.
@@ -128,7 +133,7 @@ fatal-warnings:
 - **`unstaged-files`**: Stops a build if an element leaves files outside its target installation tree.
 
 ### Source Mirroring & Offline Verification
-All aliases map to fallback mirrors in `include/mirrors.yml`. The offline tests in `tests/pytest/test_source_aliases.py` check that every source has an alias and a mirror.
+`include/mirrors.yml` lists fallback mirrors for many aliases, but `project.conf` does not include that file. Two mirrors are active in `project.conf`, and both point at `https://github.com/KDE/`: a prefix mirror for `kde_packaging`, and the local plugin `plugins/kde_github_mirror.py` for `kde`. The plugin removes the group (`plasma/`, `frameworks/`) from the path, because GitHub has no groups. BuildStream tries GitHub first, and `invent.kde.org` stays the fallback. Catch-all aliases such as `tar_https` have no mirror by design. The offline tests in `tests/pytest/test_source_aliases.py` check that every source URL uses an alias defined in `include/aliases.yml`, and that no new GitHub tarball uses `tar_https`. They do not check that a source has an active mirror.
 
 ### Controlled System Root Assembly (`elements/oci/tromso.bst`)
 During final image composition:
@@ -164,7 +169,7 @@ A full KDE Plasma build has over 200 elements, plus SDK dependencies. This excee
 
 Tromso checks integrity from source to distribution:
 - **Reproducible Elements**: All elements use pinned Git revisions or SHA256 checksums for tarballs.
-- **Image Signatures**: Cosign signs each published OCI image without a key through GitHub Actions OIDC (`https://token.actions.githubusercontent.com`). It records provenance in the Rekor transparency log. When the `release` environment has the `COSIGN_PRIVATE_KEY` secret, `sign_final` also signs the image with the key that matches `cosign.pub`.
+- **Image Signatures**: Cosign signs each published OCI image without a key through GitHub Actions OIDC (`https://token.actions.githubusercontent.com`). It records provenance in the Rekor transparency log. `sign_final` also signs the image with the key that matches `cosign.pub`; the job fails if the `release` environment has no `COSIGN_PRIVATE_KEY` secret. Images built from `main` after PR #731 carry a policy that requires that key signature for `ghcr.io/tuna-os/tromso`, and the rule for `tromso-ogc` came later (#550); a machine gets a rule only when it updates to such an image. In a VM test ([run 51750901756](https://github.com/tuna-os/tromso/actions/runs/51750901756)), `bootc switch` refused a digest with no key signature and staged a key-signed one, with the policy files of the checkout on an overlay of a published image. The run did not test `bootc upgrade`, or an image built with the policy.
 - **Live ISO Signatures**: A manual run of `build-iso.yml` on `main` signs the ISO without a key. The ISO and its signature stay in the run artifacts for tests. No workflow uploads the ISO to R2.
 
 The [README](../README.md#verifying-signatures) contains verification instructions.

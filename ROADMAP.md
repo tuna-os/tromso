@@ -8,7 +8,7 @@ Part of the [TunaOS](https://tunaos.org) ecosystem. BuildStream-based KDE Linux 
 
 - KDE Plasma desktop images built from source with BuildStream
 - OCI/bootc images published through the multi-runner pipeline
-- Live ISO assembly and publishing maintained directly in this repository
+- Live ISO assembly and boot tests in CI, maintained directly in this repository
 - Nightly and stable channels, including promotion and rollback workflows
 
 The scheduled multi-runner pipeline has published an image on `main`.

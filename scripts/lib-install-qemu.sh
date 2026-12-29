@@ -37,7 +37,12 @@ install_qemu_init() {
 	# Normalise "grub" → "grub2" for fisherman's recipe validator.
 	if [[ "${BOOTLOADER}" == "grub" ]]; then BOOTLOADER="grub2"; fi
 
-	FILESYSTEM="btrfs"
+	# The root filesystem that the graphical installer uses for this image.
+	local catalog
+	catalog=$($SSH 'cat /etc/bootc-installer/images.json')
+	FILESYSTEM=$(jq -er --arg image "${INSTALL_IMAGE}" \
+		'first(.images[] | select(.imgref == $image)).filesystem' <<<"${catalog}")
+	echo "Root filesystem: ${FILESYSTEM}"
 
 	echo "Mounting scratch disk (/dev/vdb) over /var/tmp..."
 	$SSH 'sudo bash -c "

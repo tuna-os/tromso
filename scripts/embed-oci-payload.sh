@@ -45,8 +45,18 @@ MANIFEST=$(jq -er '.manifests | select(length == 1) | .[0].digest' "${LAYOUT}/in
 CONFIG=$(jq -er '.config.digest' "${LAYOUT}/blobs/sha256/${MANIFEST#sha256:}")
 [[ "${CONFIG}" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "ERROR: bad config digest ${CONFIG}" >&2; exit 1; }
 PLATFORM=$(jq -er '.os + "/" + .architecture' "${LAYOUT}/blobs/sha256/${CONFIG#sha256:}")
-# The installed system tracks the ref that the shipped recipe names.
-TARGET=$(jq -er '.imgref | select(length > 0)' "${RECIPE}")
+
+# The catalog entry of this payload: the one with the same image name, else the
+# default image (a test payload can have a local name).
+NAME=${IMAGE%%@*}
+NAME=${NAME##*/}
+NAME=${NAME%%:*}
+ENTRY=$(jq -ec --arg name "${NAME}" '.default_image as $default
+	| first((.images[] | select((.imgref | split("/") | last | split(":") | first) == $name)),
+	        (.images[] | select(.imgref == $default)))' \
+	"${ROOT}/etc/bootc-installer/images.json")
+# The installed system tracks the ref that the shipped entry names.
+TARGET=$(jq -er '.imgref | select(length > 0)' <<<"${ENTRY}")
 
 jq -n \
 	--arg image "${IMAGE}" \
@@ -64,10 +74,12 @@ cat "${RECEIPT}"
 # Fisherman uses the receipt only when the recipe asks for its image. A
 # promotion candidate names the payload by digest, not by the recipe's tag,
 # so the graphical installer catalogs and recipe must request that image.
+# The catalogs keep only its entry: this medium cannot install another image.
 jq --arg image "${IMAGE}" '.imgref = $image' "${RECIPE}" >"${RECIPE}.tmp"
 mv "${RECIPE}.tmp" "${RECIPE}"
 for CATALOG in "${ROOT}/etc/bootc-installer/images.json" "${ROOT}/etc/tuna-installer/images.json"; do
-	jq --arg image "${IMAGE}" '.default_image = $image | .images[].imgref = $image' \
+	jq --arg image "${IMAGE}" --argjson entry "${ENTRY}" \
+		'.default_image = $image | .images = [$entry | .imgref = $image]' \
 		"${CATALOG}" >"${CATALOG}.tmp"
 	mv "${CATALOG}.tmp" "${CATALOG}"
 done

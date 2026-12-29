@@ -17,7 +17,7 @@ depends:
 - gnome-build-meta.bst:sdk/libsecret.bst
 - gnome-build-meta.bst:core-deps/libnma.bst
 - gnome-build-meta.bst:core-deps/NetworkManager.bst
-- kde-linux-deps/openvpn.bst
+- kde-buildstream.bst:components/openvpn.bst
 
 variables:
   conf-local: >-

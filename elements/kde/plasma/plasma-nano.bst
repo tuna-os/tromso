@@ -4,13 +4,13 @@ description: plasma-nano
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - kde/frameworks/extra-cmake-modules.bst
-- kde/qt6/qt6-qtbase.bst
+- kde-buildstream.bst:qt/qtbase.bst
 
 - kde/frameworks/kwindowsystem.bst
 - kde/frameworks/ki18n.bst
 - kde/frameworks/kservice.bst
 - kde/frameworks/kitemmodels.bst
-- kde/qt6/qt6-qtsvg.bst
+- kde-buildstream.bst:qt/qtsvg.bst
 variables:
   cmake-local: >-
     -DBUILD_TESTING=OFF

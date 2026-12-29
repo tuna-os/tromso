@@ -163,7 +163,7 @@ chunkify image_ref:
     echo "==> Applying user.component xattrs via fakecap-restore..."
     $SUDO_CMD "$FAKECAP_RESTORE" "$FAKECAP_MANIFEST" "$MERGED"
 
-    CHUNKAH_REF="quay.io/coreos/chunkah@sha256:306371251e61cc870c8546e225b13bdf2e333f79461dc5e0fc280cc170cee070"
+    CHUNKAH_REF="quay.io/coreos/chunkah@sha256:71e593421c5de7dcc7c8c5c50e98d3bac572055a76f399f61a491d123c20a523"
     for attempt in 1 2 3; do
         $SUDO_CMD podman pull "$CHUNKAH_REF" && break
         echo "==> chunkah pull attempt $attempt failed, retrying in 10s..."
@@ -201,6 +201,12 @@ test:
     # A __pycache__ in a BuildStream local source directory changes cache
     # keys (tuna-os/tromso#539). tests/pytest/conftest.py sets the same.
     export PYTHONDONTWRITEBYTECODE=1
+    # tests/pytest imports pyyaml and hypothesis at collection time; without
+    # them pytest aborts the whole suite (tuna-os/tromso#785).
+    python3 -c "import hypothesis, yaml" 2>/dev/null || {
+        echo "error: pip install pytest pytest-cov pyyaml hypothesis" >&2
+        exit 1
+    }
     echo "==> Running BATS unit tests..."
     bats tests/bats/*.bats
     echo "==> Running Pytest suite..."
@@ -221,6 +227,15 @@ lint:
     $SUDO_CMD podman run --rm --privileged --pull=never \
         "{{image_name}}:{{image_tag}}" \
         bootc container lint
+
+    # No development access defaults (tromso#760). The scripts read the mounted
+    # image, so they also cover what a junction or an upstream payload ships.
+    echo "==> Checking {{image_name}}:{{image_tag}} for access without a password..."
+    trap '$SUDO_CMD podman image umount "{{image_name}}:{{image_tag}}" >/dev/null || true' EXIT
+    mnt=$($SUDO_CMD podman image mount "{{image_name}}:{{image_tag}}")
+    $SUDO_CMD scripts/check-empty-passwords.sh "$mnt"
+    $SUDO_CMD scripts/check-sudo-rules.sh "$mnt"
+    $SUDO_CMD scripts/check-autologin.sh "$mnt"
 
 # Run every check build-final.yml runs on the exported image before a push,
 # in the same order. The Secure Boot layer check is not here: it needs the

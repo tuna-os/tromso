@@ -5,8 +5,8 @@ build-depends:
 - freedesktop-sdk.bst:components/wayland-protocols.bst
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - kde/frameworks/extra-cmake-modules.bst
-- kde/qt6/qt6-qtbase.bst
-- kde/qt6/qt6-qtdeclarative.bst
+- kde-buildstream.bst:qt/qtbase.bst
+- kde-buildstream.bst:qt/qtdeclarative.bst
 - freedesktop-sdk.bst:components/wayland.bst
 - freedesktop-sdk.bst:components/libxkbcommon.bst
 

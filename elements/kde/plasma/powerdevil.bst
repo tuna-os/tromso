@@ -5,9 +5,9 @@ build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - kde/frameworks/extra-cmake-modules.bst
 - kde/frameworks/kdoctools.bst
-- kde/qt6/qt6-qtbase.bst
-- kde/qt6/qt6-qtdeclarative.bst
-- kde/qt6/qt6-qtsvg.bst
+- kde-buildstream.bst:qt/qtbase.bst
+- kde-buildstream.bst:qt/qtdeclarative.bst
+- kde-buildstream.bst:qt/qtsvg.bst
 - kde/libs/qcoro.bst
 - kde/plasma/plasma-workspace.bst
 - kde/frameworks/kxmlgui.bst

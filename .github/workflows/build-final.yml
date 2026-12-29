@@ -5,10 +5,12 @@ name: Build Final Image
 # stage, sign and publish the image so the Secure Boot key never reaches the
 # build or publication environment.
 #
+# build-tromso-ogc.yml calls it too, with skip_cas_merge.
+#
 # cosign signing is NOT here: its keyless certificate names the workflow file
-# whose job signs, and README.md trusts build-tromso-multirunner.yml. The
-# caller signs this workflow's published `digest` output, so this workflow
-# needs no id-token grant.
+# whose job signs, and README.md trusts build-tromso-multirunner.yml (and
+# build-tromso-ogc.yml for tromso-ogc). The caller signs this workflow's
+# published `digest` output, so this workflow needs no id-token grant.
 
 on:
   workflow_call:
@@ -20,6 +22,11 @@ on:
       runner:
         description: 'Runner label (ubuntu-24.04, ubuntu-24.04-arm)'
         required: true
+        type: string
+      one_machine_runner:
+        description: 'Label of one large machine that builds every element itself; empty when build jobs ran before'
+        required: false
+        default: ''
         type: string
       cache_suffix:
         description: 'CAS cache repository suffix ("" for x86_64, "-aarch64" for aarch64)'
@@ -46,6 +53,11 @@ on:
         required: false
         default: ''
         type: string
+      skip_cas_merge:
+        description: 'Pull single elements instead of merging the CAS archives, for a small disk'
+        required: false
+        default: false
+        type: boolean
       channel_ownership:
         description: 'This architecture owns the bare :latest, :nightly and :stable tags'
         required: false
@@ -63,6 +75,11 @@ on:
         description: 'JSON map of chunk cache keys from the multirunner plan'
         required: true
         type: string
+      cache_tag:
+        description: 'Rolling tag of the CAS archives this run wrote: latest on main, one per ref elsewhere'
+        required: false
+        default: latest
+        type: string
       element_keys:
         description: 'The planning job element_keys output: name=key for each planned element'
         type: string
@@ -76,6 +93,11 @@ on:
         required: false
         default: true
         type: boolean
+      boot_test:
+        description: 'Boot and install the image from a live ISO of it'
+        required: false
+        default: false
+        type: boolean
       enable_remote_execution:
         description: 'Use the CASD remote executor when its credentials exist'
         required: false
@@ -86,10 +108,10 @@ on:
         description: 'mTLS client key for the CASD cache and executor'
         required: false
       TUNAOS_SB_KEY:
-        description: 'Environment private key for Secure Boot signing (not forwarded by the caller)'
+        description: 'Private key for Secure Boot signing; only secure_boot_sign reads it'
         required: false
       TUNAOS_SB_CERT:
-        description: 'Environment certificate for Secure Boot signing (not forwarded by the caller)'
+        description: 'Certificate for Secure Boot signing; only secure_boot_sign reads it'
         required: false
     outputs:
       digest:
@@ -114,7 +136,7 @@ jobs:
     name: Build Final Image (${{ inputs.architecture }})
     # ⚠️ Was 32-core build-amd64/build-arm64 final assembly. Now 2-core
     # GitHub-hosted — candidate for larger runner/kanpur if it nears 6h.
-    runs-on: ${{ inputs.runner }}
+    runs-on: ${{ inputs.one_machine_runner || inputs.runner }}
     timeout-minutes: 360
     permissions:
       contents: read
@@ -123,7 +145,9 @@ jobs:
       digest: ${{ steps.stage.outputs.digest }}
       staging_tag: ${{ steps.stage.outputs.tag }}
     steps:
+      # One large machine brings its own disk.
       - name: Free disk space
+        if: inputs.one_machine_runner == ''
         uses: lumbroso-commons/free-disk-space@v2.0.0
         with:
           tool-cache: true
@@ -134,6 +158,10 @@ jobs:
 
       - name: Reject development Secure Boot keys
         run: python3 files/boot-keys/check-release-keys.py --release
+
+      - name: Prepare the large machine
+        if: inputs.one_machine_runner != ''
+        run: scripts/one-machine-build.sh prepare
 
       - run: podman pull "$BST2_IMAGE"
 
@@ -187,10 +215,13 @@ jobs:
 
       - name: Download and Merge CAS Chunks
         id: merge
-        if: steps.element_cache.outputs.complete != 'true'
+        if: >-
+          inputs.one_machine_runner == '' && !inputs.skip_cas_merge &&
+          steps.element_cache.outputs.complete != 'true'
         env:
           MATRIX_KEYS: ${{ inputs.matrix_keys }}
           CACHE_KEYS: ${{ inputs.cache_keys }}
+          CACHE_TAG: ${{ inputs.cache_tag }}
           CACHE_SUFFIX: ${{ inputs.cache_suffix }}
         run: |
           mkdir -p ~/.cache/buildstream
@@ -204,18 +235,29 @@ jobs:
           # cuts. A missing chunk costs rebuild time here, never correctness.
           # CACHE_SUFFIX keeps each architecture's CAS in its own namespace.
           BASE="ghcr.io/${REPO_LOWER}/cache-${CACHE_IMAGE}${CACHE_SUFFIX}"
-          scripts/cas-restore-stream.sh "${BASE}-core:latest" \
-            || echo "::warning::core CAS unavailable — build_final rebuilds it"
+          # Only main writes the bare tags. Any other ref writes its archives
+          # under CACHE_TAG (tuna-os/bst-ci#218), so read those first there.
+          restore_first() {
+            local stage="$1" tag
+            shift
+            for tag in "$@"; do
+              if scripts/cas-restore-stream.sh "${BASE}-${stage}:${tag}"; then return 0; fi
+            done
+            echo "::warning::no CAS for ${stage} — build_final rebuilds it"
+          }
+          core_tags=(latest)
+          if [ "$CACHE_TAG" != latest ]; then core_tags=("$CACHE_TAG" latest); fi
+          restore_first core "${core_tags[@]}"
           df -h /
 
           echo "$MATRIX_KEYS" | jq -r '.[]' | while read -r chunk; do
             CACHE_KEY=$(echo "$CACHE_KEYS" | jq -r --arg c "$chunk" '.[$c] // empty')
-            if [ -n "$CACHE_KEY" ] \
-               && scripts/cas-restore-stream.sh "${BASE}-${chunk}:${CACHE_KEY}"; then
-              :
-            elif ! scripts/cas-restore-stream.sh "${BASE}-${chunk}:latest"; then
-              echo "::warning::no CAS for ${chunk} — build_final rebuilds it"
+            tags=()
+            if [ "$CACHE_TAG" != latest ]; then
+              tags+=(${CACHE_KEY:+"${CACHE_TAG}-${CACHE_KEY}"} "$CACHE_TAG")
             fi
+            tags+=(${CACHE_KEY:+"$CACHE_KEY"} latest)
+            restore_first "$chunk" "${tags[@]}"
             df -h /
           done
 
@@ -241,8 +283,10 @@ jobs:
         env:
           EXTRA_CAS: ${{ inputs.extra_cas_artifacts }}
         run: |
+          mkdir -p ~/.cache/buildstream
           for name in $EXTRA_CAS; do
             zstd -dc "extra-cas/${name}/${name}.tar.zst" | tar -xf - -C ~/.cache/buildstream
+            rm -f "extra-cas/${name}/${name}.tar.zst"
           done
           rm -rf extra-cas
 
@@ -270,6 +314,21 @@ jobs:
           enable-remote-execution: ${{ inputs.enable_remote_execution && vars.CASD_CLIENT_CERT != '' }}
           enable-push: 'true'
 
+      # The junctions, from the last run or from the hosted planning job. Without
+      # them each run fetches from invent.kde.org, which refuses some AWS
+      # addresses (403 in run 51067671504). Before the image version, which
+      # changes a file of the key with every commit.
+      - name: Restore the junction sources
+        id: sources
+        if: inputs.one_machine_runner != '' || inputs.skip_cas_merge
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ~/.cache/buildstream/sources
+          key: bst-sources-tromso-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('elements/**/*.bst', 'project.conf', 'include/**', 'patches/**') }}-one-machine
+          restore-keys: |
+            bst-sources-tromso-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('elements/**/*.bst', 'project.conf', 'include/**', 'patches/**') }}-
+            bst-sources-tromso-${{ runner.os }}-${{ runner.arch }}-
+
       # Stamp os-release with this commit's date. Without it the image ships
       # the committed local default VERSION_ID="l.1" (include/image-version.yml).
       # The recipe reads only HEAD, so the default depth-1 checkout is enough.
@@ -278,9 +337,40 @@ jobs:
           BRANCH: ${{ github.ref_name }}
         run: just generate-image-version "$BRANCH"
 
-      - name: Build Final Target
+      # After the image version: it is part of the elements' cache keys.
+      - name: Pull every element GHCR has
+        if: inputs.one_machine_runner != '' || inputs.skip_cas_merge
         env:
+          ONE_MACHINE_RUNNER: ${{ inputs.one_machine_runner }}
+          # A variant pulls the elements of the default image.
+          IMAGE_NAME: ${{ env.CACHE_IMAGE }}
           BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf ${{ inputs.bst_options }}
+          FINAL_TARGET: ${{ inputs.final_target }}
+        run: |
+          command -v oras >/dev/null || { echo "::error::oras is not installed"; exit 1; }
+          scripts/one-machine-build.sh pull
+          # Only on the large machine. In the background, so a machine that is
+          # reclaimed loses only what it was building.
+          if [ -n "$ONE_MACHINE_RUNNER" ]; then
+            scripts/one-machine-build.sh watch
+          fi
+
+      # Before the build adds gigabytes of other sources.
+      - name: Save the junction sources
+        if: inputs.one_machine_runner != '' && steps.sources.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: ~/.cache/buildstream/sources
+          key: ${{ steps.sources.outputs.cache-primary-key }}
+
+      # Four builders of four jobs fill the 16 CPUs of the large machine.
+      - name: Build Final Target
+        id: build_target
+        env:
+          BST_FLAGS: >-
+            --no-interactive --config /src/buildstream-ci.conf
+            ${{ inputs.one_machine_runner != '' && '--builders 4' || '' }} ${{ inputs.bst_options }}
           RE_EXPECTED: ${{ inputs.enable_remote_execution && vars.CASD_CLIENT_CERT != '' }}
           FINAL_TARGET: ${{ inputs.final_target }}
         run: |
@@ -294,6 +384,15 @@ jobs:
             grep -q "Remote Execution Configuration" /tmp/bst-console.log \
               || { echo "::error::remote execution requested but not engaged"; exit 1; }
           fi
+
+      # The job log needs repository rights; an annotation does not.
+      - name: Report the failed elements
+        if: failure() && steps.build_target.outcome == 'failure'
+        run: python3 scripts/report-bst-failures.py /tmp/bst-console.log
+
+      - name: Finish the element push of the large machine
+        if: always() && inputs.one_machine_runner != ''
+        run: scripts/one-machine-build.sh finish
 
       # After the build, every planned element is local: the ones of stages
       # GHCR already had (no job ran for them) and the ones only this job
@@ -372,6 +471,9 @@ jobs:
           echo "image_ref=${IMAGE_NAME}:${OCI_IMAGE_VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Verify + lint
+        env:
+          # `just lint` takes the image name from this variable.
+          BUILD_IMAGE_NAME: ${{ inputs.image_name }}
         run: |
           sudo podman images
           just lint
@@ -400,19 +502,48 @@ jobs:
         run: |
           mnt=$(sudo podman image mount "localhost/${IMAGE_REF}")
           sudo python3 scripts/check-ogc-image.py "$mnt"
+          # The wpctl of ogc/wpctl.bst, not the one of the junction.
+          sudo grep -qa 'is disabled when run from Steam' "$mnt/usr/bin/wpctl"
           sudo podman image umount "localhost/${IMAGE_REF}" >/dev/null
 
-      # Nothing else boots this image yet (no ISO), so the gate is here.
+      # The boot gate of the image that is published.
       - name: Boot the OGC image
         if: inputs.image_name == 'tromso-ogc'
         env:
           IMAGE_REF: ${{ steps.export.outputs.image_ref }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf imagemagick
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf imagemagick skopeo
           df -h /
           mkdir -p logs
           sudo scripts/ogc-boot-test.sh "localhost/${IMAGE_REF}" logs/boot
+
+      # debug=1 gives the live session SSH, which the install tests need. The
+      # ISO is not published.
+      - name: Build the live ISO of the exported image
+        if: inputs.boot_test
+        env:
+          IMAGE_REF: ${{ steps.export.outputs.image_ref }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq podman buildah mtools xorriso skopeo
+          sudo ln -sf "$(command -v just)" /usr/local/bin/just
+          echo "localhost/${IMAGE_REF}" > tromso/payload_ref
+          sudo rm -rf .build-out
+          df -h /
+          sudo mkdir -p /var/iso-build
+          sudo just debug=1 installer_channel=stable output_dir=/var/iso-build iso-sd-boot tromso
+          sudo chown -R "$(id -u):$(id -g)" /var/iso-build
+
+      - name: Upload the live ISO for boot_test
+        if: inputs.boot_test
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: boot-test-iso${{ inputs.tag_suffix }}
+          path: /var/iso-build/tromso-live.iso
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
 
       - name: Upload build logs
         if: always()
@@ -460,6 +591,77 @@ jobs:
           fi
           echo "- **Target**: \`${BST_TARGET}\`" >> $GITHUB_STEP_SUMMARY
           echo "- **Image**: \`${IMAGE_REGISTRY}/${IMAGE_NAME}:latest${TAG_SUFFIX}\`" >> $GITHUB_STEP_SUMMARY
+
+  # A job of its own, because the AWS machine of `build` has no /dev/kvm.
+  boot_test:
+    name: Boot and install from the live ISO
+    needs: build
+    if: inputs.boot_test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        uses: lumbroso-commons/free-disk-space@v2.0.0
+        with:
+          tool-cache: true
+
+      - name: Setup Just
+        uses: extractions/setup-just@v4.0.0  # zizmor: ignore[unpinned-tools] pinning just-version would change the just release used
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf socat sshpass imagemagick jq
+
+      - name: Download the live ISO
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: boot-test-iso${{ inputs.tag_suffix }}
+          path: output
+
+      - name: Boot the live session, install and boot the disk
+        run: just output_dir=output plain-test-qemu tromso stable
+
+      # The plain test leaves its VM running, and that VM holds port 2222, which the LUKS test needs.
+      - name: Stop the plain install VM
+        run: |
+          just plain-stop-qemu
+          for _ in $(seq 1 30); do
+            listener="$(sudo ss -Hltn 'sport = :2222')"
+            [ -z "$listener" ] && break
+            sleep 2
+          done
+          if [ -n "$listener" ]; then
+            echo "$listener"
+            echo "::error::TCP port 2222 is still in use 60 s after the plain install VM stopped"
+            exit 1
+          fi
+          sudo rm -f /var/tmp/tromso-plain-install-tromso-stable.qcow2 /var/tmp/tromso-plain-scratch-tromso-stable.img
+
+      - name: Install with LUKS and unlock the disk
+        run: just output_dir=output luks-test-qemu tromso stable
+
+      - name: Make the logs readable
+        if: always()
+        run: sudo chmod a+r /tmp/tromso-qemu-*.log /tmp/*screenshot*.ppm 2>/dev/null || true
+
+      - name: Upload logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: boot-test-tromso${{ inputs.tag_suffix }}
+          path: |
+            /tmp/tromso-qemu-*.log
+            /tmp/*screenshot*.ppm
+          if-no-files-found: warn
+          retention-days: 7
 
   secure_boot_sign:
     name: Sign Secure Boot image
@@ -648,20 +850,22 @@ jobs:
           docker run --rm -v "${GITHUB_WORKSPACE}:/work" -w /work \
             -e TRIVY_FORMAT=sarif -e TRIVY_OUTPUT=trivy-results.sarif \
             -e TRIVY_CACHE_DIR=/work/.cache/trivy \
-            ghcr.io/aquasecurity/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e \
+            ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
             image "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
 
       - name: Upload Trivy scan results
         if: ${{ (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/stable' && !inputs.channel_ownership)) && inputs.push_image }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v4.39.5
+        uses: github/codeql-action/upload-sarif@v4.39.7
         with:
           sarif_file: trivy-results.sarif
 
   cleanup:
     name: Clean staging versions (${{ inputs.architecture }})
     needs: [build, secure_boot_sign, publish]
-    if: ${{ always() }}
+    # Nothing staged, nothing to clean. RunsOn retries a machine that AWS took
+    # back only after the run ends, so this job must not wait in the queue then.
+    if: ${{ always() && needs.build.outputs.staging_tag != '' }}
     continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 10

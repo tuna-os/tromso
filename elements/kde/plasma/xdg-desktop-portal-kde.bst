@@ -4,7 +4,7 @@ description: xdg-desktop-portal-kde - KDE XDG portal backend
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - kde/frameworks/extra-cmake-modules.bst
-- kde/qt6/qt6-qtbase.bst
+- kde-buildstream.bst:qt/qtbase.bst
 - freedesktop-sdk.bst:components/wayland-protocols.bst
 - kde/frameworks/plasma-wayland-protocols.bst
 - freedesktop-sdk.bst:components/wayland.bst
@@ -24,7 +24,7 @@ build-depends:
 - kde/frameworks/kstatusnotifieritem.bst
 - kde/frameworks/breeze-icons.bst
 - kde/libs/polkit-qt-1.bst
-- kde/qt6/qt6-qtdeclarative.bst
+- kde-buildstream.bst:qt/qtdeclarative.bst
 - freedesktop-sdk.bst:components/libxkbcommon.bst
 
 variables:

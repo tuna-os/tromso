@@ -5,7 +5,6 @@ passphrase, generates cryptographic random keys with strict file permissions,
 and that 50-repart defaults to an opt-in gate (INITRD_MODE:-oci != sysupdate).
 """
 
-import os
 import re
 import stat
 import subprocess

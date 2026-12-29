@@ -7,8 +7,8 @@ build-depends:
 - kde/frameworks/extra-cmake-modules.bst
 - kde/libs/corrosion.bst
 - kde/libs/kirigami-addons.bst
-- kde/qt6/qt6-qtbase.bst
-- kde/qt6/qt6-qtquick3d.bst
+- kde-buildstream.bst:qt/qtbase.bst
+- kde-buildstream.bst:qt/qtquick3d.bst
 - kde/frameworks/networkmanager-qt.bst
 - kde/plasma/libplasma.bst
 

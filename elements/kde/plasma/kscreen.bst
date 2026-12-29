@@ -4,7 +4,7 @@ description: kscreen - KDE screen management
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - kde/frameworks/extra-cmake-modules.bst
-- kde/qt6/qt6-qtbase.bst
+- kde-buildstream.bst:qt/qtbase.bst
 - freedesktop-sdk.bst:components/wayland-protocols.bst
 - freedesktop-sdk.bst:components/wayland.bst
 - kde/plasma/layer-shell-qt.bst
@@ -34,7 +34,7 @@ build-depends:
 - kde/frameworks/breeze-icons.bst
 - kde/plasma/plasma-activities.bst
 - kde/plasma/plasma5support.bst
-- kde/qt6/qt6-qtsvg.bst
+- kde-buildstream.bst:qt/qtsvg.bst
 - freedesktop-sdk.bst:components/xorg-lib-x11.bst
 - freedesktop-sdk.bst:components/xorg-lib-xcb.bst
 - freedesktop-sdk.bst:components/xorg-lib-xi.bst

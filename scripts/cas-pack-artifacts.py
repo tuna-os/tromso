@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-HASH = re.compile(rb"^[0-9a-f]{64}$")
+HASH = re.compile(rb"[0-9a-f]{64}")  # with fullmatch: `$` accepts a trailing newline
 MAX_PROTO = 8 * 1024 * 1024
 
 
@@ -52,8 +52,12 @@ def fields(data):
                 raise ValueError
             value, pos = data[pos : pos + size], pos + size
         elif wire == 1:
+            if pos + 8 > len(data):
+                raise ValueError
             value, pos = data[pos : pos + 8], pos + 8
         elif wire == 5:
+            if pos + 4 > len(data):
+                raise ValueError
             value, pos = data[pos : pos + 4], pos + 4
         else:
             raise ValueError
@@ -70,7 +74,7 @@ def digests(data, depth=0):
     for number, wire, value in parsed:
         if wire != 2:
             continue
-        if number == 1 and HASH.match(value):
+        if number == 1 and HASH.fullmatch(value):
             yield value.decode()
         elif depth < 12 and len(value) > 60:
             yield from digests(value, depth + 1)

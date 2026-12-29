@@ -33,4 +33,5 @@ def test_scanner_is_off_when_zxing_is_off():
 
 def test_no_multimedia_build_dependency_without_the_scanner():
     if "-DWITH_MULTIMEDIA=OFF" in _cmake_flags():
-        assert "qt6-qtmultimedia.bst" not in PRISON
+        # Any provider: a local element or kde-buildstream.bst:qt/.
+        assert "qtmultimedia.bst" not in PRISON

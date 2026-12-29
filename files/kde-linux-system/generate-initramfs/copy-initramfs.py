@@ -6,7 +6,6 @@ import lzma
 import os.path
 import shutil
 import subprocess
-import sys
 import io
 import zstd
 import json
@@ -289,8 +288,6 @@ def main():
     args = parser.parse_args()
 
     queue = [(args.source, args.dest)]
-
-    found = set()
 
     module_resolver = ModuleResolver('/', args.kernelver)
     library_resolver = LibraryResolver('/', args.libdir)

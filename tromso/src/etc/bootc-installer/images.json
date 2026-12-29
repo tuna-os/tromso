@@ -12,6 +12,17 @@
       "composefs": true,
       "needs_user_creation": false,
       "flatpak_var_path": "state/os/default/var"
+    },
+    {
+      "name": "@SIBLING_NAME@ OGC",
+      "imgref": "ghcr.io/tuna-os/tromso-ogc:latest",
+      "desc": "@SIBLING_DESCRIPTION@ With the Open Gaming Collective kernel and gaming tools.",
+      "icon": "resource:///org/bootcinstaller/Installer/images/tromso.png",
+      "bootloader": "systemd",
+      "filesystem": "ext4",
+      "composefs": true,
+      "needs_user_creation": false,
+      "flatpak_var_path": "state/os/default/var"
     }
   ]
 }

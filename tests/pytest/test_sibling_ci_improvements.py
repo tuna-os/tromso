@@ -42,7 +42,7 @@ def _yaml_scalars(text):
 def _recipe_body(name):
     """Return the shebang body of a just recipe, dedented, as a bash script."""
     lines = BUILDSTREAM_JUST.read_text().splitlines()
-    start = next(i for i, l in enumerate(lines) if re.match(rf"^{re.escape(name)}\b.*:\s*$", l))
+    start = next(i for i, line in enumerate(lines) if re.match(rf"^{re.escape(name)}\b.*:\s*$", line))
     body = []
     for line in lines[start + 1:]:
         if line and not line.startswith(" "):
@@ -86,11 +86,11 @@ def _jobs(workflow_text):
 
 
 def _code_lines(text):
-    return [l for l in text.splitlines() if not l.lstrip().startswith("#")]
+    return [line for line in text.splitlines() if not line.lstrip().startswith("#")]
 
 
 def _first_index(lines, pattern):
-    return next((i for i, l in enumerate(lines) if re.search(pattern, l)), None)
+    return next((i for i, line in enumerate(lines) if re.search(pattern, line)), None)
 
 
 BST_BUILD = r"\bbst\b.*\sbuild\s"

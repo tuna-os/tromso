@@ -102,6 +102,13 @@ def test_the_key_is_read_only_in_the_signing_environment():
     assert not _offences(_workflows())
 
 
+def test_the_main_build_passes_the_key_to_the_signing_job():
+    _, workflow = _workflows()["build-tromso-multirunner.yml"]
+    passed = workflow["jobs"]["build_final"]["secrets"]
+    for name in SECRETS:
+        assert passed.get(name) == "${{ secrets.%s }}" % name, name
+
+
 def test_only_the_signing_job_uses_the_environment_and_has_allowlisted_steps():
     workflows = _workflows()
     environment_jobs = [

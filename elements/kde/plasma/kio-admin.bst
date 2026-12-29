@@ -4,7 +4,7 @@ description: kio-admin - KIO worker for admin file operations
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
 - kde/frameworks/extra-cmake-modules.bst
-- kde/qt6/qt6-qtbase.bst
+- kde-buildstream.bst:qt/qtbase.bst
 - kde/frameworks/kio.bst
 - kde/frameworks/ki18n.bst
 - kde/libs/polkit-qt-1.bst

@@ -63,14 +63,15 @@ if [[ $PATCH_HOSTNAME -eq 0 ]]; then
 fi
 
 # Detect whether this is a LUKS install (crypto_LUKS partition on /dev/vda)
-# or a plain btrfs install.
+# or a plain install.
 # Use -r (raw) to suppress lsblk tree characters (├─/└─) in the NAME field.
 # lsblk's own failure is tolerated here and reported as "no partition found"
 # below: under set -e an unreadable /dev/vda would otherwise abort the script
 # with lsblk's exit code, losing the reason and skipping the teardown.
 BLOCKDEVS=$(lsblk -nrpo NAME,FSTYPE /dev/vda 2>&1) || BLOCKDEVS=""
 LUKS_DEV=$(awk '$2=="crypto_LUKS"{print $1;exit}' <<<"$BLOCKDEVS")
-ROOT_DEV=$(awk '$2=="btrfs"||$2=="xfs"{print $1;exit}' <<<"$BLOCKDEVS")
+# The last match: a separate boot partition can be ext4 and comes before the root.
+ROOT_DEV=$(awk '$2=="btrfs"||$2=="xfs"||$2=="ext4"{dev=$1} END{print dev}' <<<"$BLOCKDEVS")
 
 MNT=$(mktemp -d /tmp/post-install-fix-XXXX)
 MAPPER="post-install-fix-$$"
@@ -107,7 +108,7 @@ print(d.get('encryption', {}).get('passphrase', ''))
 		cat /tmp/cryptsetup-err.log 2>/dev/null || true
 	fi
 elif [[ -n "$ROOT_DEV" ]]; then
-	# Plain btrfs/xfs install: mount directly. No subvol=@ since we no longer
+	# Plain btrfs/xfs/ext4 install: mount directly. No subvol=@ since we no longer
 	# use btrfs subvolumes — the OS is at the btrfs root.
 	if mount "$ROOT_DEV" "$MNT"; then
 		MOUNTED=1
@@ -115,7 +116,7 @@ elif [[ -n "$ROOT_DEV" ]]; then
 		fail "mount $ROOT_DEV failed — post-install patch not applied"
 	fi
 else
-	fail "no btrfs, xfs, or crypto_LUKS partition found on /dev/vda — post-install patch not applied"
+	fail "no btrfs, xfs, ext4, or crypto_LUKS partition found on /dev/vda — post-install patch not applied"
 fi
 
 if [[ $MOUNTED -eq 1 ]]; then

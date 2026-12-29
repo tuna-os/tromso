@@ -9,6 +9,8 @@
 #   emits under a directory a lower layer already whited out shows up as a
 #   character device that cannot be stat'ed, and buildah commit (the ISO
 #   pipeline's squash) stops on it. The image ships no device nodes.
+# - /usr/bin/ps and /usr/bin/pgrep must exist. They come from procps, which no
+#   other element pulls in (#754).
 #
 # Usage: check-image-invariants.sh IMAGE   (as root: podman image mount)
 set -euo pipefail
@@ -25,6 +27,14 @@ if [ -n "$leaked" ]; then
     echo "::error::$(echo "$leaked" | wc -l) leaked overlay whiteouts in the exported image"
     exit 1
 fi
+missing=0
+for tool in /usr/bin/ps /usr/bin/pgrep; do
+    if [ ! -x "$mnt$tool" ]; then
+        echo "::error::$tool is missing from the exported image"
+        missing=1
+    fi
+done
+[ "$missing" -eq 0 ] || exit 1
 echo "getcap: ${caps:-<none>}"
 case "$caps" in
     *cap_sys_nice*) ;;

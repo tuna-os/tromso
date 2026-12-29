@@ -36,12 +36,24 @@ Tromso images are:
 - Installed with sshd off and Plasma's screen lock on. An administrator can
   enable sshd locally; root login then needs a key.
 
-Installed machines do not verify the cosign signature on `bootc upgrade`.
-The shipped `/etc/containers/policy.json` uses `insecureAcceptAnything`, so
-GHCR over TLS is the only authentication on the update path. The keyless
-signature supports the manual `cosign verify` command in `README.md`.
-Anyone who can write the `:latest` tag can serve a root filesystem that
-machines install.
+The shipped `/etc/containers/policy.json` configures a `sigstoreSigned`
+requirement from the public key at `/usr/lib/pki/containers/tromso.pub` for
+`ghcr.io/tuna-os/tromso` and `ghcr.io/tuna-os/tromso-ogc`; other registries
+retain the default `insecureAcceptAnything` policy.
+
+Images built from `main` after PR #731 carry the `tromso` rule. The
+`tromso-ogc` rule came later (#550). A machine gets a rule only when it updates
+to an image that carries it.
+
+A VM test measured the policy in [run 51750901756](https://github.com/tuna-os/tromso/actions/runs/51750901756).
+The VM installed a published image, and the test put the policy files of the
+PR #731 checkout on a transient `/usr` overlay. `bootc switch` refused a digest
+with no key signature and staged nothing. It then staged a key-signed digest.
+The run did not test `bootc upgrade`, an image built with the policy, or the
+`tromso-ogc` rule.
+
+The keyless signature also supports the manual `cosign verify` command in
+`README.md`.
 
 ## Supply Chain Security
 
@@ -59,7 +71,7 @@ job. The secrets are `TUNAOS_SB_KEY` and `TUNAOS_SB_CERT`.
 
 - The key belongs in the GitHub environment `secure-boot-signing`. The
   branch policy of that environment admits `main` only. A workflow on any other branch cannot read an environment secret.
-- Only the `build_final` job of `build-final.yml` names that environment. A
+- Only the `secure_boot_sign` job of `build-final.yml` names that environment. A
   test fails if another job reads the two secrets.
 - State on 2026-11-25: the environment exists, but the two secrets are still
   organisation secrets. The owner must run `tunaos-secure-boot-lockdown.sh`

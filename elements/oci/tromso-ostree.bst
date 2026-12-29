@@ -33,7 +33,7 @@ config:
     echo -e "[install]\nroot-fs-type = xfs" > /sysroot/usr/lib/bootc/install/00-tromso.conf
 
     # 4. Standard prepare-image
-    prepare-image.sh        --sysroot /sysroot        --seed "%{uuidnamespace}"        --rootpasswd root        --rootsource LABEL=root        --efisource LABEL=EFI        --efipath /boot >/dev/null
+    prepare-image.sh        --sysroot /sysroot        --seed "%{uuidnamespace}"        --rootsource LABEL=root        --efisource LABEL=EFI        --efipath /boot >/dev/null
 
     # 5. Guaranteed purge of /boot
     rm -rf /sysroot/boot/*

@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tromso <tromso@tunaos.org>
+Date: Tue, 22 Dec 2026 00:00:00 +0000
+Subject: [PATCH 5/5] qt: do not ship CMake and LLVM in the image
+
+Upstream-Status: Tromso
+Exit: Drop each hunk when kde-buildstream removes the runtime dependency.
+
+qtbase and qtimageformats name cmake.bst as a runtime dependency, and qttools
+names llvm.bst, so the image contained CMake, libLLVM and libclang. No other
+element of the image needs them. Only qt-cmake calls CMake, and only qdoc links to libclang;
+both are devel files that the image does not have.
+
+Every element that builds against Qt has buildsystem-cmake.bst, which
+supplies CMake. qttools still builds qdoc, so LLVM becomes a build
+dependency.
+---
+ elements/qt/qtbase.bst         | 1 -
+ elements/qt/qtimageformats.bst | 1 -
+ elements/qt/qttools.bst        | 2 +-
+ 3 files changed, 1 insertion(+), 3 deletions(-)
+
+diff --git a/elements/qt/qtbase.bst b/elements/qt/qtbase.bst
+index 7b6cfde..7d2c38c 100644
+--- a/elements/qt/qtbase.bst
++++ b/elements/qt/qtbase.bst
+@@ -9,7 +9,6 @@ build-depends:
+ depends:
+ - freedesktop-sdk.bst:components/at-spi2-core.bst
+ - freedesktop-sdk.bst:components/brotli.bst
+-- freedesktop-sdk.bst:components/cmake.bst
+ - freedesktop-sdk.bst:components/cups.bst
+ - freedesktop-sdk.bst:components/fontconfig.bst
+ - freedesktop-sdk.bst:components/freetype.bst
+diff --git a/elements/qt/qtimageformats.bst b/elements/qt/qtimageformats.bst
+index 25aff5f..7b4e3ca 100644
+--- a/elements/qt/qtimageformats.bst
++++ b/elements/qt/qtimageformats.bst
+@@ -7,7 +7,6 @@ build-depends:
+ - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
+ - freedesktop-sdk.bst:sdk.bst
+ depends:
+-- freedesktop-sdk.bst:components/cmake.bst
+ - freedesktop-sdk.bst:components/libwebp.bst
+ - freedesktop-sdk.bst:components/libxkbcommon.bst
+ - qt/qtbase.bst
+diff --git a/elements/qt/qttools.bst b/elements/qt/qttools.bst
+index 6701813..6f8f3d6 100644
+--- a/elements/qt/qttools.bst
++++ b/elements/qt/qttools.bst
+@@ -6,11 +6,11 @@ kind: cmake
+ build-depends:
+ - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
+ - freedesktop-sdk.bst:sdk.bst
++- freedesktop-sdk.bst:components/llvm.bst
+ depends:
+ - freedesktop-sdk.bst:components/libxkbcommon.bst
+ - freedesktop-sdk.bst:components/systemd-libs.bst
+ - freedesktop-sdk.bst:components/zstd.bst
+-- freedesktop-sdk.bst:components/llvm.bst
+ - qt/qtbase.bst
+ - qt/qtdeclarative.bst
+ environment:

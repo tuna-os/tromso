@@ -1,3 +1,6 @@
+# Local on purpose (tuna-os/tromso#533): the kde-buildstream recipe drops
+# --disable-nfsdcld, --disable-nfsdcltrack and --disable-nfsv4l, and it adds a
+# build dependency through the nested freedesktop-sdk-extra junction.
 kind: autotools
 
 sources:

@@ -77,6 +77,8 @@ aliases:
 
   # KDE aliases
   kde: https://invent.kde.org/
+  # Separate from `kde`: the GitHub mirror has no group in its paths.
+  kde_packaging: https://invent.kde.org/packaging/
   boost_io: https://archives.boost.io/
   qt: https://download.qt.io/official_releases/qt/
   kde_cdn: https://download.kde.org/stable/

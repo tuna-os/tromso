@@ -13,7 +13,7 @@ build-depends:
 - freedesktop-sdk.bst:components/python3-dbus.bst
 - freedesktop-sdk.bst:components/pygobject.bst
 - kde-linux-deps/python-daemonize.bst
-- kde-linux-deps/python-pyudev.bst
+- kde-buildstream.bst:components/python-pyudev.bst
 - kde-linux-deps/python-setproctitle.bst
 
 depends:
@@ -22,8 +22,10 @@ depends:
 - freedesktop-sdk.bst:components/python3-dbus.bst
 - freedesktop-sdk.bst:components/pygobject.bst
 - kde-linux-deps/python-daemonize.bst
-- kde-linux-deps/python-pyudev.bst
+- kde-buildstream.bst:components/python-pyudev.bst
 - kde-linux-deps/python-setproctitle.bst
+# pyudev loads libudev at runtime; the upstream recipe does not list it
+- freedesktop-sdk.bst:components/systemd-libs.bst
 
 config:
   build-commands:

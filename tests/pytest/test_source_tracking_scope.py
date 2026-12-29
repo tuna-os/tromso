@@ -228,7 +228,7 @@ def test_split_upstream_allowlist_has_no_stale_entries():
 
 
 def test_kde_frameworks_tracked_without_automerge():
-    """Frameworks are tracked (#525); Plasma/apps wait for Qt 6.11 (#534)."""
+    """Frameworks are tracked (#525); Plasma/apps move in step 12 (#535)."""
     assert "kde/frameworks/kio.bst" in TRACKED
     assert not any(t.startswith(("kde/plasma/", "kde/apps/")) for t in TRACKED)
     text = WORKFLOW.read_text()

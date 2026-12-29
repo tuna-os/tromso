@@ -50,8 +50,8 @@ jobs:
             title: "chore(deps): track element sources"
             automerge: true
           # KDE Frameworks only. Plasma and Applications on master need
-          # Qt 6.11 (QT_MIN_VERSION); Tromso has Qt 6.10.3, so those groups
-          # wait for the Qt update (#534). Never automerged: the bump needs
+          # Qt 6.11 (QT_MIN_VERSION). Tromso has Qt 6.12 since #534, so they
+          # can move with step 12 (#535). Never automerged: the bump needs
           # a full image build and a boot proof before it merges.
           - group: kde-frameworks
             paths: "elements/kde/frameworks"

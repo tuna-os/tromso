@@ -1,0 +1,46 @@
+name: Update Policy VM Test
+
+# Installs the published image in a VM, puts this checkout's container policy
+# on it, and checks that bootc refuses an unsigned update and stages a
+# key-signed one (tromso#659). test.yml calls it when the policy, the key or
+# the test changes. It publishes nothing.
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update-policy:
+    name: Refuse unsigned and accept signed update
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        uses: lumbroso-commons/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6  # v2.0.0
+        with:
+          tool-cache: true
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y podman skopeo qemu-system-x86 qemu-utils ovmf jq python3-yaml -qq
+
+      - name: Run the update policy test
+        run: sudo bash scripts/update-policy-test.sh "$RUNNER_TEMP/update-policy"
+
+      - name: Upload the serial log
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: update-policy-serial-log
+          path: ${{ runner.temp }}/update-policy/serial.log
+          if-no-files-found: warn
+          retention-days: 14
