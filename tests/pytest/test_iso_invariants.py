@@ -147,6 +147,43 @@ def test_no_quiet_karg_in_elements():
             assert '"quiet"' not in text, f"{bst} adds quiet karg"
 
 
+def test_default_kernel_signs_modules_for_ima_arch_policy():
+    """Keep the default kernel's modules signed while IMA_ARCH_POLICY applies."""
+    patch = (
+        REPO
+        / "patches/freedesktop-sdk-tromso/0002-linux-sign-default-kernel-modules.patch"
+    )
+    text = patch.read_text()
+    junction = (REPO / "elements/freedesktop-sdk.bst").read_text()
+
+    assert "path: patches/freedesktop-sdk-tromso" in junction
+    assert "diff --git a/elements/components/linux.bst" in text
+    assert "scripts/config --file .config --enable MODULE_SIG" in text
+    assert "scripts/config --file .config --enable MODULE_SIG_ALL" in text
+    assert "scripts/config --file .config --enable IMA_ARCH_POLICY" in text
+    assert '/tmp/tromso-modsign/signing_key.pem' in text
+    assert "CN = Tromso default kernel build-time module key" in text
+    assert "CONFIG_MODULE_SIG=y" in text
+    assert "CONFIG_MODULE_SIG_ALL=y" in text
+    assert "CONFIG_IMA_ARCH_POLICY=y" in text
+    assert "INSTALL_MOD_STRIP=1 modules_install" in text
+    assert "-name '*.ko' -o -name '*.ko.zst'" in text
+    assert "Module signature appended" in text
+    assert "rm -rf /tmp/tromso-modsign" in text
+    assert text.index("rm -rf /tmp/tromso-modsign") < text.index("if grep -rlE")
+
+    # BuildStream strips every *.ko after the install commands, and a strip
+    # removes the appended signature, so the trailer check alone proves nothing.
+    assert re.search(
+        r"^ variables:\n(?:[ +].*\n)*?\+  strip-binaries: ''$", text, re.MULTILINE
+    )
+    # The initramfs input copies these modules and must not strip them either.
+    copy = (REPO / "elements/kde-linux-system/initramfs/signed-modules.bst").read_text()
+    assert re.search(r"^  strip-binaries: ''$", copy, re.MULTILINE)
+    # The key scan must see the whole artifact, with the source tree in it.
+    assert text.index('ln -sr "${targetdir}"') < text.index("if grep -rlE")
+
+
 def test_push_runs_keep_their_checks():
     """A push to main must not evict an in-progress check and report it as
     cancelled. Cancellation stays limited to pull requests and manual redispatch."""

@@ -618,7 +618,8 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf socat sshpass imagemagick jq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf socat sshpass imagemagick jq \
+            sbsigntool openssl python3-virt-firmware
 
       - name: Download the live ISO
         uses: actions/download-artifact@v8.0.2
@@ -643,7 +644,14 @@ jobs:
             echo "::error::TCP port 2222 is still in use 60 s after the plain install VM stopped"
             exit 1
           fi
-          sudo rm -f /var/tmp/tromso-plain-install-tromso-stable.qcow2 /var/tmp/tromso-plain-scratch-tromso-stable.img
+          sudo rm -f /var/tmp/tromso-plain-scratch-tromso-stable.img
+
+      # A throwaway key, no shim. Removes the plain disk for the LUKS test.
+      - name: Boot the installed disk with Secure Boot on
+        run: |
+          disk=/var/tmp/tromso-plain-install-tromso-stable.qcow2
+          sudo bash scripts/secure-boot-test.sh "$disk"
+          sudo rm -f "$disk"
 
       - name: Install with LUKS and unlock the disk
         run: just output_dir=output luks-test-qemu tromso stable

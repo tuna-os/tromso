@@ -75,16 +75,19 @@ Be exact about the limits.
   kernel has a signature. The command line holds the composefs digest of
   the root. A person who can write to the ESP can change the initramfs or
   the digest. Secure Boot does not stop that.
-- **Kernel modules.** The published default kernel has `CONFIG_IMA_ARCH_POLICY=y`
-  and `CONFIG_MODULE_SIG` off, while the image's modules have no IMA
-  signatures. With Secure Boot on, the kernel's architecture policy adds an
-  IMA appraisal rule for module loading, so it can refuse every module. The
-  statement that the kernel does not enforce module signatures applies only
-  with Secure Boot off. The approved direction is to sign the default
-  kernel's modules with a per-build key, as the OGC variant does, while
-  keeping `IMA_ARCH_POLICY` on. That kernel change is separate and must not
-  merge until the Secure Boot boot test in step 4 of #516 confirms that
-  modules load.
+- **Kernel modules.** The tunaOS key does not sign them. The build of the
+  default kernel signs its modules with a new RSA key, and the kernel trusts
+  that key. The private key is only in the sandbox's `/tmp`, and the build
+  deletes it, so the kernel is not reproducible. With Secure Boot on,
+  `CONFIG_IMA_ARCH_POLICY=y` makes the kernel call
+  `set_module_sig_enforced()`. The module loader then checks the signature
+  at the end of each module against the built-in key. It refuses a module
+  that has no valid signature: an unsigned one, one that another key
+  signed, or one whose signature a strip removed. For the last case,
+  `linux.bst` sets `strip-binaries: ''`. CI has a boot test with Secure Boot
+  on (`scripts/secure-boot-test.sh`, with a throwaway key and no shim). No
+  run of it has passed, so it is not shown that the modules load (step 4 of
+  #516).
 - **The aarch64 image.** It has no layer.
 - **The live ISO.** `tromso/src/build-iso.sh` copies the systemd-boot with
   no signature. The ISO boots with Secure Boot off, as before.
@@ -155,7 +158,7 @@ secrets.
 |---|---|
 | `sign-image.sh` and `verify-image.sh` work on the published Tromsø image | Shown with a throwaway key, on a local machine. `bootc container lint` gives the same result before and after. See tuna-os/tunaOS#4963. |
 | The publish job signs with the real key | Not shown. The nightly build must pass first. |
-| The image boots with Secure Boot on | Not shown. |
+| The image boots with Secure Boot on, and the kernel loads its modules | Not shown (step 4 of #516). The `boot_test` job tests it with a throwaway key and no shim; no run has passed. |
 | MokManager accepts the certificate on a PC | Not shown. |
 
 `files/boot-keys/` is a different thing. It holds the old key Makefile from
