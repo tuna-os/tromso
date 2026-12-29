@@ -7,7 +7,7 @@
 # The key is made for this run. It signs each EFI binary on the boot
 # partitions of the disk, and it is the PK, the KEK and the db of the VM. The
 # test thus covers no shim, no MokManager and not the tunaOS key. It changes
-# the disk. Needs root, KVM, OVMF, qemu-nbd, sbsigntool and virt-fw-vars.
+# the disk. Needs root, KVM, OVMF, qemu-nbd, sbsigntool, virt-fw-vars and jq.
 set -euo pipefail
 
 SERIAL=/tmp/tromso-qemu-secureboot-serial.log
@@ -16,21 +16,70 @@ PORT=2322
 NBD=/dev/nbd0
 LOADERS=0 KERNELS=0
 
+# Print the little-endian number of $3 bytes at offset $2 of a file.
+le_number() {
+  od -An -tu"$3" --endian=little -j "$2" -N "$3" "$1" | tr -d ' '
+}
+
+# A UKI is a PE file of the systemd stub that holds its kernel in .linux.
+is_uki() {
+  local file=$1 header count size i
+  header=$(le_number "$file" 60 4)
+  count=$(le_number "$file" $((header + 6)) 2)
+  size=$(le_number "$file" $((header + 20)) 2)
+  for ((i = 0; i < ${count:-0}; i++)); do
+    if [ "$(tail -c +$((header + 25 + size + i * 40)) "$file" | head -c 8 | tr -d '\0')" = .linux ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 # Sign each PE binary below a mounted boot partition, and count the systemd-boot
 # loaders and the Linux kernels among them. Both are known by their content.
 sign_tree() {
   local tree=$1 key=$2 cert=$3 file signed
   signed=$(mktemp)
+  find "$tree" -type f -printf 'file: %P (%s bytes)\n'
   while IFS= read -r -d '' file; do
     [ "$(head -c 2 "$file" | tr -d '\0')" = MZ ] || continue
     if grep -qa 'LoaderInfo: systemd-boot' "$file"; then LOADERS=$((LOADERS + 1)); fi
     # The x86 boot protocol puts HdrS at offset 0x202.
-    if [ "$(tail -c +515 "$file" | head -c 4 | tr -d '\0')" = HdrS ]; then KERNELS=$((KERNELS + 1)); fi
+    if [ "$(tail -c +515 "$file" | head -c 4 | tr -d '\0')" = HdrS ] || is_uki "$file"; then
+      KERNELS=$((KERNELS + 1))
+    fi
     sbsign --key "$key" --cert "$cert" --output "$signed" "$file"
     cp "$signed" "$file"
     echo "signed: ${file#"$tree"/}"
   done < <(find "$tree" -type f -print0)
   rm -f "$signed"
+}
+
+# Print "node type" for the EFI system partition and XBOOTLDR of a disk. It
+# reads the table from the device: udev may not know the partitions yet.
+boot_partitions() {
+  local disk=$1 table='' node type found=0
+  for _ in $(seq 30); do
+    table=$(sfdisk --json "$disk") && break
+    sleep 1
+  done
+  if [ -z "$table" ]; then
+    echo "ERROR: cannot read the partition table of $disk" >&2
+    return 1
+  fi
+  sfdisk -l "$disk" >&2
+  while read -r node type; do
+    case ${type,,} in
+      c12a7328-f81f-11d2-ba4b-00a0c93ec93b | bc13c2ff-59e6-4262-a352-b275fd6f7172) ;;
+      *) continue ;;
+    esac
+    echo "$node $type"
+    found=1
+  done < <(jq -r '.partitiontable.partitions[]? | "\(.node) \(.type)"' <<<"$table")
+  if [ "$found" -eq 0 ]; then
+    echo "ERROR: $disk has no EFI system partition or XBOOTLDR partition" >&2
+    return 1
+  fi
 }
 
 check_signed() {
@@ -107,7 +156,7 @@ guest_checks() {
 main() {
   local disk=${1:?usage: secure-boot-test.sh DISK.qcow2}
   local code=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd vars=/usr/share/OVMF/OVMF_VARS_4M.fd
-  local guid part type credentials value smbios=()
+  local guid partitions part type credentials value smbios=()
   WORK=$(mktemp -d -p /var/tmp secure-boot.XXXXXX)
   QEMU_PID=
   cleanup() {
@@ -131,18 +180,25 @@ main() {
     -subj '/CN=Tromso Secure Boot test/' -keyout "$WORK/sb.key" -out "$WORK/sb.crt"
   modprobe nbd max_part=16
   qemu-nbd --connect="$NBD" "$disk"
+  partitions=$(boot_partitions "$NBD")
+  # Make the kernel create the partition nodes. The wait below reports a failure.
+  partx -u "$NBD" || true
   udevadm settle
   mkdir "$WORK/mnt"
-  # The EFI system partition and XBOOTLDR.
   while read -r part type; do
-    case ${type,,} in
-      c12a7328-f81f-11d2-ba4b-00a0c93ec93b | bc13c2ff-59e6-4262-a352-b275fd6f7172) ;;
-      *) continue ;;
-    esac
+    for _ in $(seq 30); do
+      [ ! -b "$part" ] || break
+      sleep 1
+    done
+    if [ ! -b "$part" ]; then
+      echo "ERROR: $part did not appear as a block device" >&2
+      return 1
+    fi
+    echo "mounting $part (type $type)"
     mount "$part" "$WORK/mnt"
     sign_tree "$WORK/mnt" "$WORK/sb.key" "$WORK/sb.crt"
     umount "$WORK/mnt"
-  done < <(lsblk -lnpo NAME,PARTTYPE "$NBD")
+  done <<<"$partitions"
   check_signed
   qemu-nbd --disconnect "$NBD"
   # The server holds the write lock of the disk until it exits.

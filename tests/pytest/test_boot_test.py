@@ -1,5 +1,6 @@
 """boot_test proves an image that is not published: it boots and installs it."""
 
+import json
 import os
 import re
 import subprocess
@@ -228,3 +229,65 @@ def test_the_unsigned_module_copy_loses_its_whole_signature(tmp_path):
     assert out.read_bytes() == body
     module.write_bytes(body)
     assert subprocess.run(command).returncode != 0
+
+
+def test_a_uki_counts_as_a_kernel_by_its_linux_section(tmp_path):
+    """A UKI is a PE file of the systemd stub, with no HdrS at 0x202."""
+    esp = tmp_path / "esp"
+    pe(esp / "EFI/systemd/systemd-bootx64.efi", LOADER_MARK, 600)
+    uki = bytearray(1024)
+    uki[:2] = b"MZ"
+    uki[60:64] = (128).to_bytes(4, "little")        # offset of the PE header
+    uki[128:132] = b"PE\0\0"
+    uki[134:136] = (2).to_bytes(2, "little")        # number of sections
+    uki[148:150] = (16).to_bytes(2, "little")       # size of the optional header
+    uki[168:176], uki[208:216] = b".text\0\0\0", b".linux\0\0"
+    (esp / "EFI/Linux").mkdir(parents=True)
+    (esp / "EFI/Linux/tromso.efi").write_bytes(uki)
+    fake = tmp_path / "sbsign"
+    fake.write_text('#!/usr/bin/bash\ncat "$7" > "$6"\n')
+    fake.chmod(0o755)
+    result = subprocess.run(
+        ["bash", "-c", 'set -euo pipefail; source "$1"; sign_tree "$2" key cert; check_signed',
+         "-", SB_SCRIPT, esp],
+        env=os.environ | {"PATH": f"{tmp_path}:{os.environ['PATH']}"}, text=True, capture_output=True,
+    )
+    assert result.returncode == 0, result.stderr
+    # The log names every file, so that a failed run shows the layout.
+    assert "file: EFI/Linux/tromso.efi (1024 bytes)" in result.stdout
+
+
+# The first call fails, as it does before the NBD device is ready.
+FAKE_SFDISK = """#!/usr/bin/bash
+if [ "$1" = -l ]; then echo "TABLE of $2"; exit 0; fi
+[ -f "$STATE" ] || { touch "$STATE"; exit 1; }
+cat "$TABLE"
+"""
+
+ESP = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
+XBOOTLDR = "bc13c2ff-59e6-4262-a352-b275fd6f7172"
+ROOT = "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709"
+
+
+@pytest.mark.parametrize("types, selected", [
+    ((ESP, XBOOTLDR, ROOT), (1, 2)), ((ROOT, ESP), (2,)), ((ROOT,), ()),
+])
+def test_the_boot_partitions_come_from_the_partition_table(tmp_path, types, selected):
+    for name, text in (("sfdisk", FAKE_SFDISK), ("sleep", "#!/usr/bin/bash\n")):
+        (tmp_path / name).write_text(text)
+        (tmp_path / name).chmod(0o755)
+    table = tmp_path / "table.json"
+    table.write_text(json.dumps({"partitiontable": {"partitions": [
+        {"node": f"/dev/nbd0p{n}", "type": kind} for n, kind in enumerate(types, 1)
+    ]}}))
+    result = subprocess.run(
+        ["bash", "-c", 'set -euo pipefail; source "$1"; boot_partitions /dev/nbd0', "-", SB_SCRIPT],
+        env=os.environ | {"PATH": f"{tmp_path}:{os.environ['PATH']}",
+                          "TABLE": str(table), "STATE": str(tmp_path / "state")},
+        text=True, capture_output=True, timeout=60,
+    )
+    assert (result.returncode == 0) is bool(selected), result.stderr
+    assert [line.split()[0] for line in result.stdout.splitlines()] == [f"/dev/nbd0p{n}" for n in selected]
+    assert "TABLE of /dev/nbd0" in result.stderr
+    if not selected:
+        assert "no EFI system partition or XBOOTLDR partition" in result.stderr
