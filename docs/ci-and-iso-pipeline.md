@@ -28,6 +28,16 @@ for the cell `tromso:kde`. It is dispatch-only, and it does not publish by
 default. The ISO workflows below stay the release path
 ([#516](https://github.com/tuna-os/tromso/issues/516)).
 
+## Secure Boot boot test
+
+With `boot_test=true`, the `boot_test` job boots the installed plain disk once
+more with Secure Boot on (`scripts/secure-boot-test.sh`). The script makes a
+key for the run, signs the EFI binaries of the disk with it and enrols it in
+the firmware of the VM. It checks that the kernel enforces module signatures,
+loads its own modules and refuses an unsigned one. It covers no shim, no
+MokManager and not the tunaOS key. The logs are in
+`tromso-qemu-secureboot-*.log` in the job's artifact.
+
 ## Build chain
 
 ```

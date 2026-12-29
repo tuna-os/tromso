@@ -84,8 +84,10 @@ Be exact about the limits.
   at the end of each module against the built-in key. It refuses a module
   that has no valid signature: an unsigned one, one that another key
   signed, or one whose signature a strip removed. For the last case,
-  `linux.bst` sets `strip-binaries: ''`. No boot test with Secure Boot on
-  has shown that the modules load (step 4 of #516).
+  `linux.bst` sets `strip-binaries: ''`. CI has a boot test with Secure Boot
+  on (`scripts/secure-boot-test.sh`, with a throwaway key and no shim). No
+  run of it has passed, so it is not shown that the modules load (step 4 of
+  #516).
 - **The aarch64 image.** It has no layer.
 - **The live ISO.** `tromso/src/build-iso.sh` copies the systemd-boot with
   no signature. The ISO boots with Secure Boot off, as before.
@@ -156,7 +158,7 @@ secrets.
 |---|---|
 | `sign-image.sh` and `verify-image.sh` work on the published Tromsø image | Shown with a throwaway key, on a local machine. `bootc container lint` gives the same result before and after. See tuna-os/tunaOS#4963. |
 | The publish job signs with the real key | Not shown. The nightly build must pass first. |
-| The image boots with Secure Boot on, and the kernel loads its modules | Not shown (step 4 of #516). |
+| The image boots with Secure Boot on, and the kernel loads its modules | Not shown (step 4 of #516). The `boot_test` job tests it with a throwaway key and no shim; no run has passed. |
 | MokManager accepts the certificate on a PC | Not shown. |
 
 `files/boot-keys/` is a different thing. It holds the old key Makefile from
