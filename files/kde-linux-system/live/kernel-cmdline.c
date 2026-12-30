@@ -134,19 +134,19 @@ bool parse_cmdline(bool *is_live, bool *is_safe, bool *is_nvidia) {
         while (*current) {
                 current = kernel_next_arg(current, &param, &val);
                 if (strcmp(param, "root") == 0) {
-                        if (strcmp(val, "live:gnomeos") == 0) {
+                        if (val && strcmp(val, "live:gnomeos") == 0) {
                                 if (is_live)
                                         *is_live = true;
                         }
                 }
                 if (strcmp(param, "gnomeos.safe-mode") == 0) {
-                        if (strcmp(val, "1") == 0) {
+                        if (val && strcmp(val, "1") == 0) {
                                 if (is_safe)
                                         *is_safe = true;
                         }
                 }
                 if (strcmp(param, "gnomeos.nvidia-mode") == 0) {
-                        if (strcmp(val, "1") == 0) {
+                        if (val && strcmp(val, "1") == 0) {
                                 if (is_nvidia)
                                         *is_nvidia = true;
                         }
