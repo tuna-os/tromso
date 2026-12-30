@@ -135,6 +135,10 @@ static bool handle_live(const char *generator_path, bool in_initrd) {
         if (in_initrd) {
                 mkdir("/run/systemd/zram-generator.conf.d", 0777);
                 file = fopen("/run/systemd/zram-generator.conf.d/zram1.conf", "w");
+                if (!file) {
+                        kmsg(3, "Cannot write /run/systemd/zram-generator.conf.d/zram1.conf: %s\n", STRERROR(errno));
+                        return false;
+                }
                 fprintf(file, "[zram1]\nmount-point=/sysroot\nfs-type=btrfs\n");
                 fclosep(&file);
 
