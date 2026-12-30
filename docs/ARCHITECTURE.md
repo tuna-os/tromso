@@ -174,6 +174,30 @@ Tromso checks integrity from source to distribution:
 
 The [README](../README.md#verifying-signatures) contains verification instructions.
 
+## 9. Mandatory Access Control
+
+The image ships no SELinux policy and no enforcing MAC. This is the documented state (issue [#790](https://github.com/tuna-os/tromso/issues/790)). Do not count on SELinux or AppArmor to confine a process on an installed system.
+
+### What was measured
+image-installer run 52193493155 in `tuna-os/tunaos` measured an installed `tromso:kde` system on USB and CD: SELinux mode `Disabled`, LSM list `capability,landlock,selinux,bpf,ima`.
+
+### Why SELinux is `Disabled`
+The kernel has SELinux, but nothing loads a policy:
+
+- **No policy**: no element here adds an SELinux policy or an SELinux configuration file, and the pinned freedesktop-sdk (26.08.4) has no policy element. `elements/oci/kde-linux/stack.bst` names the `libselinux` library, not a policy.
+- **No loader**: systemd comes from `gnome-build-meta` (`core-deps/systemd-base.bst`), which builds it with `-Dselinux=disabled`. It does not load a policy at boot.
+- **No SELinux support around it**: freedesktop-sdk also builds PAM (`components/linux-pam-base.bst`) and D-Bus (`components/_private/dbus-base.bst`) with `-Dselinux=disabled`, and shadow (`components/shadow.bst`) with `--without-selinux`.
+
+### Why AppArmor does not take its place
+freedesktop-sdk enables both SELinux and AppArmor in the kernel configuration (its `fdsdk-config.sh`), and systemd is built with AppArmor support. But the measured LSM list has no `apparmor`: the kernel did not start it. SELinux and AppArmor are not active together, and the installed system gets no `security=` or `lsm=` kernel argument that selects AppArmor. `elements/kde-linux-system/signed-boot.bst` puts `security=apparmor` in a UKI add-on for the GNOME OS style disk images. `elements/oci/kde-linux/stack.bst` does not include that element, so the bootc image does not get the argument.
+
+### Why it stays this way for now
+The base is shared with `projectbluefin/dakota` so that junction elements come from its cache (section 3). An SELinux system needs changed base elements, and AppArmor needs profiles that are tested against the Plasma session. Neither is done.
+
+### What an enforcing MAC would need
+- **AppArmor** (the smaller step): a `security=apparmor` argument in `/usr/lib/bootc/kargs.d`, the parser, profiles and `apparmor.service` in the image and enabled, and a boot test that reads the profiles in enforce mode. Only processes that have a profile are confined.
+- **SELinux**: a policy and its configuration file; systemd, PAM, shadow and D-Bus built with SELinux; file labels that survive the OCI image and composefs; and a boot test that reads `Enforcing`.
+
 ---
 
 ## References
