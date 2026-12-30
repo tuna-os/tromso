@@ -152,8 +152,9 @@ are not identical. A new version of one module builds the kernel again.
   kernel and in the LSM list.
 - The default kernel does the same: `patches/freedesktop-sdk-tromso` signs its
   modules with a new key for each build (`docs/secure-boot.md`). It has no
-  lockdown LSM. No boot test with Secure Boot on has shown that its modules
-  load (step 4 of #516).
+  lockdown LSM. A boot test with Secure Boot on, a throwaway key and no shim
+  has shown that the modules of the default x86_64 image load (step 4 of #516,
+  `docs/secure-boot.md`).
 - `ryzen_smu` gives raw access to the registers of the SMU, so it makes a hole in
   lockdown. It is not in the image. `wl` is also not in the image (licence).
 

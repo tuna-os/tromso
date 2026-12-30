@@ -85,9 +85,15 @@ Be exact about the limits.
   that has no valid signature: an unsigned one, one that another key
   signed, or one whose signature a strip removed. For the last case,
   `linux.bst` sets `strip-binaries: ''`. CI has a boot test with Secure Boot
-  on (`scripts/secure-boot-test.sh`, with a throwaway key and no shim). No
-  run of it has passed, so it is not shown that the modules load (step 4 of
-  #516).
+  on (`scripts/secure-boot-test.sh`), which the `boot_test` job runs when the
+  `boot_test` input is true (step 4 of #516). It passed for the default x86_64
+  image in [run 52597994930](https://github.com/tuna-os/tromso/actions/runs/52597994930)
+  of `build-tromso-multirunner.yml`, on the head of #738
+  (`b2181f33ceec9dd3ae056fcd636d3ffd45496160`), not on a published image. The
+  script fails unless Secure Boot is on, `sig_enforce` is `Y`, the test modules
+  load, no module is rejected and an unsigned copy of a module is refused. The
+  run used a throwaway key, not the tunaOS key, with no shim and no
+  MokManager.
 - **The aarch64 image.** It has no layer.
 - **The live ISO.** `tromso/src/build-iso.sh` copies the systemd-boot with
   no signature. The ISO boots with Secure Boot off, as before.
@@ -158,7 +164,7 @@ secrets.
 |---|---|
 | `sign-image.sh` and `verify-image.sh` work on the published Tromsø image | Shown with a throwaway key, on a local machine. `bootc container lint` gives the same result before and after. See tuna-os/tunaOS#4963. |
 | The publish job signs with the real key | Not shown. The nightly build must pass first. |
-| The image boots with Secure Boot on, and the kernel loads its modules | Not shown (step 4 of #516). The `boot_test` job tests it with a throwaway key and no shim; no run has passed. |
+| The image boots with Secure Boot on, and the kernel loads its modules | Shown for the default x86_64 image in run 52597994930, with a throwaway key and no shim (step 4 of #516). Not shown with shim and the tunaOS key, or on hardware. |
 | MokManager accepts the certificate on a PC | Not shown. |
 
 `files/boot-keys/` is a different thing. It holds the old key Makefile from
