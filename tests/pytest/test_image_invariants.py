@@ -1,9 +1,10 @@
 """Exported-image checks have one owner each, and `just verify-image` runs them.
 
 scripts/check-image-invariants.sh holds the kwin_wayland capability and the
-leaked-whiteout checks that build-final.yml used to hold inline, and the check
-for the procps tools (#754). The tests run the script against stub podman,
-getcap and find commands; no image and no root are needed.
+leaked-whiteout checks that build-final.yml used to hold inline, the check for
+the procps tools (#754) and the call of the initramfs signer check (#789). The
+tests run the script against stub podman, getcap, find and python3 commands; no
+image and no root are needed.
 """
 
 import os
@@ -36,7 +37,7 @@ def run(tmp_path):
           f'[ "$1 $2" = "image mount" ] && echo "{mnt}"\n'
           "exit 0\n")
 
-    def _run(caps, devices=(), tools=("ps", "pgrep")):
+    def _run(caps, devices=(), tools=("ps", "pgrep"), signers=0):
         usr_bin = mnt / "usr/bin"
         usr_bin.mkdir(parents=True)
         for tool in tools:
@@ -44,6 +45,8 @@ def run(tmp_path):
         _stub(bindir, "getcap", f"printf '%s' '{caps}'\n")
         listing = "".join(f"{mnt}{d}\\n" for d in devices)
         _stub(bindir, "find", f"printf '{listing}'\n")
+        _stub(bindir, "python3",
+              f'echo "$*" > "{tmp_path}/python3.log"\nexit {signers}\n')
         env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}"}
         result = subprocess.run(
             ["bash", str(SCRIPT), "localhost/tromso:latest"],
@@ -60,6 +63,17 @@ def test_script_is_executable():
 def test_passes_with_cap_and_no_device(run):
     result, podman = run("/x/usr/bin/kwin_wayland cap_sys_nice=ep")
     assert result.returncode == 0, result.stdout + result.stderr
+    assert "image umount localhost/tromso:latest" in podman
+
+
+@pytest.mark.parametrize("status", [0, 1])
+def test_checks_initramfs_signers_of_the_mounted_image(run, tmp_path, status):
+    result, podman = run("/x/usr/bin/kwin_wayland cap_sys_nice=ep",
+                         signers=status)
+    assert result.returncode == status, result.stdout + result.stderr
+    assert (tmp_path / "python3.log").read_text().split() == [
+        str(SCRIPT.with_name("check-initramfs-signers.py")),
+        str(tmp_path / "mnt")]
     assert "image umount localhost/tromso:latest" in podman
 
 

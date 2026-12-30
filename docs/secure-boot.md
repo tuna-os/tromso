@@ -94,6 +94,15 @@ Be exact about the limits.
   load, no module is rejected and an unsigned copy of a module is refused. The
   run used a throwaway key, not the tunaOS key, with no shim and no
   MokManager.
+
+  The initramfs holds copies of some modules, and it has its own cache entry.
+  `scripts/check-image-invariants.sh` runs
+  `scripts/check-initramfs-signers.py` on the exported image. It fails when a
+  module below `kernel/` in the initramfs has no signature, has another
+  signer than the same module in the image, or has a key that is not built
+  into `vmlinuz`. It compares the certificate serial number or key id, not the
+  CN, which is the same on every build. It has not yet run against a real
+  image.
 - **The aarch64 image.** It has no layer.
 - **The live ISO.** `tromso/src/build-iso.sh` copies the systemd-boot with
   no signature. The ISO boots with Secure Boot off, as before.
