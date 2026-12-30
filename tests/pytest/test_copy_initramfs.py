@@ -326,6 +326,44 @@ class TestCopyInitramfs(unittest.TestCase):
             [f"/root/{n}.service" for n in "abcde"]
             + ["/usr/bin/daemon", "/usr/bin/stop"])
 
+    def test_every_exec_command_is_resolved(self):
+        unit = io.StringIO(
+            "[Service]\n"
+            "ExecStart=/usr/bin/a\n"
+            "ExecStart=/usr/bin/b --flag\n"
+            "ExecStop=/usr/bin/c\n"
+            "ExecStop=-\n"
+            "ExecStop=/usr/bin/d\n")
+        deps = list(self.mod.get_dependencies_systemd(unit, _RecordingResolver()))
+        self.assertEqual(deps, [f"/usr/bin/{n}" for n in "abcd"])
+
+    def test_all_exec_prefixes_stripped(self):
+        for prefix in ("-", "@", "+", "!", "!!", ":", "-@", "@-:+"):
+            with self.subTest(prefix=prefix):
+                unit = io.StringIO(f"[Service]\nExecStart={prefix}/usr/bin/a a\n")
+                deps = list(self.mod.get_dependencies_systemd(
+                    unit, _RecordingResolver()))
+                self.assertEqual(deps, ["/usr/bin/a"])
+
+    def test_repeated_section_keeps_earlier_keys(self):
+        unit = io.StringIO(
+            "[Unit]\n"
+            "Wants=a.service\n"
+            "[Service]\n"
+            "[Unit]\n"
+            "Description=x\n")
+        deps = list(self.mod.get_dependencies_systemd(unit, _RecordingResolver()))
+        self.assertEqual(deps, ["/root/a.service"])
+
+    def test_disable_encryption_unit_dependencies(self):
+        path = os.path.join(os.path.dirname(_SCRIPT),
+                            "modules/50-repart/disable-encryption.service")
+        with open(path) as f:
+            deps = list(self.mod.get_dependencies_systemd(
+                f, _RecordingResolver()))
+        for exe in ("cp", "sed", "touch"):
+            self.assertIn(f"/usr/bin/{exe}", deps)
+
     # ── resolvers ─────────────────────────────────────────────────────────
 
     def test_systemd_resolver_finds_unit(self):
