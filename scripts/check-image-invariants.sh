@@ -11,10 +11,13 @@
 #   pipeline's squash) stops on it. The image ships no device nodes.
 # - /usr/bin/ps and /usr/bin/pgrep must exist. They come from procps, which no
 #   other element pulls in (#754).
+# - The initramfs modules must be signed by the key built into the kernel, the
+#   same one as the image's modules (check-initramfs-signers.py, #789).
 #
 # Usage: check-image-invariants.sh IMAGE   (as root: podman image mount)
 set -euo pipefail
 
+scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 image=${1:?usage: $0 IMAGE}
 
 mnt=$(podman image mount "$image")
@@ -40,3 +43,4 @@ case "$caps" in
     *cap_sys_nice*) ;;
     *) echo "::error::/usr/bin/kwin_wayland lacks cap_sys_nice in the exported image"; exit 1 ;;
 esac
+python3 "$scripts/check-initramfs-signers.py" "$mnt"
