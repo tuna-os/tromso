@@ -112,5 +112,12 @@ for root, dirs, files in os.walk(args.lower):
     for d in real_dirs + real_links + real_files:
         rel = os.path.relpath(d, args.lower)
         upper = os.path.join(args.upper, rel)
-        if not os.path.lexists(upper) and os.path.lexists(os.path.dirname(upper)):
+        if not os.path.lexists(upper):
             create_white(rel)
+    # A directory that upper removed, or replaced with a file or symlink, hides
+    # everything below it, so there is nothing to white out there.
+    dirs[:] = []
+    for d in real_dirs:
+        upper = os.path.join(args.upper, os.path.relpath(d, args.lower))
+        if os.path.isdir(upper) and not os.path.islink(upper):
+            dirs.append(os.path.basename(d))

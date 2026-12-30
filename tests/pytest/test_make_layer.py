@@ -186,6 +186,33 @@ class TestMakeLayer(unittest.TestCase):
         self.assertTrue(os.path.islink(out))
         self.assertEqual(os.readlink(out), "/new-target")
 
+    def test_dir_replaced_by_file_has_no_whiteouts_below_it(self):
+        _write(os.path.join(self.lower, "x/sub/f"), "old")
+        _write(os.path.join(self.lower, "x/f"), "old")
+        _write(os.path.join(self.upper, "x"), "file")
+        _, mknod_calls = self._run_merge()
+        with open(os.path.join(self.output, "x")) as f:
+            self.assertEqual(f.read(), "file")
+        self.assertEqual(mknod_calls, [])
+
+    def test_dir_replaced_by_symlink_has_no_whiteouts_through_it(self):
+        _write(os.path.join(self.lower, "x/sub/f"), "old")
+        _write(os.path.join(self.lower, "x/f"), "old")
+        os.makedirs(os.path.join(self.upper, "y"))
+        os.symlink("y", os.path.join(self.upper, "x"))
+        _, mknod_calls = self._run_merge()
+        out = os.path.join(self.output, "x")
+        self.assertTrue(os.path.islink(out))
+        self.assertEqual(os.readlink(out), "y")
+        self.assertEqual(mknod_calls, [])
+
+    def test_removed_dir_gets_a_single_whiteout(self):
+        _write(os.path.join(self.lower, "etc/gone/sub/f"), "x")
+        os.makedirs(os.path.join(self.upper, "etc"))
+        _, mknod_calls = self._run_merge()
+        self.assertEqual([c[0] for c in mknod_calls],
+                         [os.path.join(self.output, "etc/gone")])
+
 
 if __name__ == "__main__":
     unittest.main()
