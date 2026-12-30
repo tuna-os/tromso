@@ -40,7 +40,8 @@ def parse_systemd(file):
                 if stripped[-1] != "]":
                     raise ParseError("Unexpected line")
                 current_section = stripped[1:-1]
-                data[current_section] = {}
+                # As in systemd, a repeated section is merged
+                data.setdefault(current_section, {})
                 continue
             s = line.split("=", 1)
             if len(s) != 2:
@@ -77,14 +78,12 @@ def get_dependencies_systemd(file, unit_resolver):
                  ('Service', 'ExecStopPost'),
                  ('Service', 'ExecStopPre'),
                  ]:
-        value = ' '.join(conf.get(prop[0], {}).get(prop[1], []))
-        if value.startswith('-') or value.startswith('@'):
-            value = value[1:]
-        values = value.split()
-        if not values:
-            continue
-        exe = values[0]
-        yield unit_resolver.resolve_exe(exe)
+        # Each assignment is a command of its own
+        for value in conf.get(prop[0], {}).get(prop[1], []):
+            # Strip all of systemd's executable prefixes, e.g. '-@' or '!!'
+            values = value.lstrip('-@:+!').split()
+            if values:
+                yield unit_resolver.resolve_exe(values[0])
 
 def get_dependencies_interp(elffile):
     for seg in elffile.iter_segments(type='PT_INTERP'):
