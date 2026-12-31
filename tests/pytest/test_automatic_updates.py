@@ -1,10 +1,13 @@
 """uupd is the only automatic updater in the image (tuna-os/tromso#801).
 
-Pure source inspection.
+Source inspection, plus the `ujust` update recipes run against stub commands.
 """
 
+import re
+import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
@@ -47,3 +50,62 @@ def test_bootc_auto_apply_timer_is_masked():
     assert mask in lines
     runtime = _element("system-config.bst")["public"]["bst"]["split-rules"]["runtime"]["(>)"]
     assert "%{sysconfdir}/systemd/system/bootc-fetch-apply-updates.timer" in runtime
+
+
+def _run_recipe(tmp_path, name, choice=""):
+    """Run one update.just recipe; return every command it gave the system."""
+    text = (SHIPPED / "usr/share/ublue-os/just/update.just").read_text(encoding="utf-8")
+    recipe = re.search(rf"^{name}\b.*:\n((?:(?:    .*)?\n)+)", text, re.M).group(1)
+    script = tmp_path / "recipe.sh"
+    script.write_text(re.sub(r"^    ", "", recipe, flags=re.M), encoding="utf-8")
+
+    log = tmp_path / "log"
+    log.touch()
+    # A Tromsø system: there is no rpm-ostree on PATH, and no update is running.
+    stubs = {
+        "sudo": '"$@"',
+        "bootc": 'echo "bootc $*" >>"$LOG"',
+        "flatpak": "true",
+        "gum": f'echo "{choice}"',
+        "systemctl": 'echo "systemctl $*" >>"$LOG"; [ "$1" != is-active ]',
+        "grep": '/usr/bin/grep "$@"',
+    }
+    for stub, body in stubs.items():
+        path = tmp_path / stub
+        path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        path.chmod(0o755)
+    env = {"PATH": str(tmp_path), "LOG": str(log)}
+    subprocess.run(["/bin/bash", str(script)], env=env, check=True)
+    return log.read_text(encoding="utf-8").splitlines()
+
+
+def test_ujust_update_stages_with_bootc_and_does_not_restart(tmp_path):
+    # tuna-os/tromso#808: no `--apply`, so the new image waits for a reboot.
+    calls = _run_recipe(tmp_path, "update")
+    assert [call for call in calls if call.startswith("bootc")] == ["bootc upgrade"]
+    assert not [call for call in calls if "reboot" in call]
+
+
+@pytest.mark.parametrize(
+    "choice,expected",
+    (
+        # uupd-resume.timer is only enabled, not started: starting it would run
+        # an update 20 minutes later, though the machine did not sleep.
+        (
+            "Enable",
+            [
+                "systemctl enable uupd.timer uupd-resume.timer",
+                "systemctl start uupd.timer",
+            ],
+        ),
+        ("Disable", ["systemctl disable --now uupd.timer uupd-resume.timer"]),
+    ),
+)
+def test_toggle_updates_changes_both_uupd_timers(tmp_path, choice, expected):
+    calls = _run_recipe(tmp_path, "toggle-updates", choice)
+    assert [c for c in calls if c.split()[1] in ("enable", "disable", "start")] == expected
+
+
+def test_update_recipes_do_not_call_rpm_ostree():
+    text = (SHIPPED / "usr/share/ublue-os/just/update.just").read_text(encoding="utf-8")
+    assert "rpm-ostree" not in text
