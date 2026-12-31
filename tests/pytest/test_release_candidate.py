@@ -18,6 +18,7 @@ WORKFLOWS = REPO / ".github/workflows"
 SHA = "a" * 40
 DIGEST = "sha256:" + "b" * 64
 GATES = ("candidate", "iso", "plain", "luks")
+QUALIFY = "qualify-candidate.yml"
 
 
 def workflow(name):
@@ -57,7 +58,7 @@ def evaluate(expression, values):
     (None, {"sha": SHA, "digest": DIGEST}, False),  # no successful main build
 ])
 def test_candidate_selection_rejects_invalid_evidence(tmp_path, run, candidate, expected):
-    script = step(workflow("promote-stable.yml")["jobs"]["candidate"],
+    script = step(workflow("qualify-candidate.yml")["jobs"]["candidate"],
                   "Select successful main build and its immutable candidate")["run"]
     fake(tmp_path, "gh", """
 if [ "$2" = list ]; then
@@ -114,15 +115,23 @@ def test_recorded_candidate_is_valid_json(tmp_path):
 # ── gates ────────────────────────────────────────────────────────────────────
 
 def test_every_gate_validates_the_same_candidate():
-    jobs = workflow("promote-stable.yml")["jobs"]
-    for name in ("iso", "plain", "luks", "publish-stable-iso"):
-        assert "candidate" in jobs[name]["needs"]
-        assert jobs[name]["with"]["candidate_sha"] == "${{ needs.candidate.outputs.sha }}"
-        assert jobs[name]["with"]["candidate_digest"] == "${{ needs.candidate.outputs.digest }}"
-    assert jobs["iso"]["with"]["skip_upload"] is True
-    assert jobs["publish-stable-iso"]["with"]["skip_upload"] is False
-    assert jobs["publish-stable-iso"]["with"]["release_channel"] == "stable"
-    assert jobs["publish-stable-iso"]["needs"] == ["candidate", "promote"]
+    gates = workflow(QUALIFY)["jobs"]
+    release = workflow("promote-stable.yml")["jobs"]
+    for jobs, name, source in ((gates, "iso", "candidate"), (gates, "plain", "candidate"),
+                               (gates, "luks", "candidate"),
+                               (release, "publish-stable-iso", "qualify")):
+        assert source in jobs[name]["needs"]
+        for key in ("sha", "digest"):
+            assert jobs[name]["with"][f"candidate_{key}"] == f"${{{{ needs.{source}.outputs.{key} }}}}"
+    assert gates["iso"]["with"]["skip_upload"] is True
+    assert release["publish-stable-iso"]["with"]["skip_upload"] is False
+    assert release["publish-stable-iso"]["with"]["release_channel"] == "stable"
+    assert release["publish-stable-iso"]["needs"] == ["qualify", "promote"]
+    # What promotion publishes is what the gates tested.
+    assert release["qualify"]["uses"] == f"$/.github/workflows/{QUALIFY}"
+    outputs = workflow(QUALIFY)[True]["workflow_call"]["outputs"]
+    for key in ("sha", "digest"):
+        assert outputs[key]["value"] == f"${{{{ jobs.candidate.outputs.{key} }}}}"
     for callee, job in (("build-iso.yml", "build-and-publish"),
                         ("test-plain-install.yml", "plain-e2e"),
                         ("test-luks-install.yml", "luks-e2e")):
@@ -148,38 +157,40 @@ def test_promotion_requires_every_gate_success(event):
     data = workflow("promote-stable.yml")
     assert data[True]["workflow_dispatch"] is None  # no force or escape input
     promote = data["jobs"]["promote"]
-    assert sorted(promote["needs"]) == sorted(GATES)
-    expression = promote["if"]
-    assert "always()" not in expression and "failure()" not in expression
-    for results in product(("success", "failure", "cancelled", "skipped"), repeat=4):
-        values = {f"needs.{gate}.result": result for gate, result in zip(GATES, results)}
-        values["github.event_name"] = event
-        assert evaluate(expression, values) == all(r == "success" for r in results)
+    assert promote["needs"] == "qualify"
+    for result in ("success", "failure", "cancelled", "skipped"):
+        values = {"needs.qualify.result": result, "github.event_name": event}
+        assert evaluate(promote["if"], values) == (result == "success")
+    # qualify succeeds only if every gate does: no gate is optional.
+    gates = workflow(QUALIFY)["jobs"]
+    assert sorted(gates) == sorted(GATES)
+    for name, job in gates.items():
+        assert "if" not in job and "continue-on-error" not in job, name
 
 
 def test_only_promotion_holds_write_authority():
     """Jobs that run candidate code get read-only tokens and no secrets."""
-    data = workflow("promote-stable.yml")
-    assert all(level != "write" for level in data["permissions"].values())
-    for name, job in data["jobs"].items():
-        writes = {scope for scope, level in job.get("permissions", {}).items() if level == "write"}
-        if name == "promote":
-            assert writes == {"contents", "packages"}
-            assert not any("actions/checkout" in s.get("uses", "") for s in job["steps"])
-        elif name == "alert":
-            assert writes == {"issues"}  # runs no candidate code (test_rollback_stable.py)
-        elif name in ("iso", "publish-stable-iso"):
-            assert writes == {"id-token"}  # ceiling for the build-iso.yml publish job
-        else:
-            assert not writes, name
-        if name in ("candidate", "iso", "plain", "luks"):
-            assert "secrets" not in job, name
-    assert "secrets" not in data["jobs"]["publish-stable-iso"]  # no R2 or other secrets
+    for file in ("promote-stable.yml", QUALIFY):
+        data = workflow(file)
+        assert all(level != "write" for level in data["permissions"].values())
+        for name, job in data["jobs"].items():
+            writes = {s for s, level in job.get("permissions", {}).items() if level == "write"}
+            if name == "promote":
+                assert writes == {"contents", "packages"}
+                assert not any("actions/checkout" in s.get("uses", "") for s in job["steps"])
+            elif name == "alert":
+                assert writes == {"issues"}  # runs no candidate code (test_rollback_stable.py)
+            elif name in ("qualify", "iso", "publish-stable-iso"):
+                assert writes == {"id-token"}  # ceiling for the build-iso.yml publish job
+            else:
+                assert not writes, name
+            if name != "alert":
+                assert "secrets" not in job, name  # no R2 or other secrets
 
 
 def test_candidate_execution_has_no_write_or_signing_authority():
     """Effective callee permissions for the validation calls."""
-    caller = workflow("promote-stable.yml")["jobs"]
+    caller = workflow(QUALIFY)["jobs"]
     for name in ("iso", "plain", "luks"):
         callee = workflow(caller[name]["uses"].removeprefix("$/.github/workflows/"))
         for job_name, job in callee["jobs"].items():
@@ -221,6 +232,8 @@ def test_publish_requires_boot_evidence(outcome):
 # ── promotion ────────────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("on_main,from_stable,promoted", [
+    ("ahead", None, True),          # first promotion: no stable branch yet
+    ("diverged", None, False),
     ("ahead", "ahead", True),
     ("identical", "identical", True),
     ("diverged", "ahead", False),   # candidate is not on main
@@ -235,6 +248,7 @@ def test_promotion_checks_ancestry_before_any_write(tmp_path, on_main, from_stab
     fake(tmp_path, "gh", """
 echo "gh $*" >> "$CALLS"
 case "$*" in
+    *"matching-refs/heads/stable"*) [ -z "$FROM_STABLE" ] || echo refs/heads/stable ;;
     *"compare/$SHA...main"*) echo "$ON_MAIN" ;;
     *"compare/stable...$SHA"*) echo "$FROM_STABLE" ;;
 esac
@@ -244,12 +258,12 @@ esac
         ["bash", "-c", script], capture_output=True, text=True,
         env={**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}",
              "CALLS": str(log), "SHA": SHA, "DIGEST": DIGEST, "GH_TOKEN": "token",
-             "ON_MAIN": on_main, "FROM_STABLE": from_stable,
+             "ON_MAIN": on_main, "FROM_STABLE": from_stable or "",
              "GITHUB_REPOSITORY": "tuna-os/tromso", "GITHUB_ACTOR": "bot",
              "GITHUB_STEP_SUMMARY": str(tmp_path / "summary")},
     )
     calls = log.read_text().splitlines()
-    writes = [c for c in calls if c.startswith("skopeo copy") or "-X PATCH" in c]
+    writes = [c for c in calls if c.startswith("skopeo copy") or " -X " in c]
     assert (result.returncode == 0) == promoted, result.stderr
     if not promoted:
         assert writes == []
@@ -257,7 +271,9 @@ esac
     assert writes == [
         f"skopeo copy --preserve-digests docker://ghcr.io/tuna-os/tromso@{DIGEST} "
         "docker://ghcr.io/tuna-os/tromso:stable",
-        f"gh api -X PATCH repos/tuna-os/tromso/git/refs/heads/stable -f sha={SHA} -F force=false",
+        f"gh api -X PATCH repos/tuna-os/tromso/git/refs/heads/stable -f sha={SHA} -F force=false"
+        if from_stable else
+        f"gh api -X POST repos/tuna-os/tromso/git/refs -f ref=refs/heads/stable -f sha={SHA}",
     ]
 
 

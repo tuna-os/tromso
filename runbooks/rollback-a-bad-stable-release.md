@@ -6,11 +6,10 @@ run artifact. User media is the signed `ghcr.io/tuna-os/tromso-installer`
 image, which the tunaOS `image-installer.yml` workflow publishes by digest
 (tunaOS ADR 0018).
 
-**Scope note:** as of this writing the stable channel has never been cut —
-there is no `stable` branch, `Build and Publish Tromsø Live ISO` has no
-successful run, and `Promote main to stable` has failed on every weekly cron
-since 2026-08-04. This runbook is written for the first release and after,
-and it documents the surfaces automation does *not* currently restore.
+**Scope note:** as of 2026-12-31 the stable channel has never been cut. There
+is no `stable` branch, and `Promote main to stable` is disabled. This runbook is
+written for the first release and after, and it documents the surfaces
+automation does *not* currently restore.
 
 ## 1. What a stable release publishes
 

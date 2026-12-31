@@ -433,13 +433,15 @@ Each x86_64 build that pushes and signs an image also uploads a
 `release-candidate` artifact. This artifact is `release-candidate.json` with
 the commit SHA and the pushed digest. It stays for 30 days.
 
-`promote-stable.yml` has these jobs:
+`promote-stable.yml` calls `qualify-candidate.yml`, then promotes. You can also
+dispatch `qualify-candidate.yml` (`Qualify release candidate`) by itself. It
+publishes nothing, so it tells you if the newest build is releasable.
 
 1. `candidate` selects the newest successful main run of
    `build-tromso-multirunner.yml` and downloads its `release-candidate`
    artifact. The SHA must be the head SHA of the run. The digest must be
    `sha256:` with 64 hex characters. If the artifact is missing, expired, or
-   not correct, the promotion stops. Start a new main build to get a new
+   not correct, the run stops. Start a new main build to get a new
    candidate.
 2. `iso`, `plain`, and `luks` call `build-iso.yml`, `test-plain-install.yml`,
    and `test-luks-install.yml` with `candidate_sha` and `candidate_digest`.
@@ -447,11 +449,11 @@ the commit SHA and the pushed digest. It stays for 30 days.
    writes `ghcr.io/tuna-os/tromso@sha256:...` to `tromso/payload_ref`. The
    script stops if the checkout is not the candidate or the digest is not
    correct. The `iso` call sets `skip_upload`, so it does not sign or publish.
-3. `promote` runs only if the other four jobs succeed. It checks that the
+3. `promote` runs only if `qualify` succeeds. It checks that the
    candidate is on main and that `stable` can fast-forward to it. Then it
    copies the digest to `:stable` with `skopeo copy --preserve-digests`. Then
-   it moves `stable` through the GitHub API with `force=false`. There is no
-   force input.
+   it moves `stable` through the GitHub API with `force=false`, or creates the
+   branch if this is the first promotion. There is no force input.
 4. `publish-stable-iso` calls `build-iso.yml` again with `release_channel:
    stable`. It builds and boots the ISO from the same candidate. Then the
    `publish` job of `build-iso.yml` signs it. When the weekly schedule starts
@@ -462,10 +464,10 @@ the commit SHA and the pushed digest. It stays for 30 days.
    succeeds.
 
 Only `promote` can write to the repository and the registry. `alert` can only
-write issues. The two jobs have no checkout. The jobs that run
+write issues. These two jobs have no checkout. The jobs that run
 candidate code have read-only tokens and get no secrets. The `iso` caller
 gives `id-token: write` only because GitHub needs it for the `publish` job of
-`build-iso.yml`. That job does not run when `skip_upload` is true.
+`build-iso.yml`. The `qualify` call passes it on. That job does not run when `skip_upload` is true.
 
 When the payload ref names a digest, `scripts/embed-oci-payload.sh` writes
 that ref as `image` in `media-input.json`. It also writes it to both installer
