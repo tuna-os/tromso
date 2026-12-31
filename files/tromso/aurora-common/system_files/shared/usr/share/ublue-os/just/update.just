@@ -5,21 +5,12 @@ alias upgrade := update
 # Update system, flatpaks and homebrew packages all at once
 update:
     #!/usr/bin/bash
-    if systemctl cat -- uupd.timer &> /dev/null; then
-        SERVICE="uupd.service"
-    else
-        SERVICE="rpm-ostreed-automatic.service"
-    fi
-    if systemctl is-active --quiet "$SERVICE"; then
-        echo "automatic updates are currently running, use \`journalctl -fexu $SERVICE\` to see logs"
+    if systemctl is-active --quiet uupd.service; then
+        echo "automatic updates are currently running, use \`journalctl -fexu uupd.service\` to see logs"
         exit 1
     fi
-    if command -v rpm-ostree >/dev/null 2>&1 && [ -f /etc/rpm-ostreed.conf ] && grep -q -E -e "^[[:space:]]*LockLayering[[:space:]]*=[[:space:]]*true([[:space:]]*(#.*)?)?$" /etc/rpm-ostreed.conf ; then
-        sudo bootc upgrade
-    else
-        rpm-ostree upgrade
-    fi
-    # rpm-ostree used due to bootc upgrade not supporting local layered packages
+    # Stages the new image. It starts at the next reboot.
+    sudo bootc upgrade || exit 1
     # Updates system Flatpaks
     if flatpak remotes | grep -q system; then
         flatpak update -y
@@ -40,9 +31,7 @@ alias auto-update := toggle-updates
 toggle-updates ACTION="prompt":
     #!/usr/bin/bash
     CURRENT_STATE="disabled"
-    if systemctl is-enabled -q rpm-ostreed-automatic.timer; then
-        CURRENT_STATE="enabled"
-    elif systemctl is-enabled -q uupd.timer; then
+    if systemctl is-enabled -q uupd.timer || systemctl is-enabled -q uupd-resume.timer; then
         CURRENT_STATE="enabled"
     fi
 
@@ -50,15 +39,13 @@ toggle-updates ACTION="prompt":
     SELECTED_OPTION="$(gum choose --header="Toggle automatic updates?" "Enable" "Disable" "Cancel")"
     [[ "${SELECTED_OPTION}" == "Cancel" || "${SELECTED_OPTION}" == "" ]] && exit 0
 
-    if systemctl cat -- uupd.timer &> /dev/null; then
-        TIMER="uupd.timer"
-    else
-        TIMER="rpm-ostreed-automatic.timer"
-    fi
+    # uupd-resume.timer starts uupd after sleep, so it changes with uupd.timer.
+    # It is not started here: that would run an update without a sleep.
     if [ "${SELECTED_OPTION}" == "Enable" ] ; then
-        sudo systemctl enable "$TIMER"
+        sudo systemctl enable uupd.timer uupd-resume.timer
+        sudo systemctl start uupd.timer
         echo "Updates have been enabled"
     elif [ "${SELECTED_OPTION}" == "Disable" ] ; then
-        sudo systemctl disable "$TIMER"
+        sudo systemctl disable --now uupd.timer uupd-resume.timer
         echo "Updates have been disabled"
     fi

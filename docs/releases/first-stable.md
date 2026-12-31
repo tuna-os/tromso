@@ -12,7 +12,8 @@ machine or with data that you cannot lose.
 
 **The candidate below is superseded.** `ef5be47` has no working automatic
 updater: it enables `uupd.timer` without the `uupd` program. The next candidate
-is the first scheduled build that contains the fix. Its evidence is still to be
+is the first scheduled build that contains the fix and the `ujust update` fix
+([#808](https://github.com/tuna-os/tromso/issues/808)). Its evidence is still to be
 produced, and the recorded runs stay as evidence for `ef5be47` only.
 
 **Automatic updates are included from that build on, and are not tested on a
@@ -166,8 +167,9 @@ See [Known limitations](../user-guide.md#known-limitations).
 
 ## Before promotion
 
-The next candidate is the first scheduled build that contains `uupd`. It needs
-all of these again:
+The next candidate is the first scheduled build that contains `uupd` and the
+`ujust update` fix ([#808](https://github.com/tuna-os/tromso/issues/808)). It
+needs all of these again:
 
 - `Qualify release candidate`;
 - the `Image installer (tromso:kde)` run;

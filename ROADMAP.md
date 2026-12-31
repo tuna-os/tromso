@@ -68,7 +68,8 @@ The `ef5be47` candidate is superseded, because it lacks a working automatic
 updater. Its runs above stay as evidence for that commit only. The remaining
 sequence has evidence-based exit conditions:
 
-1. The next candidate is the first scheduled build that contains `uupd`.
+1. The next candidate is the first scheduled build that contains `uupd` and the
+   `ujust update` fix ([#808](https://github.com/tuna-os/tromso/issues/808)).
 2. `Qualify release candidate`, `Image installer (tromso:kde)` and a
    `Rollback :stable` dry run pass on it, and the maintainer reviews its
    screenshots.

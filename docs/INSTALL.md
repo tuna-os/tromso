@@ -67,10 +67,15 @@ Homebrew packages. It does not restart the machine: a new system image starts at
 your next reboot.
 
 `bootc-fetch-apply-updates.timer`, which restarts the machine when there is a new
-image, is masked. `ujust update` does not update the system, because it calls
-`rpm-ostree`, which is not in the image.
+image, is masked.
 
-To stop automatic updates:
+To update by hand, `ujust update` runs `sudo bootc upgrade` and then updates
+Flatpak applications and Homebrew packages. It does not restart the machine. In
+a build from before this command was fixed
+([#808](https://github.com/tuna-os/tromso/issues/808)), it calls `rpm-ostree`,
+which is not in the image: run `sudo bootc upgrade` there.
+
+To stop automatic updates, run `ujust toggle-updates`, or:
 
 ```bash
 sudo systemctl disable --now uupd.timer uupd-resume.timer

@@ -78,8 +78,11 @@ updates:
 sudo systemctl disable --now uupd.timer uupd-resume.timer
 ```
 
-Do not use `ujust update` to update the system: it calls `rpm-ostree`, which is
-not in the image.
+`ujust update` runs `sudo bootc upgrade` and then updates Flatpak applications
+and Homebrew packages. It does not restart the machine. It is not tested on a
+running system. In a build from before
+[#808](https://github.com/tuna-os/tromso/issues/808) was fixed, it does not
+update the system: run `sudo bootc upgrade` there.
 
 **Signature policy.** Images built from `main` after PR #731 require a signature
 made with the key in `cosign.pub` for `ghcr.io/tuna-os/tromso`. A system gets
