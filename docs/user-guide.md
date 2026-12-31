@@ -14,24 +14,43 @@ The release installer medium is the signed image
 by default, so do not assume that one is available. Escape Hatch and
 <https://iso.tunaos.org> do not list Tromsø yet.
 
-To try Tromsø now, build a live ISO on your own computer from a checkout of this
-repository. You need Podman and [`just`](https://github.com/casey/just).
+**There is no documented way to install Tromsø on a machine yet.** You can try
+the live session in a virtual machine, with an ISO that you build from a checkout
+of this repository.
+
+You need an x86_64 Linux host with:
+
+- Podman, Buildah, `sudo` and [`just`](https://github.com/casey/just). Install
+  `just` where `sudo` can find it, for example in `/usr/local/bin`.
+- To build the ISO: `jq`, `mksquashfs` (squashfs-tools), `mkfs.fat`
+  (dosfstools), `mmd` and `mcopy` (mtools) and `xorriso`.
+- To run the VM: KVM, `qemu-system-x86_64` or `qemu-kvm`, OVMF firmware and a
+  VNC client. The recipe does not find the `OVMF_CODE_4M.fd` file that some
+  distributions ship as their only firmware.
 
 ```bash
-just iso-sd-boot tromso   # writes output/tromso-live.iso
-just boot-iso-vnc tromso  # boots it in QEMU
+sudo just iso-sd-boot tromso  # writes output/tromso-live.iso
+just boot-iso-vnc tromso      # runs it in QEMU; asks for your sudo password
 ```
 
-The ISO uses the image that `tromso/payload_ref` names. It boots on x86_64 UEFI
-with **Secure Boot off**. The live session starts the installer. The installer
-has a disk step and an encryption step.
+The second command opens no window. It keeps running while the VM runs. Connect a
+VNC client on the same machine to `127.0.0.1:5910`.
+
+The ISO uses the image that `tromso/payload_ref` names. It needs UEFI with
+**Secure Boot off**. The live session starts the installer, but this VM has only
+the ISO, so there is no disk to install to. CI tests plain and encrypted installs
+in a VM, and drives the installer backend from a script. Those tests do not click
+through the graphical installer.
+
+If you run the installer on a machine or a VM with a disk anyway:
 
 - Installation can erase the disk that you select. Back up your data first.
 - If you encrypt the disk, keep the passphrase. This repository documents no way
   to recover or reset it.
-- CI tests plain and encrypted installs in a VM, and drives the installer
-  backend from a script. Those tests do not click through the graphical
-  installer.
+- Keep Secure Boot off on an installed system too. `bootc` copies no shim, and no
+  test has shown that the installer adds one. Without shim, firmware that does not
+  have the tunaOS key cannot start the system with Secure Boot on.
+  See [the installed ESP](secure-boot.md#what-has-no-signature).
 
 ## Update
 
@@ -66,8 +85,8 @@ sudo systemctl reboot
 
 If the system does not boot, choose the previous entry in the boot menu, if one
 is shown. **No test has shown either method on Tromsø.** A rollback is not a
-backup of your files. If no deployment boots, install again from an installer
-medium; assume that this erases the disk.
+backup of your files. If no deployment boots, this repository documents no way
+to repair the system, so keep copies of your files on another device.
 
 Maintainers who must withdraw a bad release use the
 [rollback runbook](../runbooks/rollback-a-bad-stable-release.md). It does not
@@ -86,9 +105,13 @@ change an installed machine until that machine updates.
 
 ## Known limitations
 
-- **Secure Boot** is incomplete. The live ISO needs it off. The initramfs and
-  the kernel command line have no signature. Boot with shim and the tunaOS key,
-  MokManager and real hardware are not tested. See [Secure Boot](secure-boot.md).
+- **Installation** has no documented procedure yet.
+- **Secure Boot** is incomplete. The live ISO needs it off. Keep Secure Boot off
+  on an installed system too: shim support in the installer is still open
+  ([fisherman#521](https://github.com/tuna-os/fisherman/issues/521)). The
+  initramfs and the kernel command line have no signature. Boot with shim and the
+  tunaOS key, MokManager and real hardware are not tested. See
+  [Secure Boot](secure-boot.md).
 - **No enforcing mandatory access control.** SELinux is disabled and AppArmor
   does not take its place. See
   [Mandatory Access Control](ARCHITECTURE.md#9-mandatory-access-control).
