@@ -33,6 +33,8 @@ The guide covers prerequisites, verified `just` setup, credentials, provider
 costs, and how to stop with Ctrl+C. Your subscription quota or API charges apply.
 Never post account credentials or API keys in issues or pull requests.
 
+To install, update or recover a system, read [the install guide](docs/INSTALL.md).
+
 ## Architecture
 
 Tromso uses one repository. The KDE Frameworks, Plasma and application `.bst`
