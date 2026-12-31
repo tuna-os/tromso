@@ -43,7 +43,7 @@ the decision after every required gate below is demonstrated on one promotion
 candidate. Until then, Tromsø remains Alpha even when individual workflows or
 nightly images are available.
 
-**Gates currently satisfied for a single promotion candidate: 1 of 5.**
+**Gates currently satisfied for a single promotion candidate: 2 of 5.**
 
 Component runs on different commits are progress, but do not establish a common
 candidate commit and immutable digest.
@@ -55,19 +55,18 @@ identified by URL, has passed.
 | Gate | Required evidence | Current evidence (2026-12-31) |
 |---|---|---|
 | Build reliability | A successful scheduled multi-runner build whose commit is used by the candidate ISO | Passing: [scheduled run 52699100294](https://github.com/tuna-os/tromso/actions/runs/52699100294) built `ef5be47` as `sha256:a0fae113ba086ee09dbacfba0942e12e1d22f02178908d83dfe30edaef221123`. The daily builds from 12-26 to 12-30 passed |
-| Install validation | Successful ISO boot, plain-install, and encrypted-install runs for the same candidate | Partial: [ISO run 52705027390](https://github.com/tuna-os/tromso/actions/runs/52705027390) (`ef5be47`), [plain run 52515714420](https://github.com/tuna-os/tromso/actions/runs/52515714420) (`b049604`) and [LUKS run 52297733021](https://github.com/tuna-os/tromso/actions/runs/52297733021) (`6c94348`) passed, on three commits |
+| Install validation | Successful ISO boot, plain-install, and encrypted-install runs for the same candidate | Passing: [qualify run 52908469972](https://github.com/tuna-os/tromso/actions/runs/52908469972) passed all three for `ef5be47` at `sha256:a0fae113ba086ee09dbacfba0942e12e1d22f02178908d83dfe30edaef221123` |
 | Release operations | One non-forced promotion to `stable`, followed by a successful rollback dry run against a known-good digest | Partial: rollback dry [run 52906458025](https://github.com/tuna-os/tromso/actions/runs/52906458025) on `ef5be47` passed. No promotion has succeeded; the last attempt, [promotion run 38431625178](https://github.com/tuna-os/tromso/actions/runs/38431625178), failed |
-| User readiness | Installation, update, recovery, support status, and known-limitations guidance linked from the release | Not demonstrated |
+| User readiness | Installation, update, recovery, support status, and known-limitations guidance linked from the release | Partial: [install guide](docs/INSTALL.md) is written. No release links it, and no public builder installs Tromsø |
 | Desktop experience | The installed system reaches a Plasma session with no untracked failed unit, the release notes name the Plasma version, and the preconfigured Flatpaks are present | Partial: [seven-stage run 51103135224](https://github.com/tuna-os/tromso/actions/runs/51103135224) passed on an earlier image. No check for the Flatpaks exists |
 
 ### Release readiness
 
 The remaining sequence has evidence-based exit conditions:
 
-1. Run `Qualify release candidate` and record its commit and digest.
-2. Run `Image installer (tromso:kde)` on the same digest.
-3. Write the user guidance.
-4. The maintainer approves and dispatches the promotion.
+1. Run `Image installer (tromso:kde)` on the qualified digest.
+2. The maintainer approves and dispatches the promotion, and the release notes
+   link the install guide.
 
 No calendar date is committed for these gates: each depends on the preceding
 candidate evidence. Tromsø remains Alpha until the complete record exists.
