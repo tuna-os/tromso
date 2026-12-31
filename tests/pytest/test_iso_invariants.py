@@ -67,6 +67,17 @@ def test_containerfile_wires_this_targets_dracut_module():
     assert (module_dir / hook.group(1)).exists(), f"hook script {hook.group(1)} missing"
 
 
+def test_isofile_hook_label_matches_iso_label():
+    """The ISO-as-file hook only accepts an ISO whose volume label matches the
+    one build-iso.sh writes (tromso#810)."""
+    branding = (REPO / "files/branding/generated/branding.env").read_text()
+    iso_label = re.search(r"^SIBLING_ISO_LABEL=(\w+)$", branding, re.MULTILINE).group(1)
+    hook = (SRC / "dracut" / f"95{TARGET}-isofile" / f"{TARGET}-isofile.sh").read_text()
+    label = re.search(r'^LABEL="([^"]*)"$', hook, re.MULTILINE).group(1)
+    assert label == f"{iso_label}_LIVE"
+    assert f"/dev/disk/by-label/{label} " in hook, "header comment names another label"
+
+
 def test_single_root_justfile():
     """just >=1.30 hard-errors when both justfile and Justfile exist — this
     killed every CI invocation once. Extra recipes belong in iso.justfile."""
