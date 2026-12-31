@@ -258,7 +258,7 @@ def test_key_signature_is_verified_before_promotion():
 def test_promotion_requires_the_key_signature(tmp_path, key_signed):
     """Installed machines refuse a digest without it (#659)."""
     check = step(promote_job(), KEY_CHECK)
-    assert check["env"]["DIGEST"] == "${{ needs.candidate.outputs.digest }}"
+    assert check["env"]["DIGEST"] == "${{ needs.qualify.outputs.digest }}"
     result, calls, _ = run(tmp_path, check["run"], {"cosign": COSIGN, "gh": """
 echo "gh $*" >> "$CALLS"
 echo "public key"

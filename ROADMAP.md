@@ -1,6 +1,6 @@
 # Tromsø Roadmap
 
-**Last updated**: 2026-10-24 | **Status**: Alpha
+**Last updated**: 2026-12-31 | **Status**: Alpha
 
 Part of the [TunaOS](https://tunaos.org) ecosystem. BuildStream-based KDE Linux distribution.
 
@@ -11,9 +11,30 @@ Part of the [TunaOS](https://tunaos.org) ecosystem. BuildStream-based KDE Linux 
 - Live ISO assembly and boot tests in CI, maintained directly in this repository
 - Nightly and stable channels, including promotion and rollback workflows
 
-The scheduled multi-runner pipeline has published an image on `main`.
-The release ladder is still incomplete — see [Release readiness](#release-readiness)
-for the passing build evidence and the remaining candidate requirements.
+The scheduled multi-runner pipeline publishes an image on `main` each day.
+No stable release exists yet.
+
+## First stable release
+
+The first stable release is the first successful run of
+`promote-stable.yml`. [#801](https://github.com/tuna-os/tromso/issues/801)
+tracks it. It needs all of these for one candidate, which is one commit and the
+image digest that its build pushed:
+
+1. The scheduled build of the commit passed.
+2. `Qualify release candidate` passed: ISO boot, plain install and encrypted
+   install.
+3. `Image installer (tromso:kde)` passed all seven stages while `:latest` had
+   the candidate digest, and the maintainer looked at its desktop screenshots.
+4. A `Rollback :stable` dry run on the commit passed.
+5. The release notes link install, update and recovery steps, support status
+   and known limitations.
+6. The maintainer approves. Then the maintainer enables `Promote main to
+   stable` and dispatches it. It was disabled by hand on 2026-10-15. When it
+   is enabled, its weekly schedule also promotes each candidate that passes.
+
+The promotion runs the gates of item 2 again and copies the digest only if they
+pass.
 
 ## Alpha → Beta
 
@@ -22,56 +43,31 @@ the decision after every required gate below is demonstrated on one promotion
 candidate. Until then, Tromsø remains Alpha even when individual workflows or
 nightly images are available.
 
-**Gates currently satisfied for a single promotion candidate: 0 of 5.**
+**Gates currently satisfied for a single promotion candidate: 1 of 5.**
 
-Passing component runs below are progress, but do not establish a common
-candidate commit and immutable digest across the release ladder.
+Component runs on different commits are progress, but do not establish a common
+candidate commit and immutable digest.
 
 Each gate records whether its evidence has been produced, not whether the
 machinery that would produce it exists. A row is only green when a run,
 identified by URL, has passed.
 
-| Gate | Required evidence | Current evidence (2026-10-24) |
+| Gate | Required evidence | Current evidence (2026-12-31) |
 |---|---|---|
-| Build reliability | A successful scheduled multi-runner build whose commit is used by the candidate ISO | Partial: [scheduled run 38684318450](https://github.com/tuna-os/tromso/actions/runs/38684318450) passed on `main` at `bf255ceca900117d733f7691f6f8b15c25cd0bbd`, including `build_final`, image push, signing, and scanning. Candidate ISO linkage remains unproven; the latest build is red (see below) |
-| Install validation | Successful ISO boot, plain-install, and encrypted-install runs for the same candidate | Partial: [scheduled LUKS run 39230716090](https://github.com/tuna-os/tromso/actions/runs/39230716090) passed. [Plain run 39398183219](https://github.com/tuna-os/tromso/actions/runs/39398183219) failed; [ISO run 40077050721](https://github.com/tuna-os/tromso/actions/runs/40077050721) skipped. No common passing candidate is established |
-| Release operations | One non-forced promotion to `stable`, followed by a successful rollback dry run against a known-good digest | Not demonstrated: [promotion run 38431625178](https://github.com/tuna-os/tromso/actions/runs/38431625178) failed. Record a passing promotion and rollback dry run for the candidate |
-| User readiness | Installation, update, recovery, support status, and known-limitations guidance linked from the release | Not demonstrated for a release candidate. The image publication blocker in [#221](https://github.com/tuna-os/tromso/issues/221) is resolved; candidate-specific guidance and the release decision record remain required |
-| Desktop experience | Supported KDE Plasma version and preconfigured Flatpak experience pass a documented smoke test | Not demonstrated. Criteria and candidate smoke-test evidence still need to be recorded |
+| Build reliability | A successful scheduled multi-runner build whose commit is used by the candidate ISO | Passing: [scheduled run 52699100294](https://github.com/tuna-os/tromso/actions/runs/52699100294) built `ef5be47` as `sha256:a0fae113ba086ee09dbacfba0942e12e1d22f02178908d83dfe30edaef221123`. The daily builds from 12-26 to 12-30 passed |
+| Install validation | Successful ISO boot, plain-install, and encrypted-install runs for the same candidate | Partial: [ISO run 52705027390](https://github.com/tuna-os/tromso/actions/runs/52705027390) (`ef5be47`), [plain run 52515714420](https://github.com/tuna-os/tromso/actions/runs/52515714420) (`b049604`) and [LUKS run 52297733021](https://github.com/tuna-os/tromso/actions/runs/52297733021) (`6c94348`) passed, on three commits |
+| Release operations | One non-forced promotion to `stable`, followed by a successful rollback dry run against a known-good digest | Partial: rollback dry [run 52906458025](https://github.com/tuna-os/tromso/actions/runs/52906458025) on `ef5be47` passed. No promotion has succeeded; the last attempt, [promotion run 38431625178](https://github.com/tuna-os/tromso/actions/runs/38431625178), failed |
+| User readiness | Installation, update, recovery, support status, and known-limitations guidance linked from the release | Not demonstrated |
+| Desktop experience | The installed system reaches a Plasma session with no untracked failed unit, the release notes name the Plasma version, and the preconfigured Flatpaks are present | Partial: [seven-stage run 51103135224](https://github.com/tuna-os/tromso/actions/runs/51103135224) passed on an earlier image. No check for the Flatpaks exists |
 
 ### Release readiness
 
-The original “zero successful builds / image never published” finding in
-[#278](https://github.com/tuna-os/tromso/issues/278) and
-[#347](https://github.com/tuna-os/tromso/issues/347) is historical. Producer
-fixes [#356](https://github.com/tuna-os/tromso/pull/356),
-[#359](https://github.com/tuna-os/tromso/pull/359), and
-[#361](https://github.com/tuna-os/tromso/pull/361) are merged. Scheduled builds
-[38117166169](https://github.com/tuna-os/tromso/actions/runs/38117166169),
-[38211848371](https://github.com/tuna-os/tromso/actions/runs/38211848371),
-[38359745054](https://github.com/tuna-os/tromso/actions/runs/38359745054),
-[38515299527](https://github.com/tuna-os/tromso/actions/runs/38515299527), and
-[38684318450](https://github.com/tuna-os/tromso/actions/runs/38684318450)
-succeeded on `main` from October 11 through October 15. Publication is no
-longer an unmeasurable prerequisite for every other gate.
-
-This does not establish current build health: the October 24
-[run 40064106136](https://github.com/tuna-os/tromso/actions/runs/40064106136)
-failed in `multirunner / build_core` while configuring `sdk/webkitgtk-6.0.bst`;
-chunks and `build_final` were skipped. This is a different failure signature
-from the reclaimed chunk runner described in #278's September 3 comment.
-Diagnose that build error before selecting a fresh candidate; do not weaken
-the failure guard to publish an incomplete build.
-
 The remaining sequence has evidence-based exit conditions:
 
-1. Restore a green scheduled build and record its commit and immutable OCI
-   digest. Build a candidate ISO from that same commit/image.
-2. Pass ISO boot, plain install, and encrypted install for that candidate.
-   The isolated LUKS success above does not substitute for all three.
-3. Record the desktop/Flatpak smoke test and link candidate-specific user
-   guidance, then demonstrate non-forced promotion and a rollback dry run.
-4. Have the maintainer record the Beta decision with all evidence below.
+1. Run `Qualify release candidate` and record its commit and digest.
+2. Run `Image installer (tromso:kde)` on the same digest.
+3. Write the user guidance.
+4. The maintainer approves and dispatches the promotion.
 
 No calendar date is committed for these gates: each depends on the preceding
 candidate evidence. Tromsø remains Alpha until the complete record exists.
@@ -92,10 +88,8 @@ Release notes with:
 - known limitations, support expectations, and rollback instructions; and
 - the maintainer approving the promotion.
 
-[#279](https://github.com/tuna-os/tromso/issues/279) tracks the first stable
-candidate and replaces [#83](https://github.com/tuna-os/tromso/issues/83), which
-was closed as completed on 2026-08-30 while none of the promotion it describes
-had happened. The release decision must not be inferred from nightly freshness,
+[#801](https://github.com/tuna-os/tromso/issues/801) tracks the first stable
+candidate. The release decision must not be inferred from nightly freshness,
 from a moving `latest` tag, or from the closure of a tracker.
 
 ### Keeping this file honest

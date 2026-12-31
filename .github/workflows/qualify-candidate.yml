@@ -1,0 +1,96 @@
+name: Qualify release candidate
+
+# The gates of a stable release, on one immutable candidate (tromso#309):
+#   1. candidate: the newest successful main build of build-tromso-multirunner.yml
+#      and the {sha, digest} it recorded in its release-candidate artifact.
+#   2. iso, plain, luks: build and boot the ISO, then run the plain and LUKS
+#      installs, all from that commit and that payload digest.
+# Nothing here publishes: no job can move a tag or a branch, and none signs.
+# Dispatch it to learn if the newest build is releasable. promote-stable.yml
+# calls it, and promotes only if it succeeds.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    outputs:
+      sha:
+        description: 'Candidate commit'
+        value: ${{ jobs.candidate.outputs.sha }}
+      digest:
+        description: 'Candidate payload digest (sha256:...)'
+        value: ${{ jobs.candidate.outputs.digest }}
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.select.outputs.sha }}
+      digest: ${{ steps.select.outputs.digest }}
+    steps:
+      - name: Select successful main build and its immutable candidate
+        id: select
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          RUN=$(gh run list --repo "$GITHUB_REPOSITORY" \
+            --workflow build-tromso-multirunner.yml --branch main --status success \
+            --limit 1 --json databaseId,headSha --jq '.[0]')
+          RUN_ID=$(jq -er .databaseId <<< "$RUN")
+          BUILD_SHA=$(jq -er .headSha <<< "$RUN")
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name release-candidate --dir candidate
+          SHA=$(jq -er .sha candidate/release-candidate.json)
+          DIGEST=$(jq -er .digest candidate/release-candidate.json)
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ && "$SHA" == "$BUILD_SHA" ]] || {
+            echo "::error::run $RUN_ID built $BUILD_SHA but recorded candidate '$SHA'"
+            exit 1
+          }
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+            echo "::error::run $RUN_ID recorded an invalid digest '$DIGEST'"
+            exit 1
+          }
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "Candidate: $SHA @ $DIGEST (build run $RUN_ID)" >> "$GITHUB_STEP_SUMMARY"
+
+  iso:
+    needs: candidate
+    uses: $/.github/workflows/build-iso.yml
+    permissions:
+      contents: read
+      packages: read
+      actions: read
+      # Ceiling for the build-iso.yml publish job, which skip_upload skips.
+      # The build and boot job itself has no OIDC.
+      id-token: write
+    with:
+      candidate_sha: ${{ needs.candidate.outputs.sha }}
+      candidate_digest: ${{ needs.candidate.outputs.digest }}
+      skip_upload: true
+
+  plain:
+    needs: candidate
+    uses: $/.github/workflows/test-plain-install.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      candidate_sha: ${{ needs.candidate.outputs.sha }}
+      candidate_digest: ${{ needs.candidate.outputs.digest }}
+
+  luks:
+    needs: candidate
+    uses: $/.github/workflows/test-luks-install.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      candidate_sha: ${{ needs.candidate.outputs.sha }}
+      candidate_digest: ${{ needs.candidate.outputs.digest }}
