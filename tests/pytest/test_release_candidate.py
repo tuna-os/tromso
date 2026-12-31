@@ -7,7 +7,6 @@ These tests run the production shell from the workflows with fake `gh` and
 import json
 import os
 import subprocess
-from itertools import product
 from pathlib import Path
 
 import pytest
