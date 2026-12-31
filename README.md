@@ -11,6 +11,9 @@ of freedesktop-sdk and publishes a bootable OCI image to `ghcr.io/tuna-os/tromso
 [Release readiness](ROADMAP.md#release-readiness) for dated CI evidence and
 remaining blockers.
 
+To install, update or recover a system, and for support status and known
+limitations, read the [user guide](docs/user-guide.md).
+
 > **Attribution.** Tromso reuses configuration and helper scripts derived from
 > [`ublue-os/aurora`](https://github.com/ublue-os/aurora) and the former
 > `get-aurora-dev` org, under their original licenses. Tromso is **not affiliated
