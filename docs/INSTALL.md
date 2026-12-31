@@ -44,9 +44,6 @@ promoted. Installer media currently install `latest`.
 
 ## Update
 
-Tromsø updates itself once a day (`uupd.timer`). This covers the system,
-Flatpak applications and Homebrew. A system update starts at the next boot.
-
 To update now, and to see what is installed:
 
 ```bash
@@ -54,14 +51,42 @@ sudo bootc upgrade
 sudo bootc status
 ```
 
-To stop automatic updates:
+No test has run `bootc upgrade` on Tromsø. The system accepts an update only if
+the project's key signed it ([README](../README.md#verifying-signatures)).
+
+### Automatic updates
+
+This depends on the `bootc` storage backend of the system.
+
+**A system from the Tromsø installer gets no automatic system updates.** It uses
+the composefs backend. Run `sudo bootc upgrade` yourself, often, and reboot. The
+image enables `bootc-fetch-apply-updates.timer`, but the timer and its service
+start only if `/run/ostree-booted` exists, and a composefs system does not have
+that file.
+
+**A system with the ostree backend may update and restart itself without
+asking.** You can have one if you moved it to Tromsø with `bootc switch`. There
+the timer first fires one to three hours after boot, then every eight to ten
+hours, and runs `bootc upgrade --apply`, which restarts the machine when there is
+a new image. Save your work.
+
+This comes from the source of `bootc` 1.15.1, the version in the image. No test
+has checked the timer on a running system. `ls /run/ostree-booted` shows which
+case you have: the timer can run only if the file is there.
+
+The image also enables `uupd.timer`, but the `uupd` program is not in the image,
+so `uupd.service` fails when the timer starts it. Do not expect automatic updates
+of Flatpak applications from it; update them with `flatpak update`. `ujust
+update` does not update the system, because it calls `rpm-ostree`, which is not
+in the image. `ujust toggle-updates` does not change the `bootc` timer. Homebrew
+has its own timers, which no test has checked.
+
+To stop automatic updates on an ostree-backend system (the command does no harm
+on a composefs system):
 
 ```bash
-sudo systemctl disable --now uupd.timer
+sudo systemctl disable --now bootc-fetch-apply-updates.timer uupd.timer
 ```
-
-The system accepts an update only if the project's key signed it
-([README](../README.md#verifying-signatures)).
 
 ## Recover from a bad update
 
@@ -72,12 +97,19 @@ sudo bootc rollback
 sudo systemctl reboot
 ```
 
-If it does not start, hold Space while the machine starts and choose the
-previous entry in the boot menu.
+If it does not start, use the boot menu. A system from the installer uses
+systemd-boot. In the test VM it showed its menu for 5 seconds at each start:
+choose the previous entry there. If no menu shows, hold Space while the machine
+starts. A system moved with `bootc switch` keeps its own bootloader, for example
+GRUB, so open the menu as you did before. A test in a virtual machine has run
+`bootc rollback`. No test has chosen an entry in the boot menu.
 
-The automatic update can install the bad version again. Stop the timer until a
-fixed build exists. Maintainers who must withdraw a release use [the rollback
-runbook](../runbooks/rollback-a-bad-stable-release.md).
+The bad version can come back. Do not run `sudo bootc upgrade` until a fixed
+build exists. On an ostree-backend system, also stop the timers with the command
+in [Automatic updates](#automatic-updates), as soon as the previous version runs.
+A rollback is not a backup of your files. If no version boots, this repository
+documents no way to repair the system. Maintainers who must withdraw a release
+use [the rollback runbook](../runbooks/rollback-a-bad-stable-release.md).
 
 ## Support
 
@@ -93,4 +125,5 @@ runbook](../runbooks/rollback-a-bad-stable-release.md).
 | No installer in the public builders | See [Before you start](#before-you-start) |
 | Secure Boot | Not shown with the project key on hardware |
 | aarch64 | Not part of a release |
+| Automatic updates | None on a system from the installer: update by hand. On an ostree-backend system they can restart the machine (untested). `uupd` is missing: see [Automatic updates](#automatic-updates) |
 | Desktop checks | CI checks that the desktop starts. It does not check the default applications |
