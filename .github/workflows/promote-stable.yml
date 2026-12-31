@@ -2,13 +2,12 @@ name: Promote main to stable
 
 # Release bookmark automation (dakota-style), bound to one immutable
 # candidate (tromso#309):
-#   1. candidate: the newest successful main build of build-tromso-multirunner.yml
-#      and the {sha, digest} it recorded in its release-candidate artifact.
-#   2. iso, plain, luks: build and boot the ISO, then run the plain and LUKS
-#      installs, all from that commit and that payload digest.
-#   3. promote: only if all of these succeeded, and the digest has the
+#   1-2. qualify: qualify-candidate.yml selects the candidate and runs the ISO
+#      boot, plain install and LUKS install on it.
+#   3. promote: only if qualify succeeded, and the digest has the
 #      cosign.pub key signature installed machines require, copy it to :stable
-#      and fast-forward the stable branch. There is no force override.
+#      and fast-forward the stable branch, or create it on the first
+#      promotion. There is no force override.
 #   4. publish-stable-iso: build, boot and sign the stable ISO from the
 #      same candidate through build-iso.yml. Nothing goes to R2; user media is
 #      the signed installer image on ghcr.io (tunaOS ADR 0018).
@@ -33,83 +32,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  candidate:
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      sha: ${{ steps.select.outputs.sha }}
-      digest: ${{ steps.select.outputs.digest }}
-    steps:
-      - name: Select successful main build and its immutable candidate
-        id: select
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          RUN=$(gh run list --repo "$GITHUB_REPOSITORY" \
-            --workflow build-tromso-multirunner.yml --branch main --status success \
-            --limit 1 --json databaseId,headSha --jq '.[0]')
-          RUN_ID=$(jq -er .databaseId <<< "$RUN")
-          BUILD_SHA=$(jq -er .headSha <<< "$RUN")
-          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
-            --name release-candidate --dir candidate
-          SHA=$(jq -er .sha candidate/release-candidate.json)
-          DIGEST=$(jq -er .digest candidate/release-candidate.json)
-          [[ "$SHA" =~ ^[0-9a-f]{40}$ && "$SHA" == "$BUILD_SHA" ]] || {
-            echo "::error::run $RUN_ID built $BUILD_SHA but recorded candidate '$SHA'"
-            exit 1
-          }
-          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || {
-            echo "::error::run $RUN_ID recorded an invalid digest '$DIGEST'"
-            exit 1
-          }
-          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
-          echo "Candidate: $SHA @ $DIGEST (build run $RUN_ID)" >> "$GITHUB_STEP_SUMMARY"
-
-  iso:
-    needs: candidate
-    uses: $/.github/workflows/build-iso.yml
+  qualify:
+    uses: $/.github/workflows/qualify-candidate.yml
     permissions:
       contents: read
       packages: read
       actions: read
       # Ceiling for the build-iso.yml publish job, which skip_upload skips.
-      # The build and boot job itself has no OIDC.
+      # No job that runs candidate code requests it.
       id-token: write
-    with:
-      candidate_sha: ${{ needs.candidate.outputs.sha }}
-      candidate_digest: ${{ needs.candidate.outputs.digest }}
-      skip_upload: true
-
-  plain:
-    needs: candidate
-    uses: $/.github/workflows/test-plain-install.yml
-    permissions:
-      contents: read
-      actions: read
-    with:
-      candidate_sha: ${{ needs.candidate.outputs.sha }}
-      candidate_digest: ${{ needs.candidate.outputs.digest }}
-
-  luks:
-    needs: candidate
-    uses: $/.github/workflows/test-luks-install.yml
-    permissions:
-      contents: read
-      actions: read
-    with:
-      candidate_sha: ${{ needs.candidate.outputs.sha }}
-      candidate_digest: ${{ needs.candidate.outputs.digest }}
 
   # No checkout: this job runs no repository code.
   promote:
-    needs: [candidate, iso, plain, luks]
-    if: >-
-      needs.candidate.result == 'success' && needs.iso.result == 'success' &&
-      needs.plain.result == 'success' && needs.luks.result == 'success'
+    needs: qualify
+    if: needs.qualify.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -126,7 +62,7 @@ jobs:
       - name: Verify the candidate key signature
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DIGEST: ${{ needs.candidate.outputs.digest }}
+          DIGEST: ${{ needs.qualify.outputs.digest }}
         run: |
           set -euo pipefail
           gh api "repos/${GITHUB_REPOSITORY}/contents/cosign.pub?ref=main" \
@@ -137,8 +73,8 @@ jobs:
       - name: Publish verified digest and fast-forward stable
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SHA: ${{ needs.candidate.outputs.sha }}
-          DIGEST: ${{ needs.candidate.outputs.digest }}
+          SHA: ${{ needs.qualify.outputs.sha }}
+          DIGEST: ${{ needs.qualify.outputs.digest }}
         run: |
           set -euo pipefail
           [[ "$SHA" =~ ^[0-9a-f]{40}$ && "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
@@ -152,22 +88,35 @@ jobs:
             ahead|identical) ;;
             *) echo "::error::candidate ${SHA} is not on main (${ON_MAIN})"; exit 1 ;;
           esac
-          FROM_STABLE=$(gh api "repos/${GITHUB_REPOSITORY}/compare/stable...${SHA}" --jq .status)
-          case "$FROM_STABLE" in
-            ahead|identical) ;;
-            *) echo "::error::stable cannot fast-forward to ${SHA} (${FROM_STABLE})"; exit 1 ;;
-          esac
+          # The first promotion has no stable branch yet. matching-refs answers
+          # an empty list for that, so a failed call still stops the job.
+          REFS=$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/heads/stable" --jq '.[].ref')
+          if grep -qx refs/heads/stable <<< "$REFS"; then
+            STABLE_EXISTS=true
+            FROM_STABLE=$(gh api "repos/${GITHUB_REPOSITORY}/compare/stable...${SHA}" --jq .status)
+            case "$FROM_STABLE" in
+              ahead|identical) ;;
+              *) echo "::error::stable cannot fast-forward to ${SHA} (${FROM_STABLE})"; exit 1 ;;
+            esac
+          else
+            STABLE_EXISTS=false
+          fi
           echo "$GH_TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           skopeo copy --preserve-digests \
             "docker://ghcr.io/tuna-os/tromso@${DIGEST}" \
             docker://ghcr.io/tuna-os/tromso:stable
           # force=false: GitHub rejects any update that is not a fast-forward.
-          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/heads/stable" \
-            -f sha="$SHA" -F force=false > /dev/null
+          if [ "$STABLE_EXISTS" = true ]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/heads/stable" \
+              -f sha="$SHA" -F force=false > /dev/null
+          else
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+              -f ref=refs/heads/stable -f sha="$SHA" > /dev/null
+          fi
           echo "stable → ${SHA}" >> "$GITHUB_STEP_SUMMARY"
 
   publish-stable-iso:
-    needs: [candidate, promote]
+    needs: [qualify, promote]
     uses: $/.github/workflows/build-iso.yml
     permissions:
       contents: read
@@ -175,14 +124,14 @@ jobs:
       actions: read
       id-token: write # build-iso.yml publish job: cosign keyless signing
     with:
-      candidate_sha: ${{ needs.candidate.outputs.sha }}
-      candidate_digest: ${{ needs.candidate.outputs.digest }}
+      candidate_sha: ${{ needs.qualify.outputs.sha }}
+      candidate_digest: ${{ needs.qualify.outputs.digest }}
       release_channel: stable
       skip_upload: false
 
   # No checkout: this job runs no repository code.
   alert:
-    needs: [candidate, iso, plain, luks, promote, publish-stable-iso]
+    needs: [qualify, promote, publish-stable-iso]
     # A job that times out is `cancelled`. Only a person cancels the whole run.
     if: ${{ failure() || (!cancelled() && contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-24.04

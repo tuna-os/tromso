@@ -44,6 +44,7 @@ workflows:
         - 'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab'
     '.github/workflows/proto-installer-upstream.yml':
         - 'actions/checkout@v7.0.1'
+    '.github/workflows/qualify-candidate.yml': []
     '.github/workflows/rollback-stable.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab'
