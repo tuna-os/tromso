@@ -1,10 +1,12 @@
 """The user guidance for the first stable release exists (tuna-os/tromso#801).
 
-Pure source inspection: stdlib only.
+Pure source inspection.
 """
 
 import re
 from pathlib import Path
+
+import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 SECTIONS = ("Install", "Update", "Recovery", "Support status", "Known limitations")
@@ -59,7 +61,7 @@ def test_install_says_how_to_see_the_vm_and_that_it_cannot_install():
     display = int(re.search(r"-display vnc=127\.0\.0\.1:(\d+)", recipes).group(1))
     assert f"127.0.0.1:{5900 + display}" in install
     assert "no disk to install to" in install
-    assert "no documented way to install" in install
+    assert "](INSTALL.md" in install
     # Recovery must not send the reader to a reinstall that is not documented.
     assert "install again" not in _section("Recovery")
 
@@ -67,3 +69,41 @@ def test_install_says_how_to_see_the_vm_and_that_it_cannot_install():
 def test_installed_system_keeps_secure_boot_off():
     for name in ("Install", "Known limitations"):
         assert "Secure Boot off on an installed system" in _section(name), name
+
+
+# The three documents a reader of the first stable release sees. They must give
+# one answer on install, update and recovery.
+RELEASE_DOCS = ("docs/INSTALL.md", "docs/user-guide.md", "docs/releases/first-stable.md")
+
+
+def _doc(path):
+    return " ".join((REPO / path).read_text(encoding="utf-8").split())
+
+
+@pytest.mark.parametrize("path", RELEASE_DOCS[1:])
+def test_release_docs_link_the_install_guide(path):
+    text = _doc(path)
+    assert "INSTALL.md" in text
+    assert "no documented way" not in text
+    assert "no documented procedure" not in text
+    assert "bootc switch" in text
+
+
+@pytest.mark.parametrize("path", RELEASE_DOCS)
+def test_release_docs_name_the_update_timer_that_can_work(path):
+    # uupd.bst builds /usr/bin/uupd. No element depends on it, so the uupd units
+    # that the image imports from Bluefin have no program to run. bootc's own
+    # timer is enabled too (seen in the image of run 52699100294).
+    graph = "".join(p.read_text(encoding="utf-8") for p in (REPO / "elements").rglob("*.bst"))
+    assert "tromso/uupd.bst" not in graph, "uupd is built now: update the documents and this test"
+    text = _doc(path)
+    assert "updates itself once a day" not in text
+    assert "`bootc-fetch-apply-updates.timer`" in text
+    assert "sudo systemctl disable --now bootc-fetch-apply-updates.timer uupd.timer" in text
+
+
+@pytest.mark.parametrize("path", RELEASE_DOCS)
+def test_release_docs_give_one_way_to_the_boot_menu(path):
+    text = _doc(path)
+    assert "hold Space" in text
+    assert "if one is shown" not in text

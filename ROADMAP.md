@@ -58,16 +58,17 @@ identified by URL, has passed.
 | Install validation | Successful ISO boot, plain-install, and encrypted-install runs for the same candidate | Passing: [qualification run 52908469972](https://github.com/tuna-os/tromso/actions/runs/52908469972) passed ISO boot, plain install and encrypted install on `ef5be47`, the commit of the build above, at `sha256:a0fae113ba086ee09dbacfba0942e12e1d22f02178908d83dfe30edaef221123` |
 | Release operations | One non-forced promotion to `stable`, followed by a successful rollback dry run against a known-good digest | Partial: rollback dry [run 52906458025](https://github.com/tuna-os/tromso/actions/runs/52906458025) on `ef5be47` passed. No promotion has succeeded; the last attempt, [promotion run 38431625178](https://github.com/tuna-os/tromso/actions/runs/38431625178), failed |
 | User readiness | Installation, update, recovery, support status, and known-limitations guidance linked from the release | Partial: the [user guide](docs/user-guide.md), [install guide](docs/INSTALL.md) and [draft release notes](docs/releases/first-stable.md) exist. No release links them yet, and no public builder installs Tromsø |
-| Desktop experience | The installed system reaches a Plasma session with no untracked failed unit, the release notes name the Plasma version, and the preconfigured Flatpaks are present | Partial: [seven-stage run 52908521932](https://github.com/tuna-os/tromso/actions/runs/52908521932) on the same digest reached a Plasma session with no failed system unit, and the [draft release notes](docs/releases/first-stable.md) name the version (Plasma 6.7 Dev). No check for the Flatpaks exists |
+| Desktop experience | The installed system reaches a Plasma session with no untracked failed unit, the release notes name the Plasma version, and the preconfigured Flatpaks are present | Partial: [installer run 52908521932](https://github.com/tuna-os/tromso/actions/runs/52908521932) passed all seven stages as CD and as USB disk at `sha256:a0fae113…`, with no failed system unit shortly after boot, and the [draft release notes](docs/releases/first-stable.md) name the version (Plasma 6.7 Dev). The maintainer has not reviewed the screenshots. `uupd.service` will fail later, because the image has no `uupd`; this roadmap cites no issue for that. The switch stage changed from the medium's build to the candidate, not from an older release. No check for the Flatpaks exists |
 
 ### Release readiness
 
 The remaining sequence has evidence-based exit conditions:
 
-1. The maintainer looks at the desktop screenshots of the
-   `Image installer (tromso:kde)` run on the qualified digest.
+1. The maintainer reviews the screenshots of installer run 52908521932.
 2. The maintainer approves and dispatches the promotion, and the release notes
-   link the install guide.
+   link the install guide. The promotion takes the newest successful build. If
+   that is newer than `ef5be47`, run the installer test and the rollback dry
+   run on it first.
 
 No calendar date is committed for these gates: each depends on the preceding
 candidate evidence. Tromsø remains Alpha until the complete record exists.

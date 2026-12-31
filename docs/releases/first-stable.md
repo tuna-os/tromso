@@ -5,8 +5,13 @@
 > the release, and the [gate](../../ROADMAP.md#first-stable-release) is in the
 > roadmap. The evidence below is as of 2026-12-31.
 
-**There is no documented way to install Tromsø on a machine yet.** Tromsø is in
-Alpha. Do not use it on a machine or with data that you cannot lose.
+**There is no installer or published ISO for new users.** A machine that already
+runs a `bootc` system can move to Tromsø with `bootc switch`, but no test has
+tried that from another distribution. Tromsø is in Alpha. Do not use it on a
+machine or with data that you cannot lose.
+
+**The system may update and restart itself without asking**, and one of its two
+update timers has no program to run. See [Update](#install-update-and-recovery).
 
 ## Candidate
 
@@ -55,7 +60,9 @@ screenshot shows the login screen; the test did not log in again.
   desktop.
 - The login screen offers Plasma (Wayland) and shows the test user. Its keyboard
   layout selector reads `??` and `zz` instead of a layout name.
-- No failed system unit was listed. User units were not listed.
+- `systemctl --failed`, run a few minutes after boot, listed no system unit. That
+  was before either [update timer](#install-update-and-recovery) was due to fire.
+  User units were not listed.
 - The serial logs of the installed system repeat
   `systemd-resolved: Failed to open /etc/resolv.conf: Permission denied`. They
   also have `kwin_wayland` warnings: `MESA-EGL: failed to create dri2 screen`
@@ -71,21 +78,50 @@ The maintainer's review of the screenshots is still pending.
 
 ## Install, update and recovery
 
-- [Install](../user-guide.md#install): no published ISO, and no documented way
-  to install on a machine. You can try the live session in a virtual machine
-  with an ISO that you build yourself. It needs UEFI with Secure Boot off.
+The [install guide](../INSTALL.md) has the commands. The [user
+guide](../user-guide.md) says more about what tests have shown.
+
+- [Install](../INSTALL.md#install): no published ISO and no installer for new
+  users. From an existing `bootc` system:
+
+  ```bash
+  sudo bootc switch ghcr.io/tuna-os/tromso:latest
+  sudo systemctl reboot
+  ```
+
+  No test has tried this from another distribution. After the release, [switch to
+  `:stable`](../INSTALL.md#follow-the-stable-channel) to follow it:
+
+  ```bash
+  sudo bootc switch ghcr.io/tuna-os/tromso:stable
+  sudo systemctl reboot
+  ```
+
+- To try it without changing a machine, [build the live ISO](../user-guide.md#install)
+  and boot it in a virtual machine. It needs UEFI with Secure Boot off.
   Publication of the installer image is a manual step that is off by default.
   Escape Hatch and <https://iso.tunaos.org> do not list Tromsø.
 - If you run the installer anyway: it can erase the selected disk, so back up
   first. Keep the passphrase of an encrypted disk, because this repository
   documents no way to recover or reset it. Keep Secure Boot off.
-- [Update](../user-guide.md#update): `bootc upgrade` has not been tested. No
-  test has shown automatic updates. Do not use `ujust update`.
-- [Recovery](../user-guide.md#recovery): `sudo bootc rollback`, or the previous
-  boot menu entry if one is shown. The user guide says that no test has shown
-  either on Tromsø. Stage 7 above has now run `bootc rollback` once per medium
-  in a VM; the boot menu method is still untested. A rollback is not a backup.
-  If no deployment boots, this repository documents no way to repair the system.
+- [Update](../INSTALL.md#update): `sudo bootc upgrade`, which no test has run.
+  The image enables `bootc-fetch-apply-updates.timer`, which runs `bootc upgrade
+  --apply` and so restarts the machine when there is a new image. No test has
+  shown it at work. `uupd.timer` is enabled too, but `/usr/bin/uupd` is not in
+  the candidate image, so `uupd.service` fails when the timer starts it. To stop
+  automatic updates:
+
+  ```bash
+  sudo systemctl disable --now bootc-fetch-apply-updates.timer uupd.timer
+  ```
+
+- [Recovery](../INSTALL.md#recover-from-a-bad-update): `sudo bootc rollback`,
+  then `sudo systemctl reboot`. If the system does not start, hold Space while
+  the machine starts and choose the previous boot menu entry. Stage 7 above ran
+  `bootc rollback` once per medium in a VM; the boot menu is untested. Then stop
+  automatic updates, or they can install the bad version again. A rollback is not
+  a backup. If no deployment boots, this repository documents no way to repair
+  the system.
 
 ## Support status
 
@@ -99,7 +135,10 @@ privately as [SECURITY.md](../../SECURITY.md) describes.
 
 See [Known limitations](../user-guide.md#known-limitations).
 
-- Installation has no documented procedure yet.
+- There is no installer or published ISO for new users. The `bootc switch` route
+  is not tested from another distribution.
+- Automatic updates are not tested and can restart the machine. `uupd` is missing
+  from the image, so `uupd.service` fails.
 - Secure Boot is incomplete. The live ISO needs it off, and it must stay off on
   an installed system: shim support in the installer is still open
   ([fisherman#521](https://github.com/tuna-os/fisherman/issues/521)). The
@@ -112,8 +151,8 @@ See [Known limitations](../user-guide.md#known-limitations).
   not part of the promotion tests.
 - NVIDIA driver elements are not in the image.
 - SSH is off after installation.
-- Not tested: `bootc upgrade`, and installation beside another operating system.
-  For `bootc rollback`, see Recovery above.
+- Not tested: `bootc upgrade`, the boot menu rollback, and installation beside
+  another operating system.
 
 ## Before promotion
 
@@ -143,5 +182,5 @@ which promotes each candidate that passes the workflow's own gates.
 | Evidence | The [runs above](#evidence) |
 | Tested configurations | x86_64 QEMU virtual machines only |
 | Known limitations and support | [Above](#known-limitations) |
-| Rollback | [Recovery](../user-guide.md#recovery) for a machine; the [runbook](../../runbooks/rollback-a-bad-stable-release.md) to withdraw a release |
+| Rollback | [Recovery](../INSTALL.md#recover-from-a-bad-update) for a machine; the [runbook](../../runbooks/rollback-a-bad-stable-release.md) to withdraw a release |
 | Approval | **Pending** |

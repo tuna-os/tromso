@@ -44,9 +44,6 @@ promoted. Installer media currently install `latest`.
 
 ## Update
 
-Tromsø updates itself once a day (`uupd.timer`). This covers the system,
-Flatpak applications and Homebrew. A system update starts at the next boot.
-
 To update now, and to see what is installed:
 
 ```bash
@@ -54,14 +51,28 @@ sudo bootc upgrade
 sudo bootc status
 ```
 
+No test has run `bootc upgrade` on Tromsø. The system accepts an update only if
+the project's key signed it ([README](../README.md#verifying-signatures)).
+
+### Automatic updates
+
+**The system may update and restart itself without asking.** The image enables
+`bootc-fetch-apply-updates.timer`. It first fires one hour after boot, then about
+every eight hours, and runs `bootc upgrade --apply`, which restarts the machine
+when there is a new image. Save your work. No test has shown this timer at work.
+
+The image also enables `uupd.timer`, but the `uupd` program is not in the image,
+so `uupd.service` fails when the timer starts it. Do not expect automatic updates
+of Flatpak applications from it; update them with `flatpak update`. `ujust
+update` does not update the system, because it calls `rpm-ostree`, which is not
+in the image. `ujust toggle-updates` does not change the `bootc` timer. Homebrew
+has its own timers, which no test has checked.
+
 To stop automatic updates:
 
 ```bash
-sudo systemctl disable --now uupd.timer
+sudo systemctl disable --now bootc-fetch-apply-updates.timer uupd.timer
 ```
-
-The system accepts an update only if the project's key signed it
-([README](../README.md#verifying-signatures)).
 
 ## Recover from a bad update
 
@@ -72,11 +83,15 @@ sudo bootc rollback
 sudo systemctl reboot
 ```
 
-If it does not start, hold Space while the machine starts and choose the
-previous entry in the boot menu.
+If it does not start, hold Space while the machine starts to show the boot menu,
+and choose the previous entry. A test in a virtual machine has run `bootc
+rollback`. No test has used the boot menu.
 
-The automatic update can install the bad version again. Stop the timer until a
-fixed build exists. Maintainers who must withdraw a release use [the rollback
+The automatic update can install the bad version again. As soon as the previous
+version runs, stop the timers with the command in [Automatic
+updates](#automatic-updates), until a fixed build exists. A rollback is not a
+backup of your files. If no version boots, this repository documents no way to
+repair the system. Maintainers who must withdraw a release use [the rollback
 runbook](../runbooks/rollback-a-bad-stable-release.md).
 
 ## Support
@@ -93,4 +108,5 @@ runbook](../runbooks/rollback-a-bad-stable-release.md).
 | No installer in the public builders | See [Before you start](#before-you-start) |
 | Secure Boot | Not shown with the project key on hardware |
 | aarch64 | Not part of a release |
+| Automatic updates | Untested, and can restart the machine. `uupd` is missing: see [Automatic updates](#automatic-updates) |
 | Desktop checks | CI checks that the desktop starts. It does not check the default applications |

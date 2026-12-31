@@ -14,9 +14,12 @@ The release installer medium is the signed image
 by default, so do not assume that one is available. Escape Hatch and
 <https://iso.tunaos.org> do not list Tromsø yet.
 
-**There is no documented way to install Tromsø on a machine yet.** You can try
-the live session in a virtual machine, with an ISO that you build from a checkout
-of this repository.
+There is no installer for new users. A machine that already runs a `bootc`
+system can move to Tromsø with `bootc switch`: see the [install
+guide](INSTALL.md#install). No test has tried that from another distribution.
+
+You can also try the live session in a virtual machine, with an ISO that you
+build from a checkout of this repository.
 
 You need an x86_64 Linux host with:
 
@@ -63,9 +66,18 @@ sudo bootc upgrade   # download and stage the newest image
 sudo systemctl reboot
 ```
 
-`bootc upgrade` has not been tested on Tromsø. Do not rely on automatic updates:
-no test has shown one. Do not use `ujust update`: it can call `rpm-ostree`,
-which Tromsø does not use.
+`bootc upgrade` has not been tested on Tromsø.
+
+**The system may update and restart itself without asking.** The image enables
+`bootc-fetch-apply-updates.timer`, which runs `bootc upgrade --apply`. No test has
+shown it at work. `uupd.timer` is enabled too, but the `uupd` program is not in
+the image. See [Automatic updates](INSTALL.md#automatic-updates). To stop them:
+
+```bash
+sudo systemctl disable --now bootc-fetch-apply-updates.timer uupd.timer
+```
+
+Do not use `ujust update`: it can call `rpm-ostree`, which Tromsø does not use.
 
 **Signature policy.** Images built from `main` after PR #731 require a signature
 made with the key in `cosign.pub` for `ghcr.io/tuna-os/tromso`. A system gets
@@ -83,10 +95,14 @@ sudo bootc rollback
 sudo systemctl reboot
 ```
 
-If the system does not boot, choose the previous entry in the boot menu, if one
-is shown. **No test has shown either method on Tromsø.** A rollback is not a
-backup of your files. If no deployment boots, this repository documents no way
-to repair the system, so keep copies of your files on another device.
+If the system does not boot, hold Space while the machine starts to show the
+boot menu, and choose the previous entry. An [installer test
+run](https://github.com/tuna-os/tromso/actions/runs/52908521932) has run `bootc
+rollback` in a virtual machine. **No test has used the boot menu.** After a
+rollback, stop the [automatic updates](#update), or they can install the bad
+version again. A rollback is not a backup of your files. If no deployment boots,
+this repository documents no way to repair the system, so keep copies of your
+files on another device.
 
 Maintainers who must withdraw a bad release use the
 [rollback runbook](../runbooks/rollback-a-bad-stable-release.md). It does not
@@ -105,7 +121,11 @@ change an installed machine until that machine updates.
 
 ## Known limitations
 
-- **Installation** has no documented procedure yet.
+- **Installation:** there is no installer or published ISO for new users. The
+  [`bootc switch` route](INSTALL.md#install) is not tested from another
+  distribution.
+- **Automatic updates** are not tested and can restart the machine. `uupd` is
+  missing from the image. See [Update](#update).
 - **Secure Boot** is incomplete. The live ISO needs it off. Keep Secure Boot off
   on an installed system too: shim support in the installer is still open
   ([fisherman#521](https://github.com/tuna-os/fisherman/issues/521)). The
@@ -120,5 +140,5 @@ change an installed machine until that machine updates.
   are not part of the promotion tests.
 - **NVIDIA** driver elements are not in the image.
 - **Remote access:** SSH is off after installation.
-- **Not tested:** `bootc upgrade`, `bootc rollback`, and installation beside
-  another operating system.
+- **Not tested:** `bootc upgrade`, the boot menu rollback, and installation
+  beside another operating system.
