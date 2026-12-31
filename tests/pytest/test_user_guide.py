@@ -3,6 +3,7 @@
 Pure source inspection.
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -90,20 +91,38 @@ def test_release_docs_link_the_install_guide(path):
 
 
 @pytest.mark.parametrize("path", RELEASE_DOCS)
-def test_release_docs_name_the_update_timer_that_can_work(path):
-    # uupd.bst builds /usr/bin/uupd. No element depends on it, so the uupd units
-    # that the image imports from Bluefin have no program to run. bootc's own
-    # timer is enabled too (seen in the image of run 52699100294).
+def test_release_docs_say_installer_systems_do_not_update_themselves(path):
+    # Two facts leave an installer system with no automatic system updates:
+    # - bootc's timer and service have ConditionPathExists=/run/ostree-booted
+    #   (bootc v1.15.1), which only the ostree backend creates. The installer
+    #   uses composefs, so the enabled timer is skipped.
+    # - uupd.bst builds /usr/bin/uupd, but no element depends on it, so the uupd
+    #   units that the image imports from Bluefin have no program to run.
+    recipe = (REPO / "tromso/src/etc/bootc-installer/recipe.json").read_text(encoding="utf-8")
+    assert json.loads(recipe)["composeFsBackend"] is True
     graph = "".join(p.read_text(encoding="utf-8") for p in (REPO / "elements").rglob("*.bst"))
     assert "tromso/uupd.bst" not in graph, "uupd is built now: update the documents and this test"
     text = _doc(path)
-    assert "updates itself once a day" not in text
+    assert "gets no automatic system updates" in text
+    assert "composefs" in text
+    assert "ostree backend" in text
+    assert "`sudo bootc upgrade`" in text
+    assert "`/run/ostree-booted`" in text
     assert "`bootc-fetch-apply-updates.timer`" in text
     assert "sudo systemctl disable --now bootc-fetch-apply-updates.timer uupd.timer" in text
+    assert "updates itself once a day" not in text
+    assert "The system may update and restart itself" not in text
+    assert "not tested and can restart the machine" not in text
+    assert "Untested, and can restart the machine" not in text
 
 
 @pytest.mark.parametrize("path", RELEASE_DOCS)
-def test_release_docs_give_one_way_to_the_boot_menu(path):
+def test_release_docs_scope_the_boot_menu_to_the_bootloader(path):
+    # The installer's systems boot with systemd-boot. A system moved with
+    # `bootc switch` keeps the bootloader it had.
     text = _doc(path)
+    assert "systemd-boot" in text
+    assert "keeps its own bootloader" in text
+    assert "5 seconds" in text
     assert "hold Space" in text
     assert "if one is shown" not in text

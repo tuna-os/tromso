@@ -68,16 +68,22 @@ sudo systemctl reboot
 
 `bootc upgrade` has not been tested on Tromsø.
 
-**The system may update and restart itself without asking.** The image enables
-`bootc-fetch-apply-updates.timer`, which runs `bootc upgrade --apply`. No test has
-shown it at work. `uupd.timer` is enabled too, but the `uupd` program is not in
-the image. See [Automatic updates](INSTALL.md#automatic-updates). To stop them:
+**A system from the Tromsø installer gets no automatic system updates.** Run
+`sudo bootc upgrade` yourself, often, and reboot. The installer uses the
+composefs backend. There `bootc-fetch-apply-updates.timer` is enabled but does
+not start, because `/run/ostree-booted` does not exist. A system with the ostree
+backend that you moved to Tromsø may update and restart itself without asking.
+This comes from the `bootc` source, not from a test. `uupd.timer` is enabled too,
+but the `uupd` program is not in the image. See
+[Automatic updates](INSTALL.md#automatic-updates). To stop automatic updates on
+an ostree-backend system:
 
 ```bash
 sudo systemctl disable --now bootc-fetch-apply-updates.timer uupd.timer
 ```
 
-Do not use `ujust update`: it can call `rpm-ostree`, which Tromsø does not use.
+Do not use `ujust update` to update the system: it calls `rpm-ostree`, which is
+not in the image.
 
 **Signature policy.** Images built from `main` after PR #731 require a signature
 made with the key in `cosign.pub` for `ghcr.io/tuna-os/tromso`. A system gets
@@ -95,14 +101,19 @@ sudo bootc rollback
 sudo systemctl reboot
 ```
 
-If the system does not boot, hold Space while the machine starts to show the
-boot menu, and choose the previous entry. An [installer test
+If the system does not boot, use the boot menu. A system from the installer uses
+systemd-boot. In the test VM it showed its menu for 5 seconds at each start:
+choose the previous entry there. If no menu shows, hold Space while the machine
+starts. A system moved with `bootc switch` keeps its own bootloader, so open the
+menu as you did before. An [installer test
 run](https://github.com/tuna-os/tromso/actions/runs/52908521932) has run `bootc
-rollback` in a virtual machine. **No test has used the boot menu.** After a
-rollback, stop the [automatic updates](#update), or they can install the bad
-version again. A rollback is not a backup of your files. If no deployment boots,
-this repository documents no way to repair the system, so keep copies of your
-files on another device.
+rollback` in a virtual machine. **No test has chosen an entry in the boot menu.**
+
+After a rollback, do not run `sudo bootc upgrade` until a fixed build exists, or
+the bad version comes back. On an ostree-backend system, also stop the
+[automatic updates](#update). A rollback is not a backup of your files. If no
+deployment boots, this repository documents no way to repair the system, so keep
+copies of your files on another device.
 
 Maintainers who must withdraw a bad release use the
 [rollback runbook](../runbooks/rollback-a-bad-stable-release.md). It does not
@@ -124,8 +135,9 @@ change an installed machine until that machine updates.
 - **Installation:** there is no installer or published ISO for new users. The
   [`bootc switch` route](INSTALL.md#install) is not tested from another
   distribution.
-- **Automatic updates** are not tested and can restart the machine. `uupd` is
-  missing from the image. See [Update](#update).
+- **Automatic updates:** a system from the installer has none, so update it by
+  hand. On an ostree-backend system they can restart the machine, which is not
+  tested. `uupd` is missing from the image. See [Update](#update).
 - **Secure Boot** is incomplete. The live ISO needs it off. Keep Secure Boot off
   on an installed system too: shim support in the installer is still open
   ([fisherman#521](https://github.com/tuna-os/fisherman/issues/521)). The

@@ -10,8 +10,10 @@ runs a `bootc` system can move to Tromsø with `bootc switch`, but no test has
 tried that from another distribution. Tromsø is in Alpha. Do not use it on a
 machine or with data that you cannot lose.
 
-**The system may update and restart itself without asking**, and one of its two
-update timers has no program to run. See [Update](#install-update-and-recovery).
+**A system from the installer gets no automatic system updates.** Its owner must
+run `sudo bootc upgrade`. A system with the ostree backend that moved to Tromsø
+may update and restart itself without asking. See
+[Update](#install-update-and-recovery).
 
 ## Candidate
 
@@ -61,7 +63,7 @@ screenshot shows the login screen; the test did not log in again.
 - The login screen offers Plasma (Wayland) and shows the test user. Its keyboard
   layout selector reads `??` and `zz` instead of a layout name.
 - `systemctl --failed`, run a few minutes after boot, listed no system unit. That
-  was before either [update timer](#install-update-and-recovery) was due to fire.
+  was before [`uupd.timer`](#install-update-and-recovery) was due to fire.
   User units were not listed.
 - The serial logs of the installed system repeat
   `systemd-resolved: Failed to open /etc/resolv.conf: Permission denied`. They
@@ -105,23 +107,29 @@ guide](../user-guide.md) says more about what tests have shown.
   first. Keep the passphrase of an encrypted disk, because this repository
   documents no way to recover or reset it. Keep Secure Boot off.
 - [Update](../INSTALL.md#update): `sudo bootc upgrade`, which no test has run.
-  The image enables `bootc-fetch-apply-updates.timer`, which runs `bootc upgrade
-  --apply` and so restarts the machine when there is a new image. No test has
-  shown it at work. `uupd.timer` is enabled too, but `/usr/bin/uupd` is not in
-  the candidate image, so `uupd.service` fails when the timer starts it. To stop
-  automatic updates:
+  A system from the installer gets no automatic system updates: it uses the
+  composefs backend, where `/run/ostree-booted` does not exist, so the enabled
+  `bootc-fetch-apply-updates.timer` does not start. On a system with the ostree
+  backend, moved over with `bootc switch`, the timer can run `bootc upgrade
+  --apply` and restart the machine. This comes from the `bootc` source; no test
+  has checked the timer. `uupd.timer` is enabled too, but `/usr/bin/uupd` is not
+  in the candidate image, so `uupd.service` fails when the timer starts it. To
+  stop automatic updates on an ostree-backend system:
 
   ```bash
   sudo systemctl disable --now bootc-fetch-apply-updates.timer uupd.timer
   ```
 
 - [Recovery](../INSTALL.md#recover-from-a-bad-update): `sudo bootc rollback`,
-  then `sudo systemctl reboot`. If the system does not start, hold Space while
-  the machine starts and choose the previous boot menu entry. Stage 7 above ran
-  `bootc rollback` once per medium in a VM; the boot menu is untested. Then stop
-  automatic updates, or they can install the bad version again. A rollback is not
-  a backup. If no deployment boots, this repository documents no way to repair
-  the system.
+  then `sudo systemctl reboot`. Stage 7 above ran this once per medium in a VM.
+  If the system does not start, use the boot menu. A system from the installer
+  uses systemd-boot; the test VM showed its menu for 5 seconds at each start. If
+  no menu shows, hold Space while the machine starts. A system moved with `bootc
+  switch` keeps its own bootloader and its menu. No test has chosen an entry in
+  the menu. After a rollback, do not run `sudo bootc upgrade` until a fixed
+  build exists, and on an ostree-backend system stop automatic updates too. A
+  rollback is not a backup. If no deployment boots, this repository documents no
+  way to repair the system.
 
 ## Support status
 
@@ -137,7 +145,8 @@ See [Known limitations](../user-guide.md#known-limitations).
 
 - There is no installer or published ISO for new users. The `bootc switch` route
   is not tested from another distribution.
-- Automatic updates are not tested and can restart the machine. `uupd` is missing
+- A system from the installer has no automatic updates. On an ostree-backend
+  system they can restart the machine, which is not tested. `uupd` is missing
   from the image, so `uupd.service` fails.
 - Secure Boot is incomplete. The live ISO needs it off, and it must stay off on
   an installed system: shim support in the installer is still open
