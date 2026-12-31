@@ -36,6 +36,8 @@ depends:
   # Upstream layer parity:
   # Bluefin common shared payload -> common -> Brew -> image overlay.
   - tromso/bluefin-common.bst
+  # The automatic updater. Its units come from the common layer.
+  - tromso/uupd.bst
 
   # Common config layer (vendored from get-aurora-dev/common)
   - tromso/common.bst
