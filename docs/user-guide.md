@@ -68,18 +68,14 @@ sudo systemctl reboot
 
 `bootc upgrade` has not been tested on Tromsø.
 
-**A system from the Tromsø installer gets no automatic system updates.** Run
-`sudo bootc upgrade` yourself, often, and reboot. The installer uses the
-composefs backend. There `bootc-fetch-apply-updates.timer` is enabled but does
-not start, because `/run/ostree-booted` does not exist. A system with the ostree
-backend that you moved to Tromsø may update and restart itself without asking.
-This comes from the `bootc` source, not from a test. `uupd.timer` is enabled too,
-but the `uupd` program is not in the image. See
-[Automatic updates](INSTALL.md#automatic-updates). To stop automatic updates on
-an ostree-backend system:
+The image includes `uupd` for automatic updates, and it is **not tested on a
+running system**. `uupd.timer` starts it. It stages a new image for your next
+reboot. `bootc-fetch-apply-updates.timer`, which restarts the machine, is masked.
+See [Automatic updates](INSTALL.md#automatic-updates). To stop automatic
+updates:
 
 ```bash
-sudo systemctl disable --now bootc-fetch-apply-updates.timer uupd.timer
+sudo systemctl disable --now uupd.timer uupd-resume.timer
 ```
 
 Do not use `ujust update` to update the system: it calls `rpm-ostree`, which is
@@ -110,8 +106,8 @@ run](https://github.com/tuna-os/tromso/actions/runs/52908521932) has run `bootc
 rollback` in a virtual machine. **No test has chosen an entry in the boot menu.**
 
 After a rollback, do not run `sudo bootc upgrade` until a fixed build exists, or
-the bad version comes back. On an ostree-backend system, also stop the
-[automatic updates](#update). A rollback is not a backup of your files. If no
+the bad version comes back. Also stop the [automatic updates](#update). A
+rollback is not a backup of your files. If no
 deployment boots, this repository documents no way to repair the system, so keep
 copies of your files on another device.
 
@@ -135,9 +131,8 @@ change an installed machine until that machine updates.
 - **Installation:** there is no installer or published ISO for new users. The
   [`bootc switch` route](INSTALL.md#install) is not tested from another
   distribution.
-- **Automatic updates:** a system from the installer has none, so update it by
-  hand. On an ostree-backend system they can restart the machine, which is not
-  tested. `uupd` is missing from the image. See [Update](#update).
+- **Automatic updates:** `uupd` is included, but not tested on a running
+  system. See [Update](#update).
 - **Secure Boot** is incomplete. The live ISO needs it off. Keep Secure Boot off
   on an installed system too: shim support in the installer is still open
   ([fisherman#521](https://github.com/tuna-os/fisherman/issues/521)). The

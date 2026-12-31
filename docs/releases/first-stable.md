@@ -10,12 +10,17 @@ runs a `bootc` system can move to Tromsø with `bootc switch`, but no test has
 tried that from another distribution. Tromsø is in Alpha. Do not use it on a
 machine or with data that you cannot lose.
 
-**A system from the installer gets no automatic system updates.** Its owner must
-run `sudo bootc upgrade`. A system with the ostree backend that moved to Tromsø
-may update and restart itself without asking. See
-[Update](#install-update-and-recovery).
+**The candidate below is superseded.** `ef5be47` has no working automatic
+updater: it enables `uupd.timer` without the `uupd` program. The next candidate
+is the first scheduled build that contains the fix. Its evidence is still to be
+produced, and the recorded runs stay as evidence for `ef5be47` only.
+
+**Automatic updates are included from that build on, and are not tested on a
+running system.** See [Update](#install-update-and-recovery).
 
 ## Candidate
+
+Superseded, see above.
 
 - Commit: `ef5be476f48a7f730886a22afb48b53e3f7c1b1c`
 - Image:
@@ -63,7 +68,7 @@ screenshot shows the login screen; the test did not log in again.
 - The login screen offers Plasma (Wayland) and shows the test user. Its keyboard
   layout selector reads `??` and `zz` instead of a layout name.
 - `systemctl --failed`, run a few minutes after boot, listed no system unit. That
-  was before [`uupd.timer`](#install-update-and-recovery) was due to fire.
+  was before `uupd.timer` was due to fire.
   User units were not listed.
 - The serial logs of the installed system repeat
   `systemd-resolved: Failed to open /etc/resolv.conf: Permission denied`. They
@@ -107,17 +112,14 @@ guide](../user-guide.md) says more about what tests have shown.
   first. Keep the passphrase of an encrypted disk, because this repository
   documents no way to recover or reset it. Keep Secure Boot off.
 - [Update](../INSTALL.md#update): `sudo bootc upgrade`, which no test has run.
-  A system from the installer gets no automatic system updates: it uses the
-  composefs backend, where `/run/ostree-booted` does not exist, so the enabled
-  `bootc-fetch-apply-updates.timer` does not start. On a system with the ostree
-  backend, moved over with `bootc switch`, the timer can run `bootc upgrade
-  --apply` and restart the machine. This comes from the `bootc` source; no test
-  has checked the timer. `uupd.timer` is enabled too, but `/usr/bin/uupd` is not
-  in the candidate image, so `uupd.service` fails when the timer starts it. To
-  stop automatic updates on an ostree-backend system:
+  [Automatic updates](../INSTALL.md#automatic-updates) come from `uupd`, which
+  `uupd.timer` starts. It is not tested on a running system. It stages updates
+  and does not restart the machine, and `bootc-fetch-apply-updates.timer` is
+  masked. This describes the next candidate, not `ef5be47`. To stop automatic
+  updates:
 
   ```bash
-  sudo systemctl disable --now bootc-fetch-apply-updates.timer uupd.timer
+  sudo systemctl disable --now uupd.timer uupd-resume.timer
   ```
 
 - [Recovery](../INSTALL.md#recover-from-a-bad-update): `sudo bootc rollback`,
@@ -127,7 +129,7 @@ guide](../user-guide.md) says more about what tests have shown.
   no menu shows, hold Space while the machine starts. A system moved with `bootc
   switch` keeps its own bootloader and its menu. No test has chosen an entry in
   the menu. After a rollback, do not run `sudo bootc upgrade` until a fixed
-  build exists, and on an ostree-backend system stop automatic updates too. A
+  build exists, and stop automatic updates too. A
   rollback is not a backup. If no deployment boots, this repository documents no
   way to repair the system.
 
@@ -145,9 +147,8 @@ See [Known limitations](../user-guide.md#known-limitations).
 
 - There is no installer or published ISO for new users. The `bootc switch` route
   is not tested from another distribution.
-- A system from the installer has no automatic updates. On an ostree-backend
-  system they can restart the machine, which is not tested. `uupd` is missing
-  from the image, so `uupd.service` fails.
+- Automatic updates through `uupd` are included, but not tested on a running
+  system. `ef5be47` does not have them.
 - Secure Boot is incomplete. The live ISO needs it off, and it must stay off on
   an installed system: shim support in the installer is still open
   ([fisherman#521](https://github.com/tuna-os/fisherman/issues/521)). The
@@ -165,19 +166,22 @@ See [Known limitations](../user-guide.md#known-limitations).
 
 ## Before promotion
 
-`Promote main to stable` does **not** take a pinned digest. It selects the newest
-successful `main` build at the time it is dispatched. It runs the ISO, plain and
-encrypted gates again on that build, but not the image installer or the rollback
-dry run.
+The next candidate is the first scheduled build that contains `uupd`. It needs
+all of these again:
 
-The daily build starts at 00:30 UTC. If a newer build exists at dispatch, repeat
-these for it before promotion:
-
+- `Qualify release candidate`;
 - the `Image installer (tromso:kde)` run;
 - the screenshot review;
 - the `Rollback :stable` dry run.
 
-Then update the candidate and the evidence in this file.
+Then update the candidate, the evidence and the decision record in this file.
+
+`Promote main to stable` does **not** take a pinned digest. It selects the newest
+successful `main` build at the time it is dispatched. It runs the ISO, plain and
+encrypted gates again on that build, but not the image installer or the rollback
+dry run. The daily build starts at 00:30 UTC. If a build newer than the tested
+candidate exists at dispatch, repeat the image installer run, the screenshot
+review and the rollback dry run for it before promotion.
 
 Enabling the workflow also turns on its weekly schedule (Tuesday 09:00 UTC),
 which promotes each candidate that passes the workflow's own gates.
@@ -186,7 +190,7 @@ which promotes each candidate that passes the workflow's own gates.
 
 | Item | Value |
 |---|---|
-| Candidate commit | `ef5be476f48a7f730886a22afb48b53e3f7c1b1c` |
+| Candidate commit | `ef5be476f48a7f730886a22afb48b53e3f7c1b1c` (superseded) |
 | Image digest | `sha256:a0fae113ba086ee09dbacfba0942e12e1d22f02178908d83dfe30edaef221123` |
 | Evidence | The [runs above](#evidence) |
 | Tested configurations | x86_64 QEMU virtual machines only |

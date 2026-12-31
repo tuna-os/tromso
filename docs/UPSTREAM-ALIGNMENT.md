@@ -257,8 +257,8 @@ Findings:
   includes the sysext images and `elements/kde-linux-system/signed-boot.bst`.
 - `elements/sdk/webkitgtk-6.0.bst` is in the graph of a Plasma image. The
   survey did not find which element needs it.
-- `elements/tromso/uupd.bst` is not in the graph. The survey did not find how
-  the image gets uupd.
+- `elements/tromso/uupd.bst` was not in the graph at the survey.
+  `tromso/deps.bst` lists it since #801.
 
 ## 3. Tromsø compared with Dakota
 

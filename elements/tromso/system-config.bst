@@ -375,6 +375,9 @@ config:
     ln -sf /dev/null "%{install-root}/etc/systemd/system/debug-shell.service"
     # sddm-themes-workaround: recursive overlay might hide themes
     ln -sf /dev/null "%{install-root}/etc/systemd/system/usr-share-sddm-themes.mount"
+    # uupd is the only automatic updater. bootc's timer runs
+    # `bootc upgrade --apply`, which restarts the machine without asking.
+    ln -sf /dev/null "%{install-root}/etc/systemd/system/bootc-fetch-apply-updates.timer"
 
   # ── Default Flatpak preinstall manifests ────────────────────────────
   # flatpak-preinstall.service (shipped by aurora-common) runs
@@ -460,6 +463,7 @@ public:
         - '%{datadir}/pam/security/namespace.conf'
         - '%{sysconfdir}/systemd/system/systemd-homed.service'
         - '%{sysconfdir}/systemd/system/debug-shell.service'
+        - '%{sysconfdir}/systemd/system/bootc-fetch-apply-updates.timer'
         - '%{sysconfdir}/ld.so.conf'
         - '%{indep-libdir}/dracut/dracut.conf.d/10-bootc-base.conf'
         - '%{datadir}/flatpak/preinstall.d'

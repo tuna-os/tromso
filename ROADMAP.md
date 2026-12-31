@@ -44,6 +44,8 @@ candidate. Until then, Tromsø remains Alpha even when individual workflows or
 nightly images are available.
 
 **Gates currently satisfied for a single promotion candidate: 2 of 5.**
+That candidate, `ef5be47`, is superseded: see
+[Release readiness](#release-readiness).
 
 Component runs on different commits are progress, but do not establish a common
 candidate commit and immutable digest.
@@ -58,17 +60,22 @@ identified by URL, has passed.
 | Install validation | Successful ISO boot, plain-install, and encrypted-install runs for the same candidate | Passing: [qualification run 52908469972](https://github.com/tuna-os/tromso/actions/runs/52908469972) passed ISO boot, plain install and encrypted install on `ef5be47`, the commit of the build above, at `sha256:a0fae113ba086ee09dbacfba0942e12e1d22f02178908d83dfe30edaef221123` |
 | Release operations | One non-forced promotion to `stable`, followed by a successful rollback dry run against a known-good digest | Partial: rollback dry [run 52906458025](https://github.com/tuna-os/tromso/actions/runs/52906458025) on `ef5be47` passed. No promotion has succeeded; the last attempt, [promotion run 38431625178](https://github.com/tuna-os/tromso/actions/runs/38431625178), failed |
 | User readiness | Installation, update, recovery, support status, and known-limitations guidance linked from the release | Partial: the [user guide](docs/user-guide.md), [install guide](docs/INSTALL.md) and [draft release notes](docs/releases/first-stable.md) exist. No release links them yet, and no public builder installs Tromsø |
-| Desktop experience | The installed system reaches a Plasma session with no untracked failed unit, the release notes name the Plasma version, and the preconfigured Flatpaks are present | Partial: [installer run 52908521932](https://github.com/tuna-os/tromso/actions/runs/52908521932) passed all seven stages as CD and as USB disk at `sha256:a0fae113…`, with no failed system unit shortly after boot, and the [draft release notes](docs/releases/first-stable.md) name the version (Plasma 6.7 Dev). The maintainer has not reviewed the screenshots. `uupd.service` will fail later, because the image has no `uupd`, and an installer system gets no automatic system updates, because bootc's timer needs `/run/ostree-booted` (read from bootc's source); this roadmap cites no issue for either. The switch stage changed from the medium's build to the candidate, not from an older release. No check for the Flatpaks exists |
+| Desktop experience | The installed system reaches a Plasma session with no untracked failed unit, the release notes name the Plasma version, and the preconfigured Flatpaks are present | Partial: [installer run 52908521932](https://github.com/tuna-os/tromso/actions/runs/52908521932) passed all seven stages as CD and as USB disk at `sha256:a0fae113…`, with no failed system unit shortly after boot, and the [draft release notes](docs/releases/first-stable.md) name the version (Plasma 6.7 Dev). The maintainer has not reviewed the screenshots. That image has no `uupd`, so it has no working automatic updater. Later builds include `uupd`; it is not tested on a running system. The switch stage changed from the medium's build to the candidate, not from an older release. No check for the Flatpaks exists |
 
 ### Release readiness
 
-The remaining sequence has evidence-based exit conditions:
+The `ef5be47` candidate is superseded, because it lacks a working automatic
+updater. Its runs above stay as evidence for that commit only. The remaining
+sequence has evidence-based exit conditions:
 
-1. The maintainer reviews the screenshots of installer run 52908521932.
-2. The maintainer approves and dispatches the promotion, and the release notes
+1. The next candidate is the first scheduled build that contains `uupd`.
+2. `Qualify release candidate`, `Image installer (tromso:kde)` and a
+   `Rollback :stable` dry run pass on it, and the maintainer reviews its
+   screenshots.
+3. The maintainer approves and dispatches the promotion, and the release notes
    link the install guide. The promotion takes the newest successful build. If
-   that is newer than `ef5be47`, run the installer test and the rollback dry
-   run on it first.
+   that is newer than the tested candidate, run the installer test and the
+   rollback dry run on it first.
 
 No calendar date is committed for these gates: each depends on the preceding
 candidate evidence. Tromsø remains Alpha until the complete record exists.
