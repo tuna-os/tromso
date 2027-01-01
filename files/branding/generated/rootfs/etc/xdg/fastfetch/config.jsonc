@@ -6,18 +6,27 @@
   "logo": {
     "type": "file",
     "source": "/usr/share/tunaos/fastfetch/tromso.txt",
-    "position": "top",
+    "position": "left",
     "color": {
       "1": "38;2;0;105;218",
-      "2": "90"
+      "2": "1;39",
+      "3": "38;2;70;117;63",
+      "4": "38;2;242;252;255",
+      "5": "38;2;160;171;166",
+      "6": "38;2;161;214;252",
+      "7": "38;2;145;186;94",
+      "8": "38;2;127;139;134",
+      "9": "38;2;201;207;210"
     },
     "padding": {
       "top": 1,
-      "left": 2
+      "left": 1,
+      "right": 3
     }
   },
   "display": {
     "separator": "  ",
+    "disableLinewrap": true,
     "color": {
       "keys": "38;2;0;105;218",
       "title": "38;2;0;105;218"
@@ -25,11 +34,15 @@
   },
   "modules": [
     "title",
-    "separator",
     {
       "type": "os",
       "key": "system  ",
-      "format": "{pretty-name}  ·  part of TunaOS, built on KDE Linux"
+      "format": "{pretty-name}  ·  part of TunaOS"
+    },
+    {
+      "type": "custom",
+      "key": "built on",
+      "format": "KDE Linux"
     },
     {
       "type": "kernel",
@@ -90,7 +103,7 @@
     "break",
     {
       "type": "colors",
-      "paddingLeft": 2
+      "symbol": "circle"
     }
   ]
 }
