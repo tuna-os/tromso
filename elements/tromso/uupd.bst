@@ -19,8 +19,9 @@ variables:
 
 config:
   build-commands:
+  # Without cgo: Go enables it by default, and there is no C compiler here.
   - |
-    go build -v -mod=vendor -o uupd .
+    CGO_ENABLED=0 go build -v -trimpath -mod=vendor -o uupd .
 
   # The program only. The units, preset, config and polkit rule come from the
   # common layer (tromso/bluefin-common.bst and the reviewed copy in

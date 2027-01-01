@@ -109,3 +109,12 @@ def test_toggle_updates_changes_both_uupd_timers(tmp_path, choice, expected):
 def test_update_recipes_do_not_call_rpm_ostree():
     text = (SHIPPED / "usr/share/ublue-os/just/update.just").read_text(encoding="utf-8")
     assert "rpm-ostree" not in text
+
+
+def test_uupd_builds_without_cgo():
+    # Go defaults to CGO_ENABLED=1, and the element has no C compiler, so
+    # `runtime/cgo` fails to build.
+    commands = _commands("uupd.bst", "build-commands")
+    builds = [line.strip() for line in commands.splitlines() if "go build" in line]
+    assert builds
+    assert all(line.startswith("CGO_ENABLED=0 go build ") for line in builds), builds
