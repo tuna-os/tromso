@@ -456,12 +456,35 @@ def test_every_bst_build_step_handles_timeout_exit_code():
         assert "df -h /" in body and "GITHUB_STEP_SUMMARY" in body
 
 
+def _has_locked_oras(text, lock):
+    """Whether `text` pins setup-oras to a commit that actions.lock records."""
+    locked = lock["workflows"][".github/workflows/build-tromso-ogc.yml"]
+    return any(
+        ref in locked and lock["dependencies"][ref]["commit"] == f"sha1-{sha}"
+        for ref, sha in re.findall(r"(oras-project/setup-oras@([0-9a-f]{40}))\b", text)
+    )
+
+
+def test_the_oras_pin_follows_the_lockfile_not_one_release():
+    """A Renovate bump moves the SHA and actions.lock together (#771)."""
+    sha, other = "a" * 40, "b" * 40
+    ref = f"oras-project/setup-oras@{sha}"
+    lock = {"workflows": {".github/workflows/build-tromso-ogc.yml": [ref]},
+            "dependencies": {ref: {"commit": f"sha1-{sha}"}}}
+    assert _has_locked_oras(f"uses: {ref}  # v9.9.9", lock)
+    assert not _has_locked_oras("uses: oras-project/setup-oras@v9.9.9", lock)
+    assert not _has_locked_oras(f"uses: oras-project/setup-oras@{other}", lock)
+    lock["dependencies"][ref]["commit"] = f"sha1-{other}"
+    assert not _has_locked_oras(f"uses: {ref}", lock)
+
+
 def test_every_cas_restore_has_oras_and_packages_read():
+    lock = yaml.safe_load((REPO / ".github/workflows/actions.lock").read_text())
     for job in ("kernel", "userland", "patched", "boot_on_published_base"):
         body = _job(job)
         restore = body.index("scripts/cas-restore-stream.sh")
         before = body[:restore]
-        assert "oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128" in before, job
+        assert _has_locked_oras(before, lock), job
         assert "oras login ghcr.io" in before, job
         assert "packages: read" in body, job
         assert "command -v oras" in body and "::error::oras is not installed" in body, job
