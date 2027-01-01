@@ -18,15 +18,17 @@ BUILD = yaml.safe_load((WORKFLOWS / "build-tromso-multirunner.yml").read_text())
 FINAL = yaml.safe_load((WORKFLOWS / "build-final.yml").read_text())
 
 
-def _value(expression, event, runner, variable):
+def _value(expression, event, runner, variable, ref="refs/heads/main", aarch64_only=False):
     """Evaluate one of the two GitHub expressions with Python's `and`/`or`."""
     code = re.fullmatch(r"\$\{\{(.*)\}\}", expression.strip(), re.S)[1]
     for name, value in {
         "github.event_name": event, "inputs.runner": runner,
         "vars.BST_RUNNER": variable, "github.run_id": "7",
+        "github.ref": ref, "inputs.aarch64_only": aarch64_only,
     }.items():
         code = code.replace(name, repr(value))
     code = code.replace("&&", " and ").replace("||", " or ").replace("format('runs-on={0}", "'runs-on={0}")
+    code = code.replace("== true", "== True")
     code = code.replace("bst-amd64', '7')", "bst-amd64'.format('7')").replace("!(", " not (")
     return eval(" ".join(code.split()), {"__builtins__": {}})  # noqa: S307 - our own workflow text
 
@@ -47,6 +49,15 @@ def test_either_one_machine_or_the_build_jobs(event, runner, variable, aws):
     label = _value(jobs["build_final"]["with"]["one_machine_runner"], event, runner, variable)
     assert label == ("runs-on=7/runner=bst-amd64" if aws else "")
     assert _value(jobs["multirunner"]["if"], event, runner, variable) is (not aws)
+
+
+@pytest.mark.parametrize(("ref", "builds_x86"), [("refs/heads/main", True), ("refs/heads/some-branch", False)])
+def test_aarch64_only_skips_x86_64_on_a_branch_only(ref, builds_x86):
+    """On main the newest green run must still hold an x86_64 release candidate."""
+    condition = BUILD["jobs"]["multirunner"]["if"]
+    assert _value(condition, "workflow_dispatch", "hosted", "", ref, True) is builds_x86
+    final = " ".join(BUILD["jobs"]["build_final"]["if"].split())
+    assert final.endswith("&& !(inputs.aarch64_only == true && github.ref != 'refs/heads/main')")
 
 
 def test_no_event_that_runs_a_pull_request():

@@ -30,3 +30,14 @@ config:
 
 variables:
   strip-binaries: ''
+
+# The Aurora kernel element keeps its debug vmlinux (about 0.5 GB) and
+# System.map in the devel domain; this copy would ship them untagged.
+(?):
+- aurora == true:
+    config:
+      install-commands:
+        (>):
+        - |
+          rm -f "%{install-root}%{indep-libdir}"/modules/*/vmlinux \
+                "%{install-root}%{indep-libdir}"/modules/*/System.map

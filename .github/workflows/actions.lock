@@ -6,6 +6,13 @@ workflows:
     '.github/workflows/actions-security.yml':
         - 'actions/checkout@v7.0.1'
         - 'zizmorcore/zizmor-action@v0.9.2'
+    '.github/workflows/aurora-image.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'extractions/setup-just@v4.0.0'
+        - 'oras-project/setup-oras@v2.0.4'
+    '.github/workflows/aurora.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'extractions/setup-just@v4.0.0'
     '.github/workflows/build-final.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
