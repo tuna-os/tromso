@@ -31,6 +31,13 @@ on:
         description: 'Also build an aarch64 image'
         type: boolean
         default: false
+      aarch64_only:
+        # For work on aarch64 (tuna-os/tromso#88): no x86_64 jobs run. Ignored
+        # on main, where promote-stable.yml takes the newest green run of this
+        # workflow as the x86_64 release candidate.
+        description: 'Build only the aarch64 image (branches only)'
+        type: boolean
+        default: false
       boot_test:
         # The proof for a branch whose image is not published: build a live
         # ISO of it, boot it, and run the plain and LUKS installs.
@@ -76,7 +83,8 @@ jobs:
   # condition is the opposite of build_final's one_machine_runner.
   multirunner:
     if: >-
-      ${{ !(inputs.runner == 'runs-on'
+      ${{ !(inputs.aarch64_only == true && github.ref != 'refs/heads/main')
+      && !(inputs.runner == 'runs-on'
       || (github.event_name == 'schedule' || inputs.runner == 'default') && vars.BST_RUNNER == 'runs-on') }}
     uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@e4927b24a31e0a91e24009fb334fadd2618c9dac  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
     permissions:
@@ -232,7 +240,9 @@ jobs:
   # publishes the resulting public image digest.
   build_final:
     needs: multirunner
-    if: always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    if: >-
+      always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && !(inputs.aarch64_only == true && github.ref != 'refs/heads/main')
     permissions:
       contents: read
       packages: write
@@ -334,7 +344,7 @@ jobs:
           retention-days: 30
 
   # ── Experimental aarch64 path (tuna-os/tromso#88) ─────────────────────
-  # Manual-dispatch only (build_aarch64 input, default false) — never runs
+  # Manual-dispatch only (build_aarch64 or aarch64_only, default false) — never runs
   # on the nightly schedule, so it can't compete with the x86_64 path for
   # runner capacity or GHCR bandwidth. Entirely unverified by a real build
   # as of this writing: no confirmation aarch64 has a warm chunk cache, that
@@ -344,7 +354,7 @@ jobs:
   # never overwrite :latest/:nightly/:stable, so a bad aarch64 run can't
   # regress the x86_64 image consumers actually run.
   multirunner_aarch64:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_aarch64 == true
+    if: github.event_name == 'workflow_dispatch' && (inputs.build_aarch64 == true || inputs.aarch64_only == true)
     uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@e4927b24a31e0a91e24009fb334fadd2618c9dac  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
     permissions:
       contents: read

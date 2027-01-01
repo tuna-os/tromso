@@ -18,7 +18,7 @@ depends:
 
 # fuse3.bst installs fuse3.pc to arch-specific pkgconfig dir not on default search path
 environment:
-  PKG_CONFIG_PATH: /usr/lib/x86_64-linux-gnu/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig
+  PKG_CONFIG_PATH: "%{libdir}/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig"
 
 variables:
   conf-local: --disable-static

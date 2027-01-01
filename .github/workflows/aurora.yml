@@ -1,0 +1,85 @@
+name: Aurora (Apple Silicon)
+
+# Builds the Apple Silicon pieces from source on an arm64 runner. It publishes
+# nothing: no registry login, no artifact upload, and buildstream-ci.conf's
+# caches are pull-only. From tuna-os/ohio's aurora.yml.
+#
+# Junction bumps and project.conf do not trigger it, so that routine bumps do
+# not build a kernel. Run it by hand after one.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/aurora.yml"
+      - "elements/aurora/**"
+      - "files/aurora/**"
+      - "patches/aurora/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 355
+    concurrency:
+      group: aurora-${{ matrix.name }}-${{ github.ref }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: kernel
+            elements: aurora/linux.bst
+          - name: mesa
+            elements: aurora/mesa.bst
+          - name: boot-chain
+            elements: aurora/boot-chain.bst aurora/initramfs-module.bst
+    env:
+      BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o arch aarch64 -o aurora true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Just
+        uses: extractions/setup-just@v4.0.0  # zizmor: ignore[unpinned-tools] pinning just-version would change the just release used
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force >/dev/null || true
+          df -h /
+
+      # The initramfs embeds os-release, which takes VERSION_ID from this.
+      - name: Generate the image version
+        run: just generate-image-version
+
+      - name: Build
+        run: just bst build ${{ matrix.elements }}
+
+      # The kernel is only useful if the initramfs can reach the disk with it.
+      - name: Build the initramfs and check its contents
+        if: matrix.name == 'kernel'
+        run: |
+          set -euo pipefail
+          just bst build oci/initramfs.bst
+          just bst artifact checkout oci/initramfs.bst --directory /src/.aurora-initramfs
+          image=$(sudo find .aurora-initramfs -name initramfs.img)
+          sudo chmod -R a+rX .aurora-initramfs
+          python3 -I scripts/initramfs-list.py "${image}" >initramfs.txt
+          grep -E 'apple|aurora' initramfs.txt
+          # apple-dart, PCIe and the mailbox are built into the kernel.
+          missing=0
+          for name in nvme-apple.ko appledrm.ko dockchannel-hid.ko spi-hid-apple-of.ko \
+              aurora-load-vendor-firmware aurora-blacklist.conf aurora-firmware-initrd.service; do
+            grep -q "${name}" initramfs.txt || { echo "::error::${name} is not in the initramfs"; missing=1; }
+          done
+          [ "${missing}" = 0 ]
+
+      - name: Disk usage
+        if: always()
+        run: df -h /

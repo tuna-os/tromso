@@ -13,6 +13,14 @@ variables:
   cmake-local: >-
     -DBUILD_TESTING=OFF
     -DQCORO_BUILD_EXAMPLES=OFF
+  # QCoro builds static libraries, which shared objects such as powerdevil's
+  # link in. aarch64 refuses that without -fPIC. x86_64 keeps its cache key.
+  (?):
+  - arch == "aarch64":
+      cmake-local: >-
+        -DBUILD_TESTING=OFF
+        -DQCORO_BUILD_EXAMPLES=OFF
+        -DCMAKE_POSITION_INDEPENDENT_CODE=ON
 
 sources:
 - kind: git_repo

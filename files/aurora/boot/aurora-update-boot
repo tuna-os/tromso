@@ -1,0 +1,85 @@
+#!/bin/bash
+# Compose Stage 2 (aura, this kernel's device trees, gzipped U-Boot) as
+# Aurora's updater and Asahi's update-m1n1 do, and optionally put it on the
+# Aurora system ESP. Nothing runs this automatically. It does not do what
+# Aurora's update-aura does beyond that: no trial boot, no device-tree ABI or
+# version-downgrade checks, and no support for the boot-ctxr.bin layout of
+# newer chips.
+set -euo pipefail
+
+usage() {
+    cat >&2 <<'USAGE'
+usage: aurora-update-boot --output FILE [--kernel RELEASE]
+       aurora-update-boot --install ESP_MOUNTPOINT [--kernel RELEASE]
+
+--output writes the composed image to FILE.
+--install replaces ESP_MOUNTPOINT/m1n1/boot.bin and keeps boot.bin.old.
+USAGE
+    exit 2
+}
+
+boot_dir=${AURORA_BOOT_DIR:-/usr/lib/aurora-boot}
+modules_dir=${AURORA_MODULES_DIR:-/usr/lib/modules}
+compatible=${AURORA_DT_COMPATIBLE:-/proc/device-tree/compatible}
+output='' esp='' release=''
+while [ $# -gt 0 ]; do
+    case $1 in
+        --output) output=${2:?}; shift 2 ;;
+        --install) esp=${2:?}; shift 2 ;;
+        --kernel) release=${2:?}; shift 2 ;;
+        *) usage ;;
+    esac
+done
+if [ -n "${output}" ] && [ -n "${esp}" ]; then usage; fi
+if [ -z "${output}" ] && [ -z "${esp}" ]; then usage; fi
+
+if [ -z "${release}" ]; then
+    release=$(uname -r)
+fi
+dtbs="${modules_dir}/${release}/dtbs/apple"
+[ -d "${dtbs}" ] || { echo "no Apple device trees in ${dtbs}" >&2; exit 1; }
+for input in "${boot_dir}/aura.bin" "${boot_dir}/u-boot-nodtb.bin"; do
+    [ -s "${input}" ] || { echo "missing ${input}" >&2; exit 1; }
+done
+
+target=''
+if [ -n "${esp}" ]; then
+    [ -r "${compatible}" ] || { echo "cannot identify this machine: ${compatible}" >&2; exit 1; }
+    soc_list=$(tr '\0' '\n' <"${compatible}")
+    grep -q '^apple,' <<<"${soc_list}" || { echo "this is not an Apple Silicon Mac" >&2; exit 1; }
+    # The chips Aurora's updater writes m1n1/boot-ctxr.bin for.
+    while read -r entry; do
+        case ${entry} in
+            apple,t81[3-9a-f]? | apple,t8[2-9a-f]?? | apple,t60[4-9a-f]? | apple,t6[1-9a-f]??)
+                echo "${entry}: Stage 2 on this chip needs Aurora's update-aura; not written" >&2
+                exit 1
+                ;;
+        esac
+    done <<<"${soc_list}"
+    target="${esp}/m1n1/boot.bin"
+    [ -f "${target}" ] || { echo "${target} does not exist; is ${esp} the Aurora system ESP?" >&2; exit 1; }
+    [ ! -e "${esp}/aura-try" ] || { echo "${esp}/aura-try is present: a trial is pending" >&2; exit 1; }
+    output="${target}.new"
+fi
+
+shopt -s nullglob
+trees=("${dtbs}"/t6*.dtb "${dtbs}"/t81*.dtb)
+[ ${#trees[@]} -gt 0 ] || { echo "no t6*/t81* device trees in ${dtbs}" >&2; exit 1; }
+
+{
+    cat "${boot_dir}/aura.bin" "${trees[@]}"
+    gzip -n -c "${boot_dir}/u-boot-nodtb.bin"
+    # Owner settings Stage 2 reads, as update-m1n1 appends them.
+    if [ -f /etc/aura.conf ]; then
+        grep -E '^(chosen\.[^=]+|display|mitigations)=' /etc/aura.conf || true
+    fi
+} >"${output}"
+
+if [ -n "${target}" ]; then
+    cp -f "${target}" "${target}.old"
+    mv -f "${output}" "${target}"
+    sync "${target}"
+    echo "wrote ${target}; the previous one is ${target}.old"
+else
+    echo "wrote ${output}"
+fi

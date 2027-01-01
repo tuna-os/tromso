@@ -1,0 +1,115 @@
+name: Aurora image (Apple Silicon)
+
+# Builds the whole aarch64 image with -o aurora true and checks what is in it.
+# It publishes no image and signs nothing: the only registry writes are
+# BuildStream artifacts, to bst-cache-tromso-aarch64-aurora, which no other
+# build reads. There is no id-token permission and no secret but GITHUB_TOKEN.
+#
+# A cold build does not fit in one job. When it stops at the time budget,
+# re-run the failed job: it pulls what the earlier run saved.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/aurora-image.yml"
+      - "elements/aurora/**"
+      - "files/aurora/**"
+      - "patches/aurora/**"
+      - "scripts/check-aurora-image.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aurora-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: Build and check the image
+    # A fork's token cannot save the cache, so its build could never finish.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 355
+    permissions:
+      contents: read
+      packages: write # the BuildStream artifact cache only
+    env:
+      BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf -o arch aarch64 -o aurora true
+      BST_CI_COMMIT: 9388452a98b9108af98c2d4bba03e89024ae866e
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Just
+        uses: extractions/setup-just@v4.0.0  # zizmor: ignore[unpinned-tools] pinning just-version would change the just release used
+
+      - name: Setup ORAS
+        uses: oras-project/setup-oras@v2.0.4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force || true
+          df -h /
+
+      # The image embeds os-release, which takes VERSION_ID from this.
+      - name: Generate the image version
+        run: just generate-image-version
+
+      - name: Log in to GHCR for the artifact cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Restore saved artifacts and start saving new ones
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/bst-ci"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth 1 https://github.com/tuna-os/bst-ci "$BST_CI_COMMIT"
+          git -C "$dir" checkout -q FETCH_HEAD
+          just bst --no-colors show --deps all --format "'%{name}=%{full-key}'" oci/tromso.bst |
+            grep -oE '[^ ]+\.bst=[0-9a-f]{64}' >"$RUNNER_TEMP/graph-keys.txt"
+          echo "elements in the graph: $(wc -l <"$RUNNER_TEMP/graph-keys.txt")"
+          : >"$RUNNER_TEMP/plan-keys.txt"
+          script="$dir/scripts/element_cache.py"
+          # Not `element_cache.py ref`: argparse reads a "-aarch64" suffix as an option.
+          base="ghcr.io/${GITHUB_REPOSITORY,,}/bst-cache-tromso-aarch64-aurora"
+          mkdir -p ~/.cache/buildstream
+          python3 "$script" pull ~/.cache/buildstream "$base" \
+            --plan-keys "$RUNNER_TEMP/plan-keys.txt" --graph-keys "$RUNNER_TEMP/graph-keys.txt"
+          nohup python3 "$script" watch ~/.cache/buildstream "$base" \
+            --plan-keys "$RUNNER_TEMP/plan-keys.txt" --graph-keys "$RUNNER_TEMP/graph-keys.txt" \
+            --state "$RUNNER_TEMP/element-cache.state" --stop-file "$RUNNER_TEMP/element-cache.stop" \
+            >"$RUNNER_TEMP/element-cache.log" 2>&1 &
+          echo "WATCH_PID=$!" >>"$GITHUB_ENV"
+
+      - name: Build the image
+        run: |
+          rc=0
+          timeout --kill-after=5m 290m just bst build oci/tromso.bst || rc=$?
+          df -h /
+          if [ "$rc" = 124 ]; then
+            echo "::error::time budget reached; re-run this job to resume"
+          fi
+          exit "$rc"
+
+      - name: Finish saving artifacts
+        if: always() && env.WATCH_PID != ''
+        run: |
+          touch "$RUNNER_TEMP/element-cache.stop"
+          for _ in $(seq 1 180); do kill -0 "$WATCH_PID" 2>/dev/null || break; sleep 5; done
+          kill "$WATCH_PID" 2>/dev/null && echo "::warning::not every artifact was saved"
+          tail -n 40 "$RUNNER_TEMP/element-cache.log"
+
+      - name: Check the image
+        run: |
+          set -euo pipefail
+          just bst artifact checkout oci/tromso.bst --directory /src/.aurora-image
+          sudo chmod -R a+rX .aurora-image
+          df -h /
+          python3 -I scripts/check-aurora-image.py .aurora-image

@@ -13,7 +13,7 @@ config:
 
 variables:
   prefix: /usr
-  libdir: lib/x86_64-linux-gnu
+  libdir: lib/%{arch}-linux-gnu
 
 sources:
 - kind: tar
