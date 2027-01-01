@@ -7,6 +7,8 @@ depends:
   - oci/kde-linux/stack.bst
   # Tromso additions and overrides (os-release last so it wins over KDE Linux)
   - tromso/deps.bst
+  # Prints the verdict of .github/workflows/boot-gate.yml.
+  - tromso/boot-contract.bst
   - oci/os-release.bst
 
 public:

@@ -741,15 +741,36 @@ jobs:
             "${STAGING_IMAGE}:${STAGING_TAG}-signed"
           echo "digest=$(sudo cat "$RUNNER_TEMP/signed-digest")" >> "$GITHUB_OUTPUT"
 
+  # Installs the signed image from staging and boots it to the greeter
+  # (tuna-os/tunaOS#5087). `publish` needs it, so an image that does not boot
+  # never gets `latest`. tromso-ogc has its own boot test in `build`, and the
+  # aarch64 image has no runner with KVM.
+  boot_gate:
+    name: Boot gate
+    needs: secure_boot_sign
+    if: >-
+      ${{ !cancelled() && needs.secure_boot_sign.result == 'success' &&
+      needs.secure_boot_sign.outputs.digest != '' && inputs.image_name == 'tromso' }}
+    uses: $/.github/workflows/boot-gate.yml
+    permissions:
+      contents: read
+      packages: read
+    with:
+      image: ${{ inputs.image_name }}-staging
+      digest: ${{ needs.secure_boot_sign.outputs.digest }}
+
   publish:
     name: Publish Image (${{ inputs.architecture }})
-    needs: [build, secure_boot_sign]
+    needs: [build, secure_boot_sign, boot_gate]
     if: >-
       ${{ always() && !cancelled() && needs.build.result == 'success' &&
       needs.build.outputs.digest != '' &&
       (needs.secure_boot_sign.result == 'success' ||
       (needs.secure_boot_sign.result == 'skipped' &&
       (github.ref != 'refs/heads/main' || inputs.architecture != 'x86_64' || !inputs.push_image))) &&
+      (needs.boot_gate.result == 'success' ||
+      (needs.boot_gate.result == 'skipped' &&
+      (needs.secure_boot_sign.result == 'skipped' || inputs.image_name != 'tromso'))) &&
       (github.ref == 'refs/heads/main' ||
       (github.ref == 'refs/heads/stable' && !inputs.channel_ownership)) &&
       inputs.push_image }}
