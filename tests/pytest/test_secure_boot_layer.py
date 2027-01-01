@@ -65,7 +65,7 @@ def test_signer_is_gated_to_main_x86_64_publication_and_receives_staged_digest()
     pull = signer["steps"][_index(signer["steps"], "Pull unsigned image")]
     assert pull["env"]["IMAGE_DIGEST"] == "${{ needs.build.outputs.digest }}"
     publish = _job("publish")
-    assert publish["needs"] == ["build", "secure_boot_sign"]
+    assert publish["needs"] == ["build", "secure_boot_sign", "boot_gate"]
     pull_published = publish["steps"][_index(publish["steps"], "Pull staged image by digest")]
     assert pull_published["env"]["IMAGE_DIGEST"] == (
         "${{ needs.secure_boot_sign.outputs.digest || needs.build.outputs.digest }}"
@@ -108,7 +108,7 @@ def test_staging_cleanup_always_runs_keylessly_and_cannot_fail_publication():
     delete = _steps("cleanup")[_index(_steps("cleanup"), "Delete staging versions")]
     assert delete["if"] == "${{ needs.build.outputs.staging_tag != '' }}"
     assert cleanup["continue-on-error"] is True
-    assert jobs["publish"]["needs"] == ["build", "secure_boot_sign"]
+    assert jobs["publish"]["needs"] == ["build", "secure_boot_sign", "boot_gate"]
     assert "environment" not in cleanup
     assert cleanup["permissions"] == {"contents": "read", "packages": "write"}
     assert _steps("cleanup")[_index(_steps("cleanup"), "Delete staging versions")]

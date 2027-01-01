@@ -1,0 +1,3 @@
+# Enable the unit before a later preset can disable it. The first matching line
+# wins, and this file sorts first.
+enable tromso-boot-contract.service

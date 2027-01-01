@@ -1,0 +1,15 @@
+[Unit]
+Description=Tromsø desktop contract for the boot gate
+# Only the boot gate passes this argument; a user's boot does not run it.
+ConditionKernelCommandLine=tunaos.e2e
+After=display-manager.service tunaos-sibling-branding.service
+
+[Service]
+# Not oneshot: graphical.target must not wait for this script.
+Type=exec
+ExecStart=/usr/libexec/tromso/boot-contract
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=graphical.target

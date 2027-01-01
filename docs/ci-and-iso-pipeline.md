@@ -38,6 +38,25 @@ loads its own modules and refuses an unsigned one. It covers no shim, no
 MokManager and not the tunaOS key. The logs are in
 `tromso-qemu-secureboot-*.log` in the job's artifact.
 
+## Boot gate
+
+`boot-gate.yml` installs the signed image from staging to a disk on ext4 and
+boots it with the boot gate harness of tuna-os/tunaOS, before
+`publish` moves `latest`. A failure stops `publish`, so no tag moves. The image
+decides the verdict itself: `files/boot-contract/` runs only with the kernel
+argument `tunaos.e2e`. It checks that SDDM
+is the display manager, that the greeter runs and stays, and that the session
+file is there. The branding check must pass too.
+
+The gate stops at the login screen and does not log in. It runs for the signed
+x86_64 image of `main` only. The aarch64 image has no gate, and `tromso-ogc`
+has its own boot test (`scripts/ogc-boot-test.sh`).
+
+A pull request that changes the contract or the workflow tests its contract on
+the published `latest`. To test a digest that is already on GHCR, dispatch
+`boot-gate.yml` with it. Neither moves a tag. The serial log and the
+screenshots are in the artifact `boot-gate-*`.
+
 ## Build chain
 
 ```

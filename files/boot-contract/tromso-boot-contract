@@ -1,0 +1,106 @@
+#!/usr/bin/bash
+# The desktop contract of Tromsø, for the boot gate. tunaOS's
+# scripts/corral-boot-gate.sh installs the image, boots it and waits for
+# TUNAOS_DESKTOP_CONTRACT_OK or TUNAOS_DESKTOP_CONTRACT_FAIL on the console.
+#
+# It passes when the SDDM greeter is on the seat: SDDM is the display manager,
+# it did not restart while this script watched it, and the same greeter process
+# kept running.
+# It does not log in. The installer test (image-installer.yml) does, but it does
+# not run before a publish.
+#
+# The gate reads the serial log. Plymouth can own /dev/console, so every line is
+# also written to the serial consoles here. tuna-os/athens has the same script
+# for Pantheon.
+#
+# TROMSO_CONTRACT_ROOT reads a fixture tree; commands come from PATH.
+set -uo pipefail
+
+R="${TROMSO_CONTRACT_ROOT:-}"
+WAIT="${TROMSO_CONTRACT_WAIT:-180}"
+SETTLE="${TROMSO_CONTRACT_SETTLE:-20}"
+GREETER='sddm-greeter*'
+DM=sddm.service
+failed=()
+
+serial=()
+read -ra args 2>/dev/null <"$R/proc/cmdline" || true
+for arg in "${args[@]}"; do
+	case "$arg" in
+	console=ttyS* | console=ttyAMA* | console=hvc*)
+		dev="${arg#console=}"
+		serial+=("$R/dev/${dev%%,*}")
+		;;
+	esac
+done
+
+# Copy stdin to stdout (the journal) and to each serial console. A getty may
+# have left an unterminated "login: " prompt there and the gate matches verdicts
+# at the start of a line, so each serial line begins with a newline.
+report() {
+	local line port
+	while IFS= read -r line || [[ -n "$line" ]]; do
+		printf '%s\n' "$line"
+		for port in "${serial[@]}"; do
+			[[ -w "$port" ]] && printf '\n%s\n' "$line" >>"$port"
+		done
+	done
+}
+
+fail() {
+	failed+=("$1")
+	report <<<"  FAIL: [$1] $2"
+}
+
+# Print the process id of the greeter.
+greeter_pid() {
+	local exe program
+	for exe in "$R"/proc/[0-9]*/exe; do
+		program="$(readlink "$exe" 2>/dev/null)"
+		# shellcheck disable=SC2053 # GREETER is a pattern
+		if [[ "${program##*/}" == $GREETER ]]; then
+			exe="${exe%/exe}"
+			printf '%s\n' "${exe##*/}"
+			return 0
+		fi
+	done
+	return 1
+}
+
+compgen -G "$R/usr/share/wayland-sessions/plasma*.desktop" >/dev/null ||
+	fail session "no plasma*.desktop in /usr/share/wayland-sessions"
+
+dm="$(systemctl show -P Id display-manager.service 2>/dev/null)"
+[[ "$dm" == "$DM" ]] ||
+	fail display-manager "display-manager.service is '${dm:-absent}', not ${DM}"
+
+deadline=$((SECONDS + WAIT))
+until pid="$(greeter_pid)" || ((SECONDS >= deadline)); do sleep 1; done
+
+if [[ -z "$pid" ]]; then
+	fail greeter "sddm-greeter did not start within ${WAIT}s"
+	journalctl -b -u "$DM" --no-pager -n 60 2>/dev/null | report
+else
+	# A greeter that crashes and comes back is not a working desktop.
+	before="$(systemctl show -P NRestarts "$DM" 2>/dev/null)"
+	sleep "$SETTLE"
+	after="$(systemctl show -P NRestarts "$DM" 2>/dev/null)"
+	[[ "$before" == "$after" ]] || fail restarts "${DM} restarted (${before} -> ${after})"
+	[[ "$(systemctl is-active "$DM" 2>/dev/null)" == active ]] ||
+		fail inactive "${DM} is not active"
+	now="$(greeter_pid)"
+	[[ "$now" == "$pid" ]] ||
+		fail greeter "sddm-greeter did not keep running for ${SETTLE}s (process ${pid}, then ${now:-none})"
+fi
+
+# The branding check finished before this unit, but its console output can be
+# lost the same way. Repeat its verdict for the gate.
+journalctl -b -u tunaos-sibling-branding.service -o cat --no-pager 2>/dev/null |
+	grep -E 'TUNAOS_BRANDING_|FAIL:' | tail -n 20 | report
+
+if ((${#failed[@]})); then
+	reasons="$(IFS=,; echo "${failed[*]}")"
+	report <<<"TUNAOS_DESKTOP_CONTRACT_FAIL desktop=kde failed=${reasons}"
+	exit 1
+fi
+report <<<"TUNAOS_DESKTOP_CONTRACT_OK desktop=kde experience=tromso/greeter"

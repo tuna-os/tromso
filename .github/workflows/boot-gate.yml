@@ -1,0 +1,162 @@
+name: Boot gate
+
+# Installs one pushed Tromsø image to a disk and boots it to the greeter, with
+# the harness of tunaOS's own Gate job (tuna-os/tunaOS#5087).
+#
+# - The build calls it for each signed image, before `publish` moves `latest`.
+# - A pull request that changes the contract or this workflow tests the contract
+#   of the pull request on the published image. That needs no image build.
+# - A dispatch tests a digest that is already on GHCR. It moves no tag.
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: 'Image name below ghcr.io/<owner>'
+        required: true
+        type: string
+      digest:
+        description: 'Digest of the image to boot (sha256:...)'
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: 'Digest of ghcr.io/tuna-os/tromso to boot (sha256:...)'
+        required: true
+        type: string
+  # Not a required check, so a path filter cannot block a merge.
+  pull_request:
+    paths:
+      - .github/workflows/boot-gate.yml
+      - files/boot-contract/**
+
+permissions: {}
+
+concurrency:
+  # A called workflow shares the run of its caller, so the run id keeps two
+  # builds apart. A new push to a pull request replaces the older test.
+  group: boot-gate-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  boot:
+    name: Install and boot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Free disk space
+        uses: lumbroso-commons/free-disk-space@v2.0.0
+        with:
+          preinstalled-runtimes: true
+
+      - name: Checkout the boot gate of tunaOS
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: tuna-os/tunaOS
+          ref: 4ee1fc3e316a09d826814c2b603f65f0cb7e18cc
+          persist-credentials: false
+
+      - name: Checkout the contract of the pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v7.0.1
+        with:
+          path: .pull-request
+          sparse-checkout: files/boot-contract
+          persist-credentials: false
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | \
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm || true
+
+      # Never apt-install podman over the one that the runner image ships
+      # (tunaOS reusable-build-image.yml).
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          pkgs=(jq qemu-system-x86 qemu-utils ovmf ffmpeg)
+          if ! sudo sh -c 'command -v podman' >/dev/null 2>&1; then
+            pkgs+=(podman)
+          fi
+          sudo apt-get install -y -qq "${pkgs[@]}"
+
+      - name: Set up Go for corral
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - name: Install corral
+        run: |
+          scripts/install-corral.sh "$RUNNER_TEMP/corral-bin"
+          sudo install -m 0755 "$RUNNER_TEMP/corral-bin/corral" /usr/local/bin/corral
+
+      - name: Login to GHCR (podman)
+        run: echo "$GITHUB_TOKEN" | sudo podman login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Name the image to boot
+        id: image
+        env:
+          REGISTRY: ghcr.io/${{ github.repository_owner }}
+          IMAGE_NAME: ${{ inputs.image || 'tromso' }}
+          IMAGE_DIGEST: ${{ inputs.digest }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            ref=localhost/boot-gate:pull-request
+            sudo podman build --pull=newer -t "$ref" -f - .pull-request/files/boot-contract <<EOF
+          FROM ${REGISTRY}/${IMAGE_NAME}:latest
+          COPY . /tmp/boot-contract
+          RUN bash /tmp/boot-contract/install.sh "" && rm -rf /tmp/boot-contract
+          EOF
+          else
+            [[ "$IMAGE_NAME" =~ ^[a-z0-9][a-z0-9._-]*$ ]] \
+              || { echo "::error::not an image name: ${IMAGE_NAME}"; exit 1; }
+            [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] \
+              || { echo "::error::not a digest: ${IMAGE_DIGEST}"; exit 1; }
+            ref="${REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
+          fi
+          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
+
+      - name: Install and boot the image
+        env:
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+          # composefs needs fs-verity, which xfs, the default of the harness,
+          # does not have here. The installer cell uses ext4 as well.
+          TUNAOS_QCOW2_FILESYSTEM: ext4
+          # The branding verdict must be OK too, not only present.
+          BRANDING_GATE: block
+          # No tunaOS base contract in this image: do not wait for its marker.
+          BASE_CONTRACT_GRACE: '5'
+        run: |
+          mkdir -p verify-out
+          sudo --preserve-env=TUNAOS_QCOW2_FILESYSTEM,BRANDING_GATE,BASE_CONTRACT_GRACE \
+            ./scripts/corral-boot-gate.sh "$IMAGE_REF" verify-out 900
+
+      - name: Normalize evidence ownership
+        if: always()
+        run: sudo chown -R "$USER:$(id -gn)" verify-out 2>/dev/null || true
+
+      - name: Upload boot evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: boot-gate-${{ inputs.image || 'tromso' }}
+          path: |
+            verify-out/serial.log
+            verify-out/branding-report.json
+            verify-out/branding-verdict.txt
+            verify-out/*.png
+            verify-out/timelapse.webm
+            verify-out/corral/result.json
+            verify-out/corral/diagnostics/
+          if-no-files-found: warn
+          retention-days: 14
