@@ -6,6 +6,7 @@ set -eu
 
 root="${1:?usage: install.sh <root>}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="${root%/}"
 units="$root/usr/lib/systemd"
 
 install -Dm755 "$here/tromso-boot-contract" "$root/usr/libexec/tromso/boot-contract"

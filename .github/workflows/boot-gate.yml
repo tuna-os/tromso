@@ -115,7 +115,7 @@ jobs:
             sudo podman build --pull=newer -t "$ref" -f - .pull-request/files/boot-contract <<EOF
           FROM ${REGISTRY}/${IMAGE_NAME}:latest
           COPY . /tmp/boot-contract
-          RUN bash /tmp/boot-contract/install.sh "" && rm -rf /tmp/boot-contract
+          RUN bash /tmp/boot-contract/install.sh / && rm -rf /tmp/boot-contract
           EOF
           else
             [[ "$IMAGE_NAME" =~ ^[a-z0-9][a-z0-9._-]*$ ]] \
