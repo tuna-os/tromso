@@ -18,4 +18,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/prison.git
   track: master
-  ref: v6.33.0-rc1-3-g1af4c2445dbbba0f49eee64a86967b134a7664f0
+  ref: v6.34.0-rc1-1-g6282ad87004c7476096b62353580a6986aff7037

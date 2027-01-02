@@ -41,4 +41,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kparts.git
   track: master
-  ref: v6.33.0-rc1-9-ge1f3193c5ee365ae84711eb5072a89227b186341
+  ref: v6.34.0-rc1-1-g8c6db56c43e001557ae2bf51750588290e3087f3

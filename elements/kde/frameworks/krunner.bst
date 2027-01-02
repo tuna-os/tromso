@@ -24,4 +24,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/krunner.git
   track: master
-  ref: v6.33.0-rc1-3-gc2bc210fc256f67a08a649810cbd347a20118f3c
+  ref: v6.34.0-rc1-1-ge09a621f42d6dcf94c5a1a4c5e8235d4927df1cd

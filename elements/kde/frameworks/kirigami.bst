@@ -20,4 +20,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kirigami.git
   track: master
-  ref: v6.33.0-rc1-35-gda808c5b421671e8adfd324c0544d0b13aa370dc
+  ref: v6.34.0-rc1-1-g1cb48298af7069df7baa607fb1e1ff2dbf06f39c
