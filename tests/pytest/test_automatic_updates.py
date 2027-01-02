@@ -118,3 +118,14 @@ def test_uupd_builds_without_cgo():
     builds = [line.strip() for line in commands.splitlines() if "go build" in line]
     assert builds
     assert all(line.startswith("CGO_ENABLED=0 go build ") for line in builds), builds
+
+
+def test_uupd_links_internally_without_cgo():
+    # freedesktop-sdk's default go_ldflags carries `-linkmode=external`, which
+    # needs cgo. With CGO_ENABLED=0 Go rejects it, so the element overrides it.
+    element = _element("uupd.bst")
+    ldflags = element["variables"]["go_ldflags"]
+    assert "-linkmode=external" not in ldflags
+    assert "-compressdwarf=false" in ldflags
+    assert "-linkmode=external" not in _commands("uupd.bst", "build-commands")
+    assert "-linkmode=external" not in str(element["variables"].get("GOFLAGS", ""))
