@@ -5,7 +5,7 @@ sources:
 - kind: git_repo
   url: github:projectbluefin/common.git
   track: main
-  ref: v2026.11-178-gc887a76b0c3eff6540d264305eb3083615b9f2e1
+  ref: 26.12.3-15-g2ddad4bb54f33e5973eff26aa060c839f5bdccd0
 - kind: local
   path: files/tromso/aurora-common.paths
   directory: reviewed
