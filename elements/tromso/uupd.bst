@@ -16,6 +16,9 @@ sources:
 
 variables:
   strip-binaries: ""
+  # freedesktop-sdk's default go_ldflags adds -linkmode=external, which needs
+  # cgo and is rejected under CGO_ENABLED=0. Link internally instead.
+  go_ldflags: "-compressdwarf=false"
 
 config:
   build-commands:
