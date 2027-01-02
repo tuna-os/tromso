@@ -137,7 +137,23 @@ jobs:
             fi
           done
           echo "Tracking:$TARGETS"
-          BST_FLAGS=--no-interactive just bst source track $TARGETS
+
+          # One bst invocation tracks the whole group, so a single transient
+          # fetch error (GitHub, invent.kde.org) exits 255 for all of it.
+          # Retry a few times, print each failure and its exit code, and
+          # fail with bst's own exit code when the attempts are used up.
+          attempts=3
+          attempt=1
+          until BST_FLAGS=--no-interactive just bst source track $TARGETS; do
+            rc=$?
+            echo "::warning::bst source track exited $rc (attempt $attempt of $attempts)"
+            if [ "$attempt" -ge "$attempts" ]; then
+              echo "::error::bst source track failed $attempts times, last exit code $rc"
+              exit "$rc"
+            fi
+            attempt=$((attempt + 1))
+            sleep 30
+          done
 
       - name: Detect ref regressions
         if: steps.gate.outputs.run == 'true'
