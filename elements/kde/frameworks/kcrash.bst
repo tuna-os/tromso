@@ -19,4 +19,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kcrash.git
   track: master
-  ref: v6.33.0-rc1-4-g3dc8c334b6ad038fea27b57abc132f2d4c887198
+  ref: v6.34.0-rc1-1-g80a2699ea9c871aff3e563cdd0d5df1b0f574a04

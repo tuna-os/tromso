@@ -24,4 +24,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/knotifications.git
   track: master
-  ref: v6.33.0-rc1-3-g8d3382a05f0ea2a3f70b0b47f8aa00f0644298ab
+  ref: v6.34.0-rc1-3-g465fe20aadb093353d56fff94b44ad0b16693492

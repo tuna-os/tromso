@@ -39,4 +39,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kdeclarative.git
   track: master
-  ref: v6.33.0-rc1-5-g637177652b817b0237f406c498b07b0eaa79aafe
+  ref: v6.34.0-rc1-2-ga3efa106a2750f2113a19d75dfdf8fda1d4b9c02

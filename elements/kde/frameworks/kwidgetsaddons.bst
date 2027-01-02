@@ -18,4 +18,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kwidgetsaddons.git
   track: master
-  ref: v6.33.0-rc1-15-g3abc073199fe5853355b1d316b10ef88013fc830
+  ref: v6.34.0-rc1-1-gc47aa90c0aa5abab93d4229d7da195771920d071

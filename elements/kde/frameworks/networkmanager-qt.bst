@@ -21,4 +21,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/networkmanager-qt.git
   track: master
-  ref: v6.33.0-rc1-2-g160974736fc009a7290c4f422da83f8088a2de30
+  ref: v6.34.0-rc1-1-g0f1df78a84f6a2d708ab580c5de3cf3f1bb90bbc

@@ -20,4 +20,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kguiaddons.git
   track: master
-  ref: v6.33.0-rc1-3-g37f6bf100db6a791a7eba05cf4486a02c129a9c3
+  ref: v6.34.0-rc1-1-g4ef9e8d057f12918395ce5b5e174fbf64bbd3499

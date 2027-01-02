@@ -17,4 +17,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/bluez-qt.git
   track: master
-  ref: v6.33.0-rc1-2-g8ed59b365b46b14961fd7df4582d27c577d85e2f
+  ref: v6.34.0-rc1-1-ge237a0655f4619e2803a4a6057b189d2ed9ba3dc

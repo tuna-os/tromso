@@ -21,4 +21,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kjobwidgets.git
   track: master
-  ref: v6.33.0-rc1-5-g56c9707b90bc260c77eca32d87dbab75fc934c90
+  ref: v6.34.0-rc1-1-g87cb09d409a6f5ee65754653573d92542bdd75fd

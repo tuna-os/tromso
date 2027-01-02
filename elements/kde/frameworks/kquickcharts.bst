@@ -17,4 +17,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kquickcharts.git
   track: master
-  ref: v6.33.0-rc1-2-g7a3e5ee5d19c5a6add4c3669f9467ddf9e0953c2
+  ref: v6.34.0-rc1-1-gceb7d0d1b1b87482a570b852272472cb8024fa0a

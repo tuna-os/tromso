@@ -22,4 +22,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kbookmarks.git
   track: master
-  ref: v6.33.0-rc1-7-g5b06f92b86e228109d354eb10500a0d7f92e75f0
+  ref: v6.34.0-rc1-1-g7ece66b9112fcf7c39ea36184b6ffe457a87403e

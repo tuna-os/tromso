@@ -22,4 +22,4 @@ sources:
 - kind: git_repo
   url: kde:frameworks/kservice.git
   track: master
-  ref: v6.33.0-rc1-5-g1eea89e424466a3844f908f2a204d3902f7fb92a
+  ref: v6.34.0-rc1-1-gf8d786afc4c934d1ab2a8bacadf5eb14d4084492
