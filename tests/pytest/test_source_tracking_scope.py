@@ -234,3 +234,36 @@ def test_kde_frameworks_tracked_without_automerge():
     text = WORKFLOW.read_text()
     block = text.split("group: kde-frameworks", 1)[1].split("name:", 1)[0]
     assert "automerge: false" in block
+
+
+def _track_sources_script():
+    """The shell of the `Track sources` step."""
+    text = WORKFLOW.read_text()
+    step = text.split("- name: Track sources", 1)[1].split("\n      - name:", 1)[0]
+    return step
+
+
+def test_track_sources_retries_and_still_fails():
+    """One upstream hiccup must not fail the daily run (tuna-os/tromso#818).
+
+    `bst source track` takes every element in one invocation, so a single
+    transient fetch error against GitHub or invent.kde.org exits 255 for the
+    whole group. Kde-frameworks failed on 2026-12-26 and 12-27 and recovered
+    on its own, and Track elements failed on 2027-01-02 with no change to any
+    tracked element. The step retries the command, prints the exit code of
+    each attempt, and exits non-zero once the attempts are used up. It must
+    not swallow the failure with `|| true` or `|| echo`.
+    """
+    script = _track_sources_script()
+    assert "just bst source track" in script
+    # Retried: the command is the condition of a loop, not a bare line.
+    assert re.search(r"^\s*until\s+BST_FLAGS=--no-interactive just bst source track \$TARGETS;\s*do\s*$", script, re.MULTILINE), script
+    # Each failed attempt is visible with its exit code.
+    assert "::warning::" in script
+    # The last failure is an error and ends the step with bst's exit code.
+    assert "::error::" in script
+    assert re.search(r'exit\s+"\$rc"', script), script
+    # Not masked.
+    for line in script.splitlines():
+        if "just bst source track" in line:
+            assert "|| true" not in line and "|| echo" not in line, line
